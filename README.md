@@ -66,6 +66,16 @@ A game can be anything with a URL that allows being shown in a frame: a GitHub P
   add `?boot=0` to skip it (the headless tests do). Glitch.exe's TV face is three ChatGPT-made frames in `img/`
   (`drawGlitchFrame` in `js/rig.js`). Monster trails (afterimages, drips, voxels) are pooled per rig and aged by `tickRigFx`.
 
+- **Gavin EATS** lives in `games/gavin-eats/`: a prop hunt at the Big Chomp (an original fast food restaurant). Everyone
+  is food; one player is Gavin (a big round body, a cube head with his photo on every side, a mop of hair). Food turns
+  into the food it looks at (E), locks rotation (R), taunts (T) and throws scissors (click, 3 pairs, one back every 22 s):
+  a hit cuts his hair a stage and stuns him for 2.6 s, then scissors bounce off for 6 s. Gavin bites (click): a person is
+  eaten, plain food gives a bellyache and a slowdown, a full bellyache is a 4 s food coma. 30 s hide (Gavin shut in the
+  office), 3-4 min hunt; the food wins if anyone is left. Rules, map and bots are in `shared/` (numbers in `rules.js`),
+  run in the browser for solo and on the server (`server/`, Render service `freeperiod-gavin`) for rooms.
+  Test locally: `node games/gavin-eats/server/index.js` (port 8799) and open `games/gavin-eats/?server=ws://localhost:8799`.
+  Rule tests: `node --test games/gavin-eats/test/`. Headless checks: `?nolock` and `window.__ge`.
+
 Shared libraries for games go in `lib/` (Three.js r170 is there, plus the post-processing addons it needs for bloom in `lib/addons/`, mapped as `three/addons/`).
 
 ## Files

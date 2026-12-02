@@ -30,7 +30,7 @@ node tools/posters/capture.mjs preview bing-ball          # assets/bing-ball.web
 node tools/posters/capture.mjs mp4 bing-ball              # only the mp4, from the existing webm
 ```
 
-Games: `bing-ball`, `close-call`, `horror-exe`, `five-nights-at-bings`. The webm is encoded in one pass on purpose: libvpx's two-pass files failed to decode in Chrome (PIPELINE_ERROR_DECODE). After a preview, open the page in Chrome and watch the card play. `poster` takes `--card-cfg '<json>'` / `--hero-cfg '<json>'` to adjust
+Games: `bing-ball`, `close-call`, `horror-exe`, `five-nights-at-bings`, `gavin-eats`. The webm is encoded in one pass on purpose: libvpx's two-pass files failed to decode in Chrome (PIPELINE_ERROR_DECODE). After a preview, open the page in Chrome and watch the card play. `poster` takes `--card-cfg '<json>'` / `--hero-cfg '<json>'` to adjust
 the layout for a frame (any `renderPoster` setting in `poster.html`, e.g. `'{"focus":[0.6,0.5],"zoom":1.1}'`); the
 defaults in `LOOK` in `capture.mjs` fit the frames named there. Look at every picture before committing, and check the
 sizes (`ls -l assets`): `poster` lowers the JPEG quality until a poster fits under 340 KB.
@@ -56,3 +56,6 @@ Raw frames stay in `$POSTERS_OUT` (default `<tmp>/fp-posters`); only the finishe
 - **Five Nights at Bing's** (`games/five-nights-at-bings/`): Night 1 started through the game's `window.__fnab` hook, past the
   "12:00 AM" intro, every animatronic's level at 0. The clip flips cameras (Show Stage, Arcade Floor, Prize Corner) and
   puts Bing, Dylan and Gavin where each camera sees them. The game's own HUD stays in the shot.
+- **Gavin EATS** (`games/gavin-eats/`): solo as a hider through the game's `window.__ge` hook: you are a burger in the
+  dining room, Gavin (a bot with his brain switched off) walks up the aisle at you and a pair of scissors cuts his hair
+  (stars, falling hair bits). The HUD is hidden. Card and hero: `card-c1-002.jpg` / `hero-c1-002.jpg`.

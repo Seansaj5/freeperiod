@@ -94,3 +94,21 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+
+  # Gavin EATS online: the server runs each restaurant with the game's shared code (games/gavin-eats/shared)
+  - type: web
+    name: freeperiod-gavin
+    runtime: node
+    plan: free
+    region: virginia
+    rootDir: games/gavin-eats
+    buildCommand: cd server && npm install --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - games/gavin-eats/server/**
+        - games/gavin-eats/shared/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

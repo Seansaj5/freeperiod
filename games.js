@@ -145,4 +145,21 @@ window.GAMES = [
     joins: true,
     added: '2026-11-23',
   },
+  {
+    id: 'gavin-eats',
+    title: 'Gavin EATS',
+    tagline: 'Prop hunt at the Big Chomp: everyone is food and Gavin is hungry. Hide, throw scissors at his hair, survive the rush.',
+    url: 'games/gavin-eats/',
+    thumb: 'assets/gavin-eats.jpg',
+    hero: 'assets/gavin-eats-hero.jpg',
+    preview: 'assets/gavin-eats.webm',
+    previewMp4: 'assets/gavin-eats.mp4',
+    tags: ['3D', 'Multiplayer', 'Party'],
+    controls: 'WASD move · E become a food · R lock rotation · T taunt · click throw scissors (or bite as Gavin) · V camera',
+    accent: '#ff6a2b',
+    orientation: 'landscape',      // third-person hide and seek needs the width
+    beta: true,
+    joins: true,
+    added: '2026-12-02',
+  },
 ];

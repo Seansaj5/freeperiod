@@ -7,7 +7,7 @@
 //   node tools/posters/capture.mjs preview <game> [--out DIR]               assets/<game>.webm from the clip (640x360 VP9, no audio) and assets/<game>.mp4 (H.264)
 //   node tools/posters/capture.mjs mp4 <game>                               only assets/<game>.mp4, from the existing webm
 //
-// <game>: bing-ball, close-call, horror-exe, five-nights-at-bings or brielle-battleroyal (preview only: its stills are skipped). DIR (default $POSTERS_OUT or <tmp>/fp-posters) gets <game>/card-*.jpg,
+// <game>: bing-ball, close-call, horror-exe, five-nights-at-bings, gavin-eats or brielle-battleroyal (preview only: its stills are skipped). DIR (default $POSTERS_OUT or <tmp>/fp-posters) gets <game>/card-*.jpg,
 // <game>/hero-*.jpg and <game>/clip/. Look at the bursts, pick a card frame and a hero frame, then run `poster`.
 // Needs puppeteer-core (not a dependency of this repo): `npm i puppeteer-core` in any scratch folder and pass
 // PUPPETEER_DIR=<that folder>. Google Chrome must be installed; ffmpeg (with libvpx-vp9) for `preview`. See README.md.
@@ -385,6 +385,80 @@ const GAMES = {
       title: ['BRIELLE', '~BATTLEROYAL'], tag: 'Drop from the blimp · last one standing', accent: '#ffd23d', accent2: '#3de0ff',
     },
   },
+  'gavin-eats': {
+    // Solo (in the browser, you against bots) as a hider: you are a burger in the dining room, Gavin (a bot with his brain
+    // switched off) walks up the aisle at you, then you throw scissors and cut his hair. Only reads the game through its own
+    // window.__ge hook (the solo Game is window.__ge.sess.game). The HUD is hidden for the shots.
+    url: (base) => `${base}/games/gavin-eats/?nolock`,
+    async prepare(page) {
+      await page.evaluateOnNewDocument(() => { try { localStorage.setItem('gavineats.v1', JSON.stringify({ set: { vol: 0, q: 'high', sens: 1, inv: 0 } })); } catch { /* none */ } });
+    },
+    async ready(page) {
+      await page.waitForFunction(() => window.__ge && window.__ge.startSolo, { timeout: 60000 });
+      await sleep(1500);
+      await page.evaluate(() => window.__ge.startSolo({ pref: 'food', bots: 6 }));
+      await page.waitForFunction(() => window.__ge.sess && window.__ge.sess.game && window.__ge.sess.game.phase === 'hide', { timeout: 30000 });
+      await page.evaluate(() => {
+        const ge = window.__ge;
+        ge.act({ k: 'admin', cmd: 'skip' });
+        for (const id of ['hud', 'touch']) { const el = document.getElementById(id); if (el) el.style.visibility = 'hidden'; }
+        let walker = 0;
+        window.__poster = {
+          // me: where you stand (as `kind`), gv: Gavin's start, to: where he walks (m/s `speed`), pitch: your camera
+          take({ me = [9, 13.2], kind = 0, gv = [9, 6.2], to = null, speed = 1.8, pitch = 0.05, yawOff = 0 }) {
+            const g = ge.sess.game, P = g.players.get(1), G = g.players.get(g.gavin);
+            clearInterval(walker);
+            G.brain = null; G.stunT = 0; G.immuneT = 0; G.hair = 0; G.ache = 0;
+            G.x = gv[0]; G.z = gv[1]; G.y = 0; G.ry = Math.atan2(me[0] - gv[0], me[1] - gv[1]);
+            P.kind = kind; P.ammo = 3; P.throwCd = 0;
+            ge.act({ k: 'admin', cmd: 'tp', x: me[0], z: me[1] });
+            // the other food stays put (disguised) a little way off
+            for (const o of g.players.values()) if (o.brain && o.role === 'food') { o.brain.stop && o.brain.stop(); o.brain.think = 999; }
+            ge.look(Math.atan2(gv[0] - me[0], gv[1] - me[1]) + yawOff, pitch);
+            if (to) {
+              walker = setInterval(() => {
+                const dx = to[0] - G.x, dz = to[1] - G.z, d = Math.hypot(dx, dz);
+                if (d < 0.05 || G.stunT > 0) return;
+                const st = Math.min(d, speed / 30);
+                g.state(G.id, { x: G.x + (dx / d) * st, y: 0, z: G.z + (dz / d) * st, ry: Math.atan2(dx, dz), p: 0 });
+              }, 1000 / 30);
+            }
+          },
+          // throw scissors at Gavin's middle
+          snip() {
+            const g = ge.sess.game, P = g.players.get(1), G = g.players.get(g.gavin);
+            ge.look(Math.atan2(G.x - P.x, G.z - P.z), 0.08);
+            requestAnimationFrame(() => ge.click());
+          },
+        };
+      });
+      await sleep(1200);
+    },
+    shots: [
+      { me: [9, 13.2], gv: [9, 9.2], pitch: 0.06 },
+    ],
+    async stills(page, shoot) {
+      for (const [i, s] of this.shots.entries()) {
+        await page.evaluate((s) => window.__poster.take(s), s);
+        await sleep(900);
+        await shoot(`c${i}`, 0.8, 8);
+      }
+      // the snip: stars, hair bits, a shorter mop
+      await page.evaluate(() => window.__poster.take({ me: [9, 13.2], gv: [9, 9.4] }));
+      await sleep(700);
+      await page.evaluate(() => window.__poster.snip());
+      await sleep(300);
+      await shoot('c1', 1.2, 6);
+    },
+    clip: [
+      // Gavin walks up the aisle at the camera; at 4.6 s the scissors fly and cut his hair
+      { at: 0, run: (p) => p.evaluate(() => window.__poster.take({ me: [9, 13.2], gv: [9, 6.6], to: [9, 9.8], speed: 1.2 })) },
+      { at: 4.6, run: (p) => p.evaluate(() => window.__poster.snip()) },
+    ],
+    poster: {
+      title: ['GAVIN', '~EATS'], tag: 'Hide as food · cut his hair · survive', accent: '#ff6a2b', accent2: '#ffd23d',
+    },
+  },
 };
 
 // ---------------------------------------------------------------- composition (poster.html settings per game)
@@ -393,6 +467,15 @@ const GAMES = {
 // above the card's live-status pill; the banner has no copy (the home page writes the title over its left side).
 const COPY = { copy: { left: 0.05, bottom: 0.3 }, titleSize: 132, tagSize: 30 };
 const LOOK = {
+  'gavin-eats': {
+    // card + hero: card-c1-002.jpg / hero-c1-002.jpg (the snip: scissors hit, hair bits flying, a burger hider in front)
+    card: { ...COPY, grade: 'contrast(1.08) saturate(1.15) brightness(1.02)', zoom: 1.25, focus: [0, 0.35], subject: [0.5, 0.33],
+      vignette: 0.55, scrim: { side: 'left', a: 0.72, reach: 0.6 },
+      shade: [{ color: 'rgba(120, 40, 0, 0.35)', at: 'all' }],
+      light: [{ color: 'rgba(255, 140, 40, 0.28)', at: 'subject', r: 0.3 }, { color: 'rgba(255, 210, 61, 0.16)', at: [0.08, 0.92], r: 0.4 }] },
+    hero: { grade: 'contrast(1.08) saturate(1.15) brightness(1.02)', zoom: 1.12, focus: [0.15, 0.4], subject: [0.5, 0.4], vignette: 0.45,
+      shade: [{ color: 'rgba(120, 40, 0, 0.35)', at: 'all' }], light: [{ color: 'rgba(255, 140, 40, 0.24)', at: 'subject', r: 0.22 }] },
+  },
   'bing-ball': {
     // card + hero: card-c0-039.jpg (the Fake Volley, the ball up on his foot, its arc and his afterimages behind him)
     card: { ...COPY, grade: 'contrast(1.1) saturate(1.18) brightness(1.03)', zoom: 1.25, focus: [0, 0.65], subject: [0.53, 0.64],
