@@ -18,7 +18,15 @@ export const framed = (() => {
 })();
 
 const listeners = new Set();
-const state = { user: session.getUser(), owner: false, sync: 'idle' };
+const state = { user: session.getUser(), owner: false, gifted: false, sync: 'idle' };
+
+/** Accounts the owner gave every car to for free (no admin panel). Lowercase usernames. */
+const ALL_CARS = new Set(['ms1', 'vee7']);
+/** Owner and gift checks, from a user object the server just answered with (never from the cached copy). */
+function setRoles(u) {
+  state.owner = !!(u && u.role === 'owner');
+  state.gifted = !!(u && typeof u.username === 'string' && ALL_CARS.has(u.username.toLowerCase()));
+}
 function emit() { for (const fn of listeners) { try { fn(state); } catch { /* a bad listener never stops the rest */ } } }
 
 /** The sign-in token, for the multiplayer server to check who we are. */
@@ -28,6 +36,9 @@ export const account = {
   get user() { return state.user; },
   /** The owner's perks only switch on once the server has confirmed the role, never from the cached copy. */
   get owner() { return state.owner; },
+  /** Every car in the garage is theirs: the owner, plus the accounts in ALL_CARS. */
+  get allCars() { return state.owner || state.gifted; },
+  get gifted() { return state.gifted; },
   get sync() { return state.sync; },
   hubUrl: HUB,
   on(fn) { listeners.add(fn); fn(state); return () => listeners.delete(fn); },
@@ -53,7 +64,7 @@ async function verify() {
   answered = false;
   const u = await session.resume();
   state.user = u;
-  if (answered) state.owner = !!(u && u.role === 'owner');
+  if (answered) setRoles(u);
   else if (u && ++tries < 4) setTimeout(verify, 20000 * tries);
   settle(); emit();
 }
@@ -82,7 +93,7 @@ export function saved() {
 
 // The Free Period page (when it frames us) or another tab saved, signed in or signed out: catch up.
 addEventListener('storage', (e) => {
-  if (e.key === 'fp.token') { state.user = session.getUser(); state.owner = false; tries = 0; if (session.getToken()) verify(); }
+  if (e.key === 'fp.token') { state.user = session.getUser(); state.owner = false; state.gifted = false; tries = 0; if (session.getToken()) verify(); }
   if (e.key === 'fp.token' || e.key === 'fp.user' || e.key === 'fp.sync.' + GAME.id || e.key === GAME.saveKey) { settle(); emit(); }
 });
 
@@ -101,7 +112,7 @@ export function initAccount({ reload, pullOk }) {
 export async function logIn(username, password, signUp) {
   const u = signUp ? await session.register(username, password) : await session.login(username, password);
   state.user = u;
-  state.owner = !!(u && u.role === 'owner');
+  setRoles(u);
   emit();
   if (!framed) watch(GAME);
   await fullSync();
@@ -112,7 +123,7 @@ export async function logOut() {
   clearTimeout(pushTimer);
   if (session.getToken() && !framed) await syncGame(GAME, { pushOnly: true }).catch(() => 'none');
   await session.logout();
-  state.user = null; state.owner = false;
+  state.user = null; state.owner = false; state.gifted = false;
   settle(); emit();
 }
 

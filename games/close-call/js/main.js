@@ -1254,14 +1254,14 @@ function paintAccount() {
   if (u) {
     $('ac-av').textContent = u.username.slice(0, 1).toUpperCase();
     $('ac-name').textContent = u.username;
-    $('ac-role').textContent = account.owner ? 'Owner · every car is yours, and the admin panel is on the menu' : u.role === 'admin' ? 'Admin' : 'Free Period account';
+    $('ac-role').textContent = account.owner ? 'Owner · every car is yours, and the admin panel is on the menu' : account.gifted ? 'Every car is yours, a gift from the owner' : u.role === 'admin' ? 'Admin' : 'Free Period account';
     $('ac-sync').textContent = { saved: 'Your cash, cars, paint and best scores are saved to this account.', pending: 'Saving to your account…', saving: 'Saving to your account…' }[account.sync] || 'Checking your account…';
   }
   $('b-admin').classList.toggle('hidden', !account.owner);
 }
-/** The owner gets every car. */
+/** The owner (and the accounts the owner gifted them to) get every car. */
 function ownerPerks() {
-  if (!account.owner) return;
+  if (!account.allCars) return;
   const missing = CARS.filter((c) => !save.owned.includes(c.id));
   if (!missing.length) return;
   save.owned.push(...missing.map((c) => c.id));
