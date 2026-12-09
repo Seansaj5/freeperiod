@@ -5,7 +5,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root));
-const PAGES = ['index.html', 'leaderboards.html', 'trophies.html', 'profile.html', 'play.html', 'chat.html'];
+const PAGES = ['index.html', 'leaderboards.html', 'trophies.html', 'profile.html', 'chad.html', 'play.html', 'chat.html'];
 const NEON = '#05070c';   // the default theme's background (fp/theme.js THEME_COLORS.neon)
 
 /** A PNG's width and height from its IHDR chunk. */

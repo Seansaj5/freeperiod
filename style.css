@@ -112,7 +112,7 @@ kbd { font: 600 12px 'Outfit', sans-serif; color: var(--muted); border: 1px soli
 body::before { content: ''; position: fixed; z-index: 39; top: 0; left: 0; right: 0; height: var(--sa-t); background: var(--bg); pointer-events: none; }
 .top.scrolled { background: rgba(6, 9, 15, 0.8); border-bottom-color: var(--line); box-shadow: 0 12px 40px -24px #000; }
 .top-in { display: flex; align-items: center; gap: 14px; min-height: 74px; }
-.top .top-in { width: min(1400px, 100% - 2 * var(--gut)); }
+.top .top-in { width: min(1520px, 100% - 2 * var(--gut)); }
 .logo { display: flex; align-items: center; gap: 12px; flex: none; }
 .logo svg { width: 42px; height: 42px; filter: drop-shadow(0 0 14px rgb(var(--lime-rgb) / 0.45)); }
 .logo .bell { transform-origin: 50% 12%; stroke: var(--lime); }
@@ -519,11 +519,13 @@ body::before { content: ''; position: fixed; z-index: 39; top: 0; left: 0; right
 }
 
 /* ---------- header: the nav takes its own row when the top bar runs out of room ---------- */
-@media (max-width: 1340px) {
+/* Five nav links, the clock, search, the theme buttons and an owner's account chip need about 1360px in one row (1450px with the
+   clock's mood line): measured with the widest chip, so nothing ever sticks out past the right edge. */
+@media (max-width: 1599px) {
   .clock em { display: none; }
   .clock { padding: 0 13px; }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1439px) {
   .top-in { flex-wrap: wrap; column-gap: 14px; row-gap: 0; }
   .fp-nav { order: 10; width: 100%; margin: -6px 0 8px -13px; }
   .nav-a[aria-current="page"]::after { bottom: -9px; }

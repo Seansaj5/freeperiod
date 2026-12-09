@@ -8,6 +8,7 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'chad-ranks', date: '2026-12-08', game: 'free-period', title: 'Ranney Chad Rankings', text: 'The official list is up: rows from GIGACHAD down, with arrows for who climbed and who slipped. Sign in to see it.', href: 'chad.html' },
   { id: 'ge-launch', date: '2026-12-02', game: 'gavin-eats', title: 'Gavin EATS is out', text: 'Prop hunt at the Big Chomp: hide as food, throw scissors to cut his hair, and outlast a hungry Gavin.', href: 'play.html?g=gavin-eats' },
   { id: 'os6-launch', date: '2026-11-23', game: 'omar-study-6', title: 'Omar Study 6 is out', text: 'An open city: take any car, outrun the cops and pull four heists solo or with a crew online.', href: 'play.html?g=omar-study-6' },
   { id: 'cc-neon-keys', date: '2026-11-23', game: 'close-call', title: 'Close Call: Neon Keys', text: "A new road: a neon beach city at dusk with palms, flamingos and causeways. Plus a clean view from every driver's seat.", href: 'play.html?g=close-call' },
