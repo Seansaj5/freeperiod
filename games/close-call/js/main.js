@@ -923,7 +923,10 @@ function updateCamera(dt) {
   } else {
     const hd = P.h + sim.yaw;
     fwd.set(Math.sin(hd), 0, Math.cos(hd));
-    camera.position.set(P.x + fwd.x * 0.2, P.y + carMesh.userData.roofH - 0.22, P.z + fwd.z * 0.2);
+    // Anchor the bonnet camera at the base of this car's windscreen. Mounting it
+    // at the middle of the cabin reveals the inside of the wings on low cars.
+    camera.position.set(0,carMesh.userData.roofH-0.147,(spec.body.cab.f0-0.5)*spec.body.L+0.043);
+    carMesh.localToWorld(camera.position);
     camera.lookAt(P.x + fwd.x * 30, road.center(sim.s + 30, P2).y + 0.9, P.z + fwd.z * 30);
     fov = damp(fov, 72 + clamp((kmh - 60) / 260, 0, 1) * 14 + (sim.boosting ? 6 : 0), 3, dt);
   }
@@ -937,7 +940,7 @@ function updateCamera(dt) {
 // ---------------- main loop ----------------
 const clock = new THREE.Clock();
 let fpsAvg = 60;
-let seatWas = false, seatCar = null;
+let seatWas = false, seatCar = null, shellHidden = false;
 let inputNow = { gas: false }, lastGas = false, limiterOn = false, boostP = 0, flamePops = 0, flameAt = 0;
 const CV = new THREE.Vector3(), FV = new THREE.Vector3(), FD = new THREE.Vector3(), BV = new THREE.Vector3(), FP = {};
 function frame() {
@@ -1029,7 +1032,7 @@ function frame() {
     const acc = (sim.v - lastV) / Math.max(dt, 1e-3); lastV = sim.v;
     aLong = damp(aLong, acc, 6, dt);
     carMesh.rotation.set(clamp(-aLong * 0.0035, -0.035, 0.035) - Math.atan(world.road.grade(sim.s)), P.h + sim.yaw, sim.steer * clamp(sim.v / 70, 0, 1) * 0.045);
-    carMesh.visible = !(playing && camMode !== 3 && sim.ghost > 0 && Math.floor(now / 90) % 2 === 0);
+    carMesh.visible = !(playing && camMode !== 3 && camMode !== 1 && sim.ghost > 0 && Math.floor(now / 90) % 2 === 0);
     carMesh.userData.setBrake(sim.braking);
     carMesh.userData.spin(dt, frozen ? 0 : sim.v, sim.steer);
     // sparks off the barrier while scraping it, backfire pops when lifting off at high revs
@@ -1099,7 +1102,11 @@ function frame() {
   fill.intensity = seat ? FILL * 0.2 : FILL;
   cabPass.enabled = seat;
   if (seat !== seatWas) { seatWas = seat; document.body.classList.toggle('seat', seat); seatCar = null; }
-  if (seatCar !== carMesh) { seatCar = carMesh; carMesh.userData.seat(seat); } // from the seat, the car's own roof and glass are not drawn
+  // Both forward cameras are inside the car. Hide the tinted glass and exterior cabin in both.
+  const inside = seat || (camMode === 1 && playing && !wreck);
+  if (seatCar !== carMesh || shellHidden !== inside) {
+    seatCar = carMesh; shellHidden = inside; carMesh.userData.seat(inside);
+  }
   if (seat) cockpit.update(frozen ? 0 : dt, { sim, input: inputNow, world, camera, now: now / 1000, mph: save.settings.units === 'mph', demo, spec: demo ? CARS[gIdx] : sim.spec, weather: weatherKind, flash: weather.flash, crash: shake });
   if (seat && !frozen) cockpit.rearView(renderer, scene, now);
   if (composer) composer.render(dt);

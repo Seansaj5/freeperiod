@@ -31,7 +31,7 @@ test('every car keeps its roof and glass apart, so the seat view can leave them 
     let shellGlass = 0;
     geo.parts.forEach((g, slot) => {
       if (!g) return;
-      const P = g.getAttribute('position'), outer = g.userData.outer;
+      const P = (g.index ? g.toNonIndexed() : g).getAttribute('position'), outer = g.userData.outer;
       assert.ok(Number.isInteger(outer) && outer % 3 === 0 && outer <= P.count, `${car.id}: slot ${slot} has a whole number of triangles before the shell`);
       if (slot === GLASS) shellGlass = P.count - outer;
       // What is still drawn from the seat: no triangle of it may sit over the front of the cabin, above the base
@@ -102,3 +102,34 @@ for (const hi of [false, true]) {
     assert.ok(moved > 0, 'bending the index finger moves its tip');
   });
 }
+
+test('each drivable car has complete indexed bodywork and a lighter version of the same running gear', () => {
+  for (const car of CARS) {
+    let highCount;
+    for (const detail of [true, false]) {
+      const g = carGeometry(car.body, { detail });
+      const { wheel } = g;
+      assert.equal(wheel.at.length, 4);
+      assert.equal(wheel.at.filter(([, , , front]) => front).length, 2);
+      for (const [x, y, z] of wheel.at) {
+        assert.ok(Math.abs(x) < g.hw && Math.abs(z) < g.hl);
+        assert.equal(y, wheel.r);
+      }
+      assert.equal(g.exhausts.length, { mango: 2, marlin: 2, current: 0, barracuda: 4, solstice: 2 }[car.id]);
+      const body = [...g.parts, g.windows, g.head, g.tail];
+      const rolling = [...wheel.parts.filter(Boolean), wheel.brakes];
+      let triangles = 0;
+      for (const geo of [...body, ...rolling]) {
+        const { position, normal, color } = geo.attributes;
+        assert.ok(geo.index.count > 0 && geo.index.count % 3 === 0);
+        assert.ok(geo.index.array.every(i => i < position.count));
+        assert.equal(position.count, normal.count);
+        assert.equal(position.count, color.count);
+        for (const attr of [position, normal, color]) assert.ok(attr.array.every(Number.isFinite), car.id);
+        triangles += (rolling.includes(geo) ? 4 : 1) * geo.index.count / 3;
+      }
+      if (detail) highCount = triangles;
+      else assert.ok(triangles < highCount * 0.65, car.id);
+    }
+  }
+});
