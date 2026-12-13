@@ -736,6 +736,7 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
 
   // ---- body add-ons
   if (b.cab) { // mirrors
+    B.shell = !!b.design; // from the seat the door mirrors use the live rear view
     const t = b.cab.f0 - 0.04, z = tZ(t), y = sh.top(t) + 0.08, x = sh.halfAt(t, sh.top(t)) - 0.04;
     for (const sx of [-1, 1]) {
       // a small stalk-mounted housing, rounded at the front, with the mirror glass facing back
@@ -747,7 +748,7 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
           [sx*(x+0.221),y-0.018,z+0.044],[sx*(x+0.045),y-0.029,z+0.058],
           [sx*(x+0.073),y+0.047,z-0.047],[sx*(x+0.221),y+0.063,z-0.047],
           [sx*(x+0.218),y+0.035,z+0.015],[sx*(x+0.06),y+0.033,z+0.052]],WHITE,PAINT);
-        head.box(sx*(x+0.19),y-0.008,z+0.048,0.063,0.009,0.01,AMBER,0);
+        B.box(sx*(x+0.19),y-0.008,z+0.048,0.063,0.009,0.01,AMBER,TRIM);
         continue;
       }
       B.hexa([[sx * (x + 0.05), y - 0.035, z - 0.045], [sx * (x + 0.17), y - 0.03, z - 0.045], [sx * (x + 0.165), y - 0.025, z + 0.02], [sx * (x + 0.05), y - 0.03, z + 0.035],
@@ -755,6 +756,7 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
       B.box(sx * (x + 0.11), y + 0.005, z - 0.047, 0.1, 0.06, 0.004, 0x8fa3bd, GLASS);
     }
   }
+  B.shell = false;
   if (b.roofSpoiler) {
     const z = tZ(b.cab.r1), y = b.cab.h - 0.003, rx = hw * b.cab.w * 0.968;
     tail.box(0,y+0.008,z-0.245,rx*0.98,0.023,0.03,TAIL,0);

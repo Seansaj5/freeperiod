@@ -8,6 +8,8 @@ import { registerHooks } from 'node:module';
 // models.js imports 'three' through the page's import map; point node at the same file
 registerHooks({ resolve(spec, ctx, next) { return spec === 'three' ? { url: new URL('../../../lib/three.module.min.js', import.meta.url).href, shortCircuit: true } : next(spec, ctx); } });
 const { carGeometry, bodyShape, GLASS } = await import('../js/models.js');
+const { buildHand } = await import('../js/glove.js');
+const { MeshBasicMaterial, Vector3 } = await import('three');
 const { CARS } = await import('../js/cars.js');
 const { MAPS, MAP_LIST } = await import('../js/maps.js');
 
@@ -62,3 +64,41 @@ test('every map in the list is complete, and the room server allows the same map
   const list = /const MAPS = \[([^\]]*)\]/.exec(server)[1].split(',').map((s) => s.trim().replace(/'/g, ''));
   assert.deepEqual(list, MAP_LIST, 'server MAPS matches MAP_LIST');
 });
+
+for (const hi of [false, true]) {
+  test(`the ${hi ? 'high' : 'low'} detail glove is a closed surface with an independently animated grip`, () => {
+    const material = new MeshBasicMaterial();
+    const hand = buildHand(material, hi), other = buildHand(material, hi);
+    const { geometry, skeleton } = hand.root;
+    assert.equal(geometry, other.root.geometry);
+    assert.notEqual(skeleton, other.root.skeleton);
+    assert.equal(skeleton.bones.length, 16);
+    const { position, skinWeight, skinIndex } = geometry.attributes;
+    const idx = geometry.index.array, edges = new Set();
+    for (let i = 0; i < idx.length; i++) {
+      const a = idx[i], b = idx[i % 3 === 2 ? i - 2 : i + 1];
+      assert.ok(a !== b && !edges.has(a * position.count + b));
+      edges.add(a * position.count + b);
+    }
+    for (const edge of edges) {
+      const a = Math.floor(edge / position.count), b = edge % position.count;
+      assert.ok(edges.has(b * position.count + a), 'glove has an open seam');
+    }
+    assert.equal(position.count - edges.size / 2 + idx.length / 3, 2);
+    hand.joints[0][1].rotation.x = -0.6;
+    hand.root.updateMatrixWorld();
+    const a = new Vector3(), b = new Vector3();
+    let moved = 0;
+    for (let i = 0; i < position.count; i++) {
+      const weight = skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i);
+      assert.ok(Math.abs(weight - 1) < 1e-6);
+      hand.root.getVertexPosition(i, a);
+      other.root.getVertexPosition(i, b);
+      const displacement = a.distanceTo(b);
+      assert.ok(Number.isFinite(displacement));
+      if (skinIndex.getX(i) === 3 && displacement > 0.01) moved++;
+      if (skinWeight.getX(i) === 1 && skinIndex.getX(i) === 0) assert.ok(displacement < 1e-6);
+    }
+    assert.ok(moved > 0, 'bending the index finger moves its tip');
+  });
+}

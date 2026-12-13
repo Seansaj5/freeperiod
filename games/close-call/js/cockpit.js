@@ -4,17 +4,17 @@
 // drawn. The world camera is placed at the driver's head (place); the cabin camera copies it every frame (update).
 // Each car's cabin is built from its body shape (models.js) and its interior recipe (interiors.js).
 import * as THREE from 'three';
-import { bodyShape, carLookHi } from './models.js';
-import { Geo, cabinMaterials, disposeMaterials, screenPlane, shade, mix } from './cabin-kit.js';
+import { bodyShape } from './models.js';
+import { Geo, cabinMaterials, disposeMaterials, shade } from './cabin-kit.js';
 import { interiorOf } from './interiors.js';
-import { drawCluster, drawScreen } from './gauges.js';
+import { drawCluster } from './gauges.js';
+import { buildDashboard, CL_W, CL_H } from './dashboard.js';
 import { Driver, POSE, blendPose, handQuat } from './driver.js';
 import { clamp, damp, smooth } from './util.js';
-import { REDLINE, singleSpeed } from './physics.js';
+import { GEAR_TOPS, REDLINE, singleSpeed } from './physics.js';
 
 const PI = Math.PI, GLASSC = 0x1a2433;
-const CL_W = 512, CL_H = 232; // the cluster canvas
-const GRIP_A = 1.45; // where the hands hold the rim (radians either side of the top)
+const GRIP_A = 1.32; // where the hands hold the rim (radians either side of the top)
 const lum = (hex) => (((hex >> 16) & 255) * 0.3 + ((hex >> 8) & 255) * 0.59 + (hex & 255) * 0.11) / 255;
 
 /** A second-order spring: follows a target with a little overshoot, so the head sways like it has weight. */
@@ -33,7 +33,9 @@ export class Cockpit {
     this.dir = new THREE.DirectionalLight(0xffffff, 0.4);
     this.lamps = [0, 1].map(() => new THREE.PointLight(0xffc27a, 0, 46, 1.2));
     this.glow = new THREE.PointLight(0x3de0ff, 0, 1.4, 1.4);
-    this.scene.add(this.hemi, this.dir, this.dir.target, ...this.lamps, this.glow);
+    const bounce = new THREE.DirectionalLight(0xffeee0,1.28);
+    bounce.position.set(0.66,0.95,-0.43);
+    this.scene.add(bounce, this.hemi, this.dir, this.dir.target, ...this.lamps, this.glow);
     this.pending = null; this.cab = null; this.car = null;
     this.eye = new THREE.Vector3(0.36, 1.1, 0);
     // the head: springs for the sway (sideways, fore-aft) so it lags and settles
@@ -48,8 +50,8 @@ export class Cockpit {
   // A single small render target follows the selected car. Stop rendering it outside cockpit view.
   rearView(renderer, scene, now) {
     if (!this.rear) {
-      this.rear = new THREE.PerspectiveCamera(18, 4.6, 0.4, 2200);
-      this.reflection = new THREE.WebGLRenderTarget(this.hi ? 368 : 184, this.hi ? 80 : 40);
+      this.rear = new THREE.PerspectiveCamera(24, 4.6, 0.4, 2200);
+      this.reflection = new THREE.WebGLRenderTarget(this.hi ? 552 : 276, this.hi ? 120 : 60);
       this.reflection.texture.repeat.x = -1;
       this.reflection.texture.offset.x = 1;
     }
@@ -76,7 +78,8 @@ export class Cockpit {
     const { spec, paint } = this.pending; this.pending = null;
     if (this.cab) {
       this.scene.remove(this.cab.group);
-      this.cab.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map && o.userData.own && !o.material.map.isRenderTargetTexture) o.material.map.dispose(); if (o.userData.own) o.material.dispose(); } });
+      this.cab.driver.dispose();
+      this.cab.group.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) { o.geometry.dispose(); if (o.material.map && o.userData.own && !o.material.map.isRenderTargetTexture) o.material.map.dispose(); if (o.userData.own) o.material.dispose(); } });
       disposeMaterials(this.cab.mats);
     }
     this.cab = buildCabin(spec, paint, this.hi);
@@ -162,9 +165,13 @@ export class Cockpit {
     this.still = sim.v < 0.4 ? this.still + dt : 0;
     for (let i = 0; i < 2; i++) {
       const th = (i ? 1 : -1) * GRIP_A, o = V1.set(Math.sin(th), Math.cos(th), 0), rim = cab.rimAt(th, V2);
-      const cg = Math.cos(0.5), sg = Math.sin(0.5);
+      const cg = Math.cos(0.68), sg = Math.sin(0.68);
       BACK.set(o.x * cg, o.y * cg, sg); FING.set(o.x * sg, o.y * sg, -cg);
-      WRIST.copy(rim).addScaledVector(BACK, 0.033).addScaledVector(FING, -0.078).applyMatrix4(cab.spin.matrixWorld);
+      // The wrist is lower than the knuckles. Both hands rise slightly into their grip.
+      FING.multiplyScalar(0.9656);
+      FING.x -= (i ? 1 : -1)*0.26*o.y;
+      FING.y += (i ? 1 : -1)*0.26*o.x;
+      WRIST.copy(rim).addScaledVector(BACK, 0.033).addScaledVector(FING, -0.074).applyMatrix4(cab.spin.matrixWorld);
       BACK.transformDirection(cab.spin.matrixWorld); FING.transformDirection(cab.spin.matrixWorld);
       handQuat(BACK, FING, Q1);
       let fingers = POSE.grip;
@@ -175,7 +182,9 @@ export class Cockpit {
         V3.copy(KNOB).addScaledVector(BACK.normalize(), 0.05).addScaledVector(FING, -0.058);
         WRIST.lerp(V3, reach); WRIST.y += Math.sin(PI * reach) * 0.035;
         Q1.slerp(Q2, reach);
+        // Relax the fingertips to clear the rim, curl them again as the palm settles on the knob.
         fingers = blendPose(POSE.grip, POSE.knob, reach, this.pose[1]);
+        blendPose(fingers,POSE.open,Math.sin(PI*reach)*0.57,fingers);
       } else if (this.padT >= 0 && i === this.padSide) {
         fingers = this.padT < 0.06 ? blendPose(POSE.grip, POSE.reach, this.padT / 0.06, this.pose[i]) : this.padT < 0.18 ? blendPose(POSE.reach, POSE.pull, (this.padT - 0.06) / 0.12, this.pose[i]) : blendPose(POSE.pull, POSE.grip, (this.padT - 0.18) / 0.14, this.pose[i]);
       } else if (i === 1 && sim.boosting) fingers = POSE.press;
@@ -193,13 +202,25 @@ export class Cockpit {
     }
 
     // --- dials: redrawn every other frame
-    if (this.frame % 2 === 0 && cab.cluster) {
+    if ((this.frame % 2 === 0 || !cab.initialized) && cab.cluster) {
       const mph = st.mph, k = mph ? 2.237 : 3.6, sp = st.spec;
-      drawCluster(cab.cluster.g, CL_W, CL_H, R.cluster, {
-        rpm: ev1 ? 900 + (sim.v / (sp.top / 3.6)) * 6200 : sim.rpm, red: REDLINE, gear: ev1 ? (sim.v < 0.5 ? 'P' : 'D') : sim.manual || sim.v >= 0.5 ? String(sim.gear + 1) : 'N',
+      // In the garage the car cruises without running the gearbox simulation.
+      const ratio=sim.v*3.6/sp.top;
+      let gear=sim.gear;
+      if (st.demo) {
+        gear=0;
+        while (gear<GEAR_TOPS.length-1 && GEAR_TOPS[gear]*0.58<ratio) gear++;
+      }
+      const rpm=st.demo ? clamp(REDLINE*ratio/GEAR_TOPS[gear],950,REDLINE) : sim.rpm;
+      const state = {
+        rpm: ev1 ? 900 + ratio * 6200 : rpm, red: REDLINE,
+        gear: ev1 ? (sim.v < 0.5 ? 'P' : 'D') : sim.manual || sim.v >= 0.5 ? String(gear + 1) : 'N',
         speed: sim.v * k, unit: mph ? 'MPH' : 'KM/H', max: sp.top * (mph ? 0.6214 : 1) * 1.06, nitro: sim.nitro, boost: sim.boosting, manual: sim.manual && !ev1, limiter: sim.limiter,
         t: now, sport: !!sp.tuned?.sport, gx: this.gx || 0, gz: this.gz || 0, load: sim.load,
-      });
+      };
+      drawCluster(cab.cluster.g,CL_W,CL_H,R.cluster,state);
+      if (cab.telemetry && (!cab.initialized || this.frame%6===0)) cab.telemetry(state);
+      cab.initialized=true;
       cab.cluster.tex.needsUpdate = true;
     }
 
@@ -299,109 +320,82 @@ function buildCabin(spec, paint, hi) {
     // A pillar: from the corner of the header down to the corner of the dash
     const top = [sx * (rx - 0.012), yr - 0.03, tZ(cab.f1)], bot = [sx * (xin(zb) + 0.02), yb + 0.005, zb + 0.01], path = [];
     for (let i = 0; i <= 8; i++) { const u = i / 8, bow = Math.sin(u * PI) * 0.018; path.push([top[0] + (bot[0] - top[0]) * u + sx * bow * 0.4, top[1] + (bot[1] - top[1]) * u + bow, top[2] + (bot[2] - top[2]) * u]); }
-    G.tube(path, (i, u) => 0.024 + u * 0.01, 8, pillar, 'soft', { squash: [1.3, 0.8] });
+    G.tube(path,(i,u)=>0.023+u**3*0.02,16,pillar,'leather',{squash:[1.25,0.83]});
+    G.tube(path.map(([x,y,z],i)=>[x-sx*(0.018+0.015*(i/8)**3),y-0.011,z-0.011]),
+      0.005,8,0x101015,'trim');
+    G.tube(path.map(([x,y,z])=>[x+sx*0.013,y-0.012,z-0.013]),0.002,6,shade(R.liner,0.055),'soft');
     // B pillar and the wall behind it
     const zB = cab.b != null ? Math.min(ez - 0.16, tZ(cab.b)) : ez - 0.26, xB = xin(zB), yB = beltAt(zB), t2 = sh.section(zT(zB)).pts[7], top2 = [t2[0], t2[1] + lift];
     G.tube([[sx * (xB + 0.01), yB - 0.02, zB], [sx * (top2[0] - 0.01), top2[1] - 0.03, zB]], 0.05, 8, pillar, 'soft', { squash: [0.6, 1.2] });
     G.quad([sx * (xB + 0.03), yB, zB - 0.03], [sx * (top2[0]), top2[1], zB - 0.03], [sx * (top2[0]), top2[1], zRear], [sx * (xB + 0.03), yB, zRear], shade(pillar, -0.3), [sx * (hw + 2), yB, zB], 'soft');
   }
-  // rear-view mirror
-  const mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.183,0.04), new THREE.MeshBasicMaterial({color:0xe6efff}));
-  { const mz = tZ(cab.f1) + 0.07, my = yr - 0.07;
-    G.rbox(0, my + 0.03, mz + 0.01, 0.02, 0.04, 0.02, 0.006, dark, 'trim');
-    G.rbox(0, my, mz, 0.2, 0.052, 0.02, 0.012, dark, 'trim', 'x');
-    mirror.rotation.y = PI;
-    mirror.position.set(0,my,mz-0.011);
-    mirror.userData.own = true;
-    group.add(mirror);
-  }
-
-  // ---- the dash: one section from door to door
-  const dashP = [[zb + 0.04, yb - 0.004], [zd + 0.09, yd + 0.004], [zd, yd], [zd - 0.012, yd - 0.022], [zd + 0.02, yd - 0.05], [zd + 0.036, yd - 0.18], [zd + 0.02, yd - 0.245], [zd + 0.07, yd - 0.3], [Math.min(zb, zd + 0.3), floorY + 0.22], [zb + 0.04, floorY]];
-  const dashCols = [R.dash, R.dash, R.dash, R.panel, R.panel, R.panel, shade(R.panel, -0.2), dark, dark, dark];
-  G.slab(dashP, -X, X, (i) => dashCols[i] ?? dark, 'soft');
-  // Piped leather dash edge with interrupted contrast stitching, baked into the interior mesh.
-  G.tube([[-X+0.02,yd-0.018,zd-0.012],[X-0.02,yd-0.018,zd-0.012]],0.003,6,shade(R.dash,0.12),'leather');
-  if (hi) for (let x=-X+0.035; x<X-0.03; x+=0.016) {
-    G.box(x,yd-0.024,zd-0.0125,0.009,0.0015,0.0018,R.accent,'soft');
-  }
-  // a trim strip across the passenger side, and a line of light under the brow
-  G.rbox(-(X + 0.19) / 2, yd - 0.115, zd + 0.024, X - 0.23, 0.036, 0.012, 0.004, trimCol, trimSlot, 'x');
-  if (R.extras.strip) G.box(0, yd - 0.047, zd + 0.006, X * 2 - 0.06, 0.004, 0.004, R.glow, 'glow');
-
-  // ---- dials: where they sit and what houses them
-  const clusterAt = new THREE.Vector3(ex, yd + 0.068, zd + 0.045);
-  let cluster = null;
-  const addScreen = (w, h, pw, ph, x, y, z, yaw = 0, tilt = 0) => {
-    const s = screenPlane(w, h, pw, ph, hi); s.mesh.position.set(x, y, z); s.mesh.rotation.set(-tilt, PI + yaw, 0, 'YXZ'); s.mesh.userData.own = true; group.add(s.mesh); return s;
-  };
-  const tiltC = Math.atan2(ey - clusterAt.y, clusterAt.z - ez) * 0.75;
-  if (R.bin !== 'none') {
-    cluster = addScreen(0.3, 0.136, CL_W, CL_H, clusterAt.x, clusterAt.y, clusterAt.z, 0, tiltC);
-    if (R.bin === 'hood' || R.bin === 'twin') {
-      const arches = R.bin === 'twin' ? [[ex - 0.092, 0.1], [ex + 0.092, 0.1]] : [[ex, 0.188]];
-      for (const [cx, bw] of arches) hood(G, cx, yd - 0.005, zd - 0.03, zd + 0.2, bw, 0.152, R.dash, dark);
-    } else { // a screen standing on the dash, with or without a little visor
-      const wide = R.screen[0] === 'wide', x0 = wide ? -0.24 : ex - 0.165, x1 = ex + 0.165;
-      G.at((x0 + x1) / 2, clusterAt.y, clusterAt.z + 0.014, tiltC, 0, 0, () => G.rbox(0, 0, 0, x1 - x0, 0.158, 0.02, 0.012, PIANO, 'trim', 'x'));
-      G.box((x0 + x1) / 2, yd + 0.01, clusterAt.z + 0.03, (x1 - x0) * 0.5, 0.05, 0.03, dark, 'soft');
-      if (R.bin === 'flat') G.rbox(ex, yd + 0.146, clusterAt.z - 0.005, 0.37, 0.012, 0.08, 0.005, R.dash, 'soft', 'x');
+  // Three mirrors share a single low-resolution rear pass. The door mirrors use
+  // the outer edges of the field of view and have their own shaped glass.
+  const blackMirror=0x101116;
+  const glass = new THREE.MeshBasicMaterial({color:0xdee7fe});
+  function reflection(width,height,side) {
+    const pos=[0,0,0], uv=[side?0.5-side*0.304:0.5,0.5], indices=[], outline=[];
+    const span=side?0.178:0.39, n=48;
+    for(let i=0;i<n;i++) {
+      const a=i*2*PI/n, c=Math.cos(a), s=Math.sin(a);
+      const round=q=>Math.sign(q)*Math.abs(q)**(side?0.64:0.36);
+      const u=round(c), v=round(s)*(1-side*u*0.087);
+      const x=u*width/2, y=(v+side*u*0.066)*height/2;
+      pos.push(x,y,0);
+      outline.push([x,y,-0.004]);
+      uv.push(uv[0]+u*span,0.51+v*(side?0.355:0.39));
+      indices.push(0,i+1,(i+1)%n+1);
     }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(indices);
+    const mesh=new THREE.Mesh(geo,glass);
+    group.add(mesh);
+    return {mesh,outline};
+  }
+  const main=reflection(0.193,0.044,0), mirror=main.mesh;
+  const mz=tZ(cab.f1)+0.07, my=yr-0.07;
+  mirror.rotation.y=PI-0.13;
+  mirror.position.set(0,my,mz-0.013);
+  mirror.userData.own=true;
+  mirror.updateMatrix();
+  G.in(mirror.matrix,()=>{
+    G.rbox(0,0,-0.015,0.202,0.052,0.019,0.015,blackMirror,'trim');
+    G.tube(main.outline,0.006,9,blackMirror,'trim',{closed:true});
+    G.box(0,-0.027,-0.005,0.025,0.008,0.01,blackMirror,'trim');
+    G.box(0.058,-0.024,0.002,0.003,0.001,0.001,0x61fbb7,'glow');
+    G.tube([[0,0,-0.017],[0,0.019,-0.059],[0,0.078,-0.042]],0.011,10,blackMirror,'soft');
+  });
+  for(const side of [-1,1]) {
+    const {mesh,outline}=reflection(0.176,0.08,side);
+    const z=Math.max(ez+0.53,zb-0.217);
+    mesh.position.set(side*(hw+0.055),yb+0.089,z);
+    mesh.rotation.set(-0.048,PI+0.30*side,0,'YXZ');
+    mesh.updateMatrix();
+    G.in(mesh.matrix,()=>{
+      G.tube(outline,0.009,10,blackMirror,'trim',{closed:true});
+      const body=[1.12,1.14,1.03,0.81,0.49,0.14].map((k,i)=>outline.map(([x,y])=>[
+        k*x,k*y+0.003,-0.011-i*0.012]));
+      G.loft(body,(i,j)=>i===0 || j>24?blackMirror:paint,'trim',{capB:true});
+    });
+    G.tube([[side*(xin(z)-0.035),yb-0.017,z-0.012],[side*(hw-0.084),yb+0.024,z+0.005],
+      [side*(hw-0.014),yb+0.069,z+0.008]],0.019,12,blackMirror,'trim');
+    G.tube([[side*(xin(z)-0.046),yb-0.01,z-0.007],[side*(hw-0.085),yb+0.031,z+0.001]],
+      0.025,12,blackMirror,'soft');
   }
 
-  // ---- the centre screen
-  const [scrType, scrShow] = R.screen, scrSt = { glow: R.glow, acc: R.cluster.acc ?? 0xff3b30 };
-  let screenTop = yd; // how high the middle of the dash is built up (the vents go under it)
-  const stat = (w, h, pw, ph, x, y, z, yaw, tilt, kind) => { const s = addScreen(w, h, pw, ph, x, y, z, yaw, tilt); drawScreen(s.g, pw, ph, kind, scrSt); s.tex.needsUpdate = true; return s; };
-  if (scrType === 'tablet') {
-    G.at(0, yd + 0.088, zd + 0.075, 0.1, -0.16, 0, () => G.rbox(0, 0, 0, 0.275, 0.168, 0.014, 0.01, PIANO, 'trim', 'x'));
-    G.box(0, yd + 0.005, zd + 0.09, 0.09, 0.03, 0.03, dark, 'soft');
-    stat(0.255, 0.148, 320, 186, 0.0013, yd + 0.088, zd + 0.0672, -0.16, 0.1, scrShow); screenTop = yd + 0.17;
-  } else if (scrType === 'inset') {
-    G.rbox(0, yd - 0.105, zd + 0.03, 0.24, 0.135, 0.012, 0.008, PIANO, 'trim', 'x');
-    stat(0.21, 0.108, 320, 164, 0, yd - 0.1, zd + 0.021, -0.1, -0.08, scrShow);
-    for (const x of [-0.085, 0.085]) G.at(x, yd - 0.19, zd + 0.03, 0, PI, 0, () => G.lathe([[0.015, 0], [0.015, 0.014], [0.011, 0.016], [0, 0.016]], 12, 0xc8ccd4, 'metal'));
-  } else if (scrType === 'portrait') {
-    G.at(0, yd - 0.115, zd + 0.0, 0.42, -0.08, 0, () => G.rbox(0, 0, 0, 0.19, 0.29, 0.014, 0.012, PIANO, 'trim', 'x'));
-    stat(0.165, 0.26, 200, 316, 0.0006, yd - 0.1122, zd - 0.0064, -0.08, 0.42, scrShow);
-  } else if (scrType === 'wide') {
-    stat(0.27, 0.136, 320, 162, -0.08, clusterAt.y, clusterAt.z, -0.1, tiltC, scrShow); screenTop = yd + 0.14;
-  } else if (scrType === 'radio') {
-    G.rbox(0, yd - 0.11, zd + 0.03, 0.2, 0.06, 0.012, 0.006, PIANO, 'trim', 'x');
-    stat(0.12, 0.034, 256, 72, 0, yd - 0.105, zd + 0.022, 0, -0.08, 'radio');
-    for (const x of [-0.08, 0.08]) G.at(x, yd - 0.11, zd + 0.03, 0, PI, 0, () => G.lathe([[0.012, 0], [0.012, 0.014], [0, 0.014]], 10, 0x8a8f99, 'metal'));
-    for (let i = 0; i < 3; i++) G.at(-0.06 + i * 0.06, yd - 0.19, zd + 0.03, 0, PI, 0, () => G.lathe([[0.016, 0], [0.016, 0.012], [0.012, 0.014], [0, 0.014]], 12, 0x2a2d33, 'trim')); // heater knobs
-  } else if (scrType === 'big') { // one big screen and nothing else: it shows the speed too
-    G.at(0, yd + 0.03, zd - 0.03, 0.06, -0.05, 0, () => G.rbox(0, 0, 0, 0.41, 0.2, 0.014, 0.012, PIANO, 'trim', 'x'));
-    G.box(0, yd - 0.05, zd + 0.0, 0.06, 0.1, 0.03, dark, 'soft');
-    cluster = addScreen(0.385, 0.175, CL_W, CL_H, 0.0004, yd + 0.0304, zd - 0.0375, -0.05, 0.06);
-  }
 
-  // ---- vents
-  const [ventT, ventN] = R.vents, yv = yd - 0.115, zv = zd + 0.026;
-  const vxs = [X - 0.085, -(X - 0.085)];
-  if (ventT === 'slim') { G.box(0, yd - 0.062, zd + 0.012, X * 2 - 0.1, 0.012, 0.01, 0x08090b, 'trim'); G.box(0, yd - 0.071, zd + 0.01, X * 2 - 0.1, 0.003, 0.012, 0xc8ccd4, 'metal'); }
-  else {
-    const mid = scrType === 'inset' || scrType === 'radio' ? [[-0.17, yv], [0.17, yv]] : scrType === 'portrait' ? [[-0.15, yv + 0.03], [0.15, yv + 0.03]] : [[-0.07, yv], [0.07, yv]];
-    const list = [...vxs.map((x) => [x, yv]), ...(ventN >= 4 ? [[-0.2, yv], [-0.07, yv], [0.07, yv], [0.2, yv]] : ventN === 3 ? [[-0.13, yv], [0, yv], [0.13, yv]] : mid)];
-    for (const [x, y] of list) vent(G, ventT, x, y, zv, R, dark);
-  }
-
-  // ---- things on the dash top
-  if (R.extras.clock === 'oval') { G.at(0, yd + 0.03, zd + 0.11, 0.25, 0, 0, () => { G.rbox(0, 0, 0, 0.082, 0.058, 0.022, 0.026, 0xc8ccd4, 'metal'); G.rbox(0, 0, -0.012, 0.066, 0.044, 0.004, 0.02, 0x0f1c38, 'trim'); G.box(0, 0.007, -0.015, 0.003, 0.016, 0.002, 0xf1f1ee, 'glow'); G.box(0.006, 0, -0.015, 0.014, 0.003, 0.002, 0xf1f1ee, 'glow'); }); }
-  if (R.extras.clock === 'chrono') { G.at(0, yd + 0.035, zd + 0.1, -0.2, PI, 0, () => { G.lathe([[0.04, -0.03], [0.045, 0], [0.043, 0.012], [0.036, 0.014], [0, 0.014]], 18, R.dash, 'soft'); G.lathe([[0.035, 0.0145], [0, 0.0145]], 18, 0xe8e6e0, 'trim'); G.box(0, 0.014, 0.016, 0.003, 0.028, 0.002, 0xd01a1a, 'glow'); }); }
-  for (let i = 0; i < (R.extras.aux || 0); i++) G.at(-0.11 + i * 0.085 - (R.extras.clock ? 0.12 : 0), yd + 0.03, zd + 0.1, -0.2, PI - 0.25, 0, () => { G.lathe([[0.03, -0.04], [0.036, 0], [0.034, 0.01], [0.028, 0.012], [0, 0.012]], 14, R.dash, 'soft'); G.lathe([[0.027, 0.0125], [0, 0.0125]], 14, 0x0b0d12, 'trim'); G.at(0, 0, 0.014, 0, 0, 0.6 + i * 0.5, () => G.box(0, 0.011, 0, 0.003, 0.022, 0.002, R.cluster.acc ?? 0xff3b30, 'glow')); });
-  if (R.extras.grab) { const gx0 = -X + 0.1, gx1 = -0.22; G.tube([[gx0, yd - 0.1, zd + 0.01], [gx0, yd - 0.1, zd - 0.035], [gx1, yd - 0.1, zd - 0.035], [gx1, yd - 0.1, zd + 0.01]], 0.013, 8, 0xc8ccd4, 'metal'); }
-  if (R.extras.locks) for (let i = 0; i < 3; i++) G.at(-0.045 + i * 0.045, yd - 0.2, zd + 0.03, 0, PI, 0, () => { G.lathe([[0.017, 0], [0.017, 0.012], [0.013, 0.014], [0, 0.014]], 14, 0xc8ccd4, 'metal'); G.lathe([[0.008, 0.0145], [0, 0.0145]], 10, 0xd02020, 'glow'); });
+  const { cluster, clusterAt, telemetry } = buildDashboard({G,group,R,hi,X,yd,zd,zb,yb,ex,floorY});
 
   // ---- steering: the column and stalks stay still, the wheel turns
   const rake = R.fam === 'superc' || R.fam === 'track' ? 0.3 : R.fam === 'suv' ? 0.46 : 0.38;
-  const wc = new THREE.Vector3(ex, yd + 0.03, ez + 0.46);
+  const wc = new THREE.Vector3(ex, yd + 0.01, ez + 0.473);
   const pivot = new THREE.Group(); pivot.position.copy(wc);
   pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, Math.cos(rake), Math.sin(rake)), new THREE.Vector3(0, Math.sin(rake), -Math.cos(rake))));
   pivot.updateMatrix();
   G.in(pivot.matrix, () => {
-    G.lathe([[0.04, -0.03], [0.052, -0.1], [0.058, -0.34], [0, -0.34]], 12, R.panel, 'soft');
+    G.at(0,-0.02,0,0,0,0,()=>G.lathe([[0.032,-0.03],[0.037,-0.105],[0.04,-0.32],[0,-0.32]],28,dark,'soft'));
     for (const s of [1, -1]) { G.tube([[s * 0.045, 0.004, -0.085], [s * 0.15, 0.012, -0.07]], 0.0075, 6, dark, 'trim'); G.rbox(s * 0.16, 0.013, -0.068, 0.03, 0.02, 0.02, 0.006, dark, 'trim'); }
   });
   const wheel = buildWheel(R, mats, trimSlot, trimCol, dark, hi);
@@ -496,52 +490,15 @@ function buildCabin(spec, paint, hi) {
     tint.userData.own = true; tint.frustumCulled = false; group.add(tint);
   }
 
-  // ---- the driver: gloves the colour of the car, a suit to go with it
-  const pale = lum(paint) > 0.6, nearBlack = lum(paint) < 0.1;
-  const look = { glove: R.glove ?? (nearBlack ? 0x1c1d22 : paint), accent: nearBlack ? R.accent : pale ? 0x15161a : shade(paint, 0.25), palm: 0x18181b, suit: R.suit ?? (pale ? 0x1c1d22 : 0xb4b7be) };
-  if (R.glove) look.accent = R.suit ?? look.accent;
-  look.stripe = R.glove ?? (nearBlack ? R.accent : paint); // the stripes round the sleeves
-  const driver = new Driver(mats, look);
+  const driver = new Driver(mats, { accent:R.accent, suit:R.suit ?? 0x252835 },hi);
   group.add(driver.group);
   const shoulders = [new THREE.Vector3(ex + 0.19, ey - 0.2, ez - 0.07), new THREE.Vector3(ex - 0.19, ey - 0.2, ez - 0.07)];
 
   group.traverse((o) => { o.frustumCulled = false; });
-  return { group, mats, mirror, R, eye, clusterAt, cluster, spin: wheel.spin, rimAt: wheel.rimAt, leds: wheel.leds, paddles: wheel.paddles, lever, leverLen, driver, shoulders };
+  return { group, mats, mirror, R, eye, clusterAt, cluster, telemetry, spin: wheel.spin, rimAt: wheel.rimAt, leds: wheel.leds, paddles: wheel.paddles, lever, leverLen, driver, shoulders };
 }
 
 const PIANO = 0x0b0b0d;
-
-/** The cowl over the dials: an arch that falls away towards the windscreen, dark underneath. */
-function hood(G, cx, y0, zf, zb, bw, bh, col, inner) {
-  const N = 14, zs = [zf, zf + 0.035, (zf + zb) / 2, zb], hs = [bh, bh, bh * 0.74, bh * 0.1], ws = [bw, bw, bw * 0.97, bw * 0.9];
-  const arc = (k, inset) => Array.from({ length: N + 1 }, (_, i) => { const a = PI * (i / N); return [cx + Math.cos(a) * (ws[k] - inset), y0 + Math.sin(a) * Math.max(0.004, hs[k] - inset), zs[k]]; });
-  const outer = zs.map((_, k) => arc(k, 0)), under = [0, 1, 2].map((k) => arc(k, 0.012));
-  const axis = (i) => [cx, y0, (zs[i] + zs[i + 1]) / 2];
-  G.loft(outer, col, 'soft', { loop: false, ctr: axis });
-  G.loft(under, inner, 'soft', { loop: false, ctr: axis, flip: true });
-  G.loft([outer[0], under[0]], col, 'soft', { loop: false, ctr: [cx, y0 + bh / 2, zf + 0.2] });
-  // closed off behind the dials
-  const back = arc(2, 0.006), c = [cx, y0, zs[2]];
-  for (let i = 0; i < N; i++) G.quad(c, back[i], back[i + 1], c, inner, [cx, y0, zs[2] + 1], 'soft');
-}
-
-/** One air vent on the dash face (it looks back at the cabin, towards -z). */
-function vent(G, type, x, y, z, R, dark) {
-  if (type === 'rect') {
-    G.rbox(x, y, z, 0.11, 0.05, 0.012, 0.006, 0x08090b, 'trim', 'x');
-    for (let i = -1; i <= 1; i++) G.box(x, y + i * 0.013, z - 0.005, 0.098, 0.004, 0.008, dark, 'trim');
-    G.box(x, y, z - 0.008, 0.008, 0.02, 0.006, 0xc8ccd4, 'metal');
-    return;
-  }
-  const n = type === 'hex' ? 6 : 18, r = type === 'hex' ? 0.042 : 0.036;
-  G.at(x, y, z, 0, PI, type === 'hex' ? PI / 6 : 0, () => {
-    G.lathe([[r, -0.004], [r, 0.012], [r * 0.86, 0.014], [r * 0.82, 0.004]], n, type === 'hex' ? dark : 0xc8ccd4, type === 'hex' ? 'trim' : 'metal');
-    G.lathe([[r * 0.82, 0.003], [0, 0.003]], n, 0x060708, 'trim');
-    if (type === 'turbine') { G.lathe([[r * 0.8, 0.006], [r * 0.8, 0.009], [r * 0.74, 0.009]], n, R.glow, 'glow'); for (let i = 0; i < 6; i++) G.at(0, 0, 0.006, 0, 0, (i / 6) * PI * 2, () => G.box(0, r * 0.42, 0, 0.005, r * 0.6, 0.003, 0x8a8f99, 'metal')); }
-    else for (let i = -1; i <= 1; i++) G.box(0, i * r * 0.42, 0.007, r * 1.5 * (i ? 0.78 : 1), 0.004, 0.004, dark, 'trim');
-    G.lathe([[0.008, 0.008], [0.008, 0.014], [0, 0.014]], 8, 0xc8ccd4, 'metal');
-  });
-}
 
 /**
  * The steering wheel, in its own frame: x to the driver's right, y up the wheel, z towards the driver.
@@ -555,44 +512,132 @@ function buildWheel(R, mats, trimSlot, trimCol, dark, hi) {
     if (w.flat && y < -rr * w.flat) y = -rr * w.flat;
     return [x, y, 0];
   };
-  const rimCol = w.rimCol ?? 0x17181c, grip = shade(rimCol, lum(rimCol) > 0.5 ? -0.08 : 0.06);
-  const fancy = w.rim === 'carbon' ? ['carbon', 0xffffff] : w.rim === 'wood' ? ['trim', 0x5a3518] : w.rim === 'metal' ? ['metal', 0xc8ccd4] : ['soft', rimCol];
-  const D = PI / 180;
-  const arcs = yoke ? [[58, 182, 'soft', grip, 1.1], [-182, -58, 'soft', grip, 1.1]]
-    : [[5, 50, ...fancy, 1], [-50, -5, ...fancy, 1], [50, 128, 'soft', grip, 1.1], [-128, -50, 'soft', grip, 1.1], [128, 232, ...fancy, 1], [-5, 5, 'soft', w.marker ?? (fancy[0] === 'soft' ? rimCol : 0x17181c), w.marker ? 1.03 : 1]];
-  for (const [a0, a1, slot, hex, thick] of arcs) {
-    const pts = []; const n = Math.max(2, Math.ceil((a1 - a0) / 4));
-    for (let i = 0; i <= n; i++) pts.push(out((a0 + ((a1 - a0) * i) / n) * D));
-    W.tube(pts, tr * thick, hi ? 14 : 8, hex, slot === 'soft' && thick > 1.05 ? 'leather' : slot, { caps: yoke, up: [0, 0, 1] });
+  const classic=R.fam==='muscle', ev=R.fam==='gt', race=R.fam==='superc', hatch=w.hub==='trap';
+  const inset=ev?0x504a48:0x17191e;
+  const rimCol=w.rimCol ?? 0x22232a, grip=ev?0xcac0b0:0x292c31;
+  const fancy=w.rim==='carbon'?['carbon',0xf2f3f6]:classic?['trim',0x753e20]:['leather',rimCol];
+  const D=PI/180;
+  // A continuous rim with palm swells, thumb rests and a centre index sewn into the covering.
+  const rimPoint=(th,a,lift=0)=>{
+    const [x,y]=out(th), [xa,ya]=out(th-0.001), [xb,yb]=out(th+0.001);
+    const len=Math.hypot(yb-ya,xb-xa), phi=Math.abs(Math.atan2(Math.sin(th),Math.cos(th)));
+    const pad=Math.exp(-(((phi-1.39)/0.52)**2));
+    const thumb=Math.exp(-(((phi-1.02)/0.155)**2));
+    const r=tr*(1+0.13*pad)+lift;
+    const u=Math.cos(a)*r-0.005*thumb*(1-Math.cos(a));
+    return [x-(yb-ya)*u/len,y+(xb-xa)*u/len,Math.sin(a)*r*(1+0.035*pad)];
+  };
+  const count=hi?180:112, steps=hi?20:12;
+  const ring=Array.from({length:count+1},(_,i)=>Array.from({length:steps},(_,j)=>rimPoint(i*2*PI/count,j*2*PI/steps)));
+  for(let i=0;i<count;i++) {
+    const t=(i+0.5)*2*PI/count, deg=Math.abs(Math.atan2(Math.sin(t),Math.cos(t)))/D;
+    const [slot,col]=deg<4.1 && w.marker?['soft',w.marker]
+      :deg>50 && deg<128?['leather',grip]:fancy;
+    const ctr=out(t);
+    for(let j=0;j<steps;j++){
+      const next=(j+1)%steps;
+      W.quad(ring[i][j],ring[i][next],ring[i+1][next],ring[i+1][j],col,ctr,slot);
+    }
   }
-  // The seam follows the inner radius, including the flat bottom.
-  if (hi) for (const sign of [-1,1]) for (let deg=52;deg<126;deg+=4) {
-    const stitch = [deg,deg+2.4].map(v => {
-      const [x,y] = out(v*D*sign);
-      return [x*0.953,y*0.953,tr*1.005];
+  for(const sign of [-1,1]) {
+    for(const deg of [50,128,...(w.marker?[4.2]:[])]) {
+      const loop=Array.from({length:16},(_,i)=>rimPoint(deg*D*sign,i*PI/8,0.0006));
+      W.tube(loop,deg===4.2?0.00076:0.0011,5,deg===4.2?inset:0x0c0d10,'soft',{closed:true});
+    }
+    if(hi) for(let deg=52;deg<126;deg+=2.65) {
+      const a=rimPoint(deg*D*sign,2.07,0.0007);
+      const b=rimPoint((deg+1.4)*D*sign,1.78,0.0007);
+      const c=rimPoint((deg+2.5)*D*sign,2.07,0.0007);
+      W.tube([a,b,c],0.00067,4,classic?0xb3845c:R.accent,'soft',{caps:false});
+    }
+  }
+  const metal=classic?0xe2cfb1:0xc5cbd2;
+  const spokeFace=classic?0xb7a789:ev?0xf1e7db:0x262a32;
+  const yB=out(PI)[1];
+  for(const sig of [-1,1]){
+    // Neck, waist and the flared roots where the spoke meets the rim.
+    const lines=[
+      [0.029,0.014,-0.053,-0.009],[0.058,0.011,-0.043,-0.005],
+      [0.086,0.010,-0.039,-0.003],[0.114,0.012,-0.035,-0.001],
+      [rr-0.038,0.014,-0.036,0],[rr-0.016,0.022,-0.046,0],[rr-0.007,0.031,-0.052,0]
+    ];
+    const ribs=lines.map(([x,t,b,z])=>{
+      if(classic){ t-=0.009; b+=0.007; }
+      return [[t-0.005,0.01],[t,0.006],[t,-0.008],[t-0.007,-0.017],[b+0.01,-0.016],
+        [b,-0.007],[b+0.001,0.005],[b+0.008,0.01],[(b+t)/2,0.012]].map(([y,d])=>[x*sig,y,z+d]);
     });
-    W.tube(stitch,0.0012,4,R.accent,'soft',{caps:false});
+    W.loft(ribs,spokeFace,classic?'metal':'leather',{capA:true,capB:true});
+    const path=lines.map(([x,t,b,z])=>[sig*x,b+(classic?0.012:0.005),z+0.0084]);
+    W.tube(path,classic?0.0018:0.0028,7,metal,'metal');
+    if(classic) {
+      for(const x of [0.08,0.109,0.138]) W.at(sig*x,-0.013,0.01,0,0,0,()=>{
+        W.lathe([[0.010,0],[0.009,0.002],[0.007,0.003]],24,0x68686b,'metal');
+        W.lathe([[0.007,0.0025],[0,0.0025]],24,0x0b0d12,'trim');
+      });
+    } else {
+      // Thumb controls with raised bezels, backlit legends and a stepped scroll roller.
+      W.at(sig*0.097,-0.012,0.011,0,sig*-0.045,sig*0.047,()=>{
+        W.rbox(0,0,0,0.076,0.038,0.006,0.014,metal,'metal');
+        W.rbox(0,0,0.002,0.072,0.035,0.006,0.012,0x0d1016,'trim');
+        W.rbox(0,0,0.006,0.023,0.028,0.004,0.006,0x313742,'trim');
+        W.at(0,0,0.007,0,PI/2,0,()=>{
+          W.lathe([[0,-0.009],[0.006,-0.009],[0.006,0.009],[0,0.009]],12,metal,'metal');
+          for(let i=-3;i<=3;i++)W.lathe([[0.0063,i*0.002-0.00045],[0.0063,i*0.002+0.00045]],12,0x555866,'trim');
+        });
+        for(const k of [-1,1]) {
+          const x=k*0.023;
+          W.rbox(x,0,0.006,0.018,0.025,0.004,0.005,0x22252c,'trim');
+          if(sig<0) W.tube([[x-k*0.0019,0.003,0.0084],[x+k*0.0014,0,0.0084],[x-k*0.0019,-0.003,0.0084]],0.00072,4,0xb9c9d3,'glow');
+          else {
+            W.box(x,0,0.0086,0.007,0.0013,0.0006,0xccd7ec,'glow');
+            if(k>0)W.box(x,0,0.0086,0.0013,0.007,0.0006,0xccd7ec,'glow');
+          }
+        }
+      });
+      if (race) W.at(0.074*sig,-0.043,0.001,0,0,0,()=>{
+        W.lathe([[0.016,-0.009],[0.017,0.006],[0.015,0.011],[0.011,0.011]],20,0x101216,'trim');
+        W.lathe([[0.012,0.009],[0.012,0.014],[0.009,0.016],[0,0.016]],20,sig>0?0xe12a12:0xffa223,'soft');
+        W.box(0,0.007,0.017,0.002,0.005,0.002,0xf9f9f9,'glow');
+      });
+    }
+    if(!ev) {
+      const arm=[[0.044,-0.027],[0.036,-0.048],[0.022,-0.078],[0.018,yB+0.046],[0.025,yB+0.023],[0.042,yB+0.009]];
+      const path=arm.map(([x,y])=>[x*sig,y,-0.007]);
+      W.tube(path,0.012,10,classic?metal:inset,classic?'metal':'soft',{up:[0,0,1],squash:[1.16,0.78]});
+      W.tube(path.map(([x,y])=>[x,y,0.0021]),0.004,7,metal,'metal',{up:[0,0,1],squash:[1.55,0.49]});
+    }
   }
-  // spokes and hub
-  const rh = w.hub === 'trap' ? 0.075 : w.hub === 'sq' ? 0.06 : 0.058, yB = out(PI)[1];
-  const face = w.metalSpokes ? ['metal', 0xc8ccd4] : [trimSlot, trimCol];
-  for (const s of [1, -1]) {
-    const x0 = rh - 0.01, x1 = Math.abs(out(s * 96 * D)[0]) - tr * 0.4, sy = w.spokes === 2 ? 0.066 : 0.05;
-    W.rbox(s * (x0 + x1) / 2, -0.014, -0.008, x1 - x0, sy * 1.15, 0.02, 0.008, R.panel, 'soft', 'x');
-    W.rbox(s * (x0 + x1) / 2 + s * 0.006, -0.014, -0.0025, (x1 - x0) * 0.72, sy * 0.5, 0.004, 0.0015, face[1], face[0], 'x');
-  }
-  if (w.spokes !== 2) { const y0 = -rh + 0.012, y1 = yB + tr * 0.4; W.rbox(0, (y0 + y1) / 2, -0.012, 0.052, y0 - y1, 0.017, 0.007, R.panel, 'soft'); W.rbox(0, (y0 + y1) / 2 - 0.004, -0.0025, 0.03, (y0 - y1) * 0.6, 0.004, 0.0015, face[1], face[0]); }
-  if (w.hub === 'trap') W.rbox(0, -0.012, -0.004, 0.155, 0.105, 0.036, 0.03, R.panel, 'soft');
-  else if (w.hub === 'sq') W.rbox(0, -0.01, -0.004, 0.122, 0.118, 0.036, 0.04, R.panel, 'soft');
-  else W.at(0, -0.008, -0.012, 0, 0, w.hub === 'hex' ? PI / 6 : 0, () => W.lathe([[0, 0.03], [rh * 0.72, 0.03], [rh * 0.96, 0.02], [rh, 0.004], [rh * 0.9, -0.03], [0, -0.03]], w.hub === 'hex' ? 6 : w.hub === 'tri' ? 3 : 22, R.panel, 'soft'));
-  // Enamel medallion with the same hexagonal chrome bezel as the exterior.
-  W.at(0,-0.008,0.016,0,0,0,() => {
-    W.lathe([[0.025,0],[0.023,0.006],[0.019,0.006],[0.019,0.004]],6,0xe1e7f1,'metal');
-    W.lathe([[0.019,0.004],[0,0.004]],6,0x11131a,'trim');
-    for (let j=-1;j<=1;j++) W.at(j*0.007,0,0.005,0,0,-0.35,() =>
-      W.box(0,0,0,0.003,0.018-j*0.004,0.0015,R.accent,'glow'));
+  // Sculpted airbag cover with a raised metal perimeter and stitched inset.
+  const hubColor=ev?0x403c3a:classic?0x291d19:race?0x242932:0x25282d;
+  const profile=(r,z)=>Array.from({length:56},(_,i)=>{
+    const a=i*PI/28,s=Math.sin(a),c=Math.cos(a);
+    const p=ev?3.55:hatch?3.1:2.08;
+    const d=(Math.abs(c)**p+Math.abs(s)**p)**(-1/p);
+    const f=race?1-0.058*Math.cos(6*a):1;
+    return [c*d*r*f*(hatch?1.19:ev?1.21:1)*(1+(hatch?0.12:0.045)*s),s*d*r*f*0.92-0.015,z];
   });
-  for (const [x, y, hex, slot, r] of w.buttons || []) W.at(x, y - 0.014, -0.002, 0, 0, 0, () => { W.lathe([[r * 1.25, 0], [r * 1.25, 0.004], [r, 0.004]], 12, 0x2a2d33, 'trim'); W.lathe([[r, 0], [r, 0.007], [r * 0.8, 0.009], [0, 0.009]], 12, hex, slot); });
+  const scale=classic?0.86:1, cap=(r,z)=>profile(r*scale,z);
+  const body=[[0.052,-0.048],[0.064,-0.023],[0.062,0.003],[0.057,0.014],[0.052,0.018],[0.038,0.022],[0.018,0.023]];
+  W.loft(body.map(([r,z])=>cap(r,z)),i=>i<2?0x16171a:hubColor,'leather',{capA:true,capB:true});
+  W.tube(cap(0.061,0.0065),0.0024,6,metal,'metal',{closed:true});
+  W.tube(cap(0.053,0.0178),0.0012,6,0x0c1015,'soft',{closed:true});
+  if(hi) {
+    const seam=cap(0.049,0.0196);
+    for(let j=0;j<seam.length;j++){
+      const a=seam[j],b=seam[(j+1)%seam.length];
+      W.tube([a,a.map((v,i)=>v+(b[i]-v)*0.58)],0.00056,4,0x85858c,'soft',{caps:false});
+    }
+  }
+  W.at(0,-0.012,0.023,0,0,0,()=>{
+    W.lathe([[0.022,-0.002],[0.021,0.002],[0.018,0.004],[0,0.004]],40,0x06080c,'trim');
+    W.lathe([[0.021,0.002],[0.02,0.005],[0.018,0.005]],40,metal,'metal');
+    for(let i=-1;i<=1;i++) W.at(i*0.0058,0,0.005,0,0,-0.36,()=>
+      W.rbox(0,0,0,0.0032,0.018-i*0.004,0.0018,0.0007,i===1?R.accent:0xf4f4f4,i===1?'glow':'metal'));
+    if(classic || race) for(let j=0;j<6;j++) W.at(0,-0.003,0,0,0,j*PI/3,()=>{
+      W.at(0,0.029,0,0,0,0,()=>W.lathe([[0.0026,-0.003],[0.0025,0],[0.0014,0.001],[0,0.001]],6,metal,'metal'));
+    });
+  });
+
   const spin = new THREE.Group();
   for (const m of W.meshes(mats)) spin.add(m);
   // shift lights along the top of the rim
@@ -622,7 +667,7 @@ function buildWheel(R, mats, trimSlot, trimCol, dark, hi) {
 function buildShifter(R, mats) {
   const S = new Geo(), k = R.knob, tip = R.shift === 'tip';
   const len = tip ? 0.085 : k === 'tall' ? 0.2 : k === 'gate' ? 0.15 : k === 'alu' ? 0.115 : 0.135;
-  const ball = (r, hex, slot) => S.at(0, len, 0, -PI / 2, 0, 0, () => S.lathe([[0, -r], [r * 0.6, -r * 0.8], [r * 0.95, -r * 0.3], [r, 0.1 * r], [r * 0.8, r * 0.6], [r * 0.4, r * 0.92], [0, r]], 12, hex, slot));
+  const ball = (r, hex, slot) => S.at(0, len, 0, -PI / 2, 0, 0, () => S.lathe([[0, -r], [r * 0.6, -r * 0.8], [r * 0.95, -r * 0.3], [r, 0.1 * r], [r * 0.8, r * 0.6], [r * 0.4, r * 0.92], [0, r]], 32, hex, slot));
   S.at(0, 0, 0, -PI / 2, 0, 0, () => {
     if (!tip && k !== 'gate') S.lathe([[0.052, 0], [0.034, 0.03], [0.014, 0.078], [0.011, 0.082]], 10, 0x17181c, 'soft'); // the leather boot
     S.lathe([[tip ? 0.012 : 0.0065, 0.0], [tip ? 0.012 : 0.0065, len - 0.012]], 8, 0xc8ccd4, 'metal');
@@ -633,9 +678,14 @@ function buildShifter(R, mats) {
   else if (k === 'golf') ball(0.027, 0xe9e9e6, 'soft');
   else if (k === 'gate') ball(0.021, 0xc8ccd4, 'metal');
   else if (k === 'tall') ball(0.02, 0x17181c, 'trim');
-  else if (k === 'alu') S.at(0, len, 0, -PI / 2, 0, 0, () => S.lathe([[0.011, -0.032], [0.02, -0.012], [0.025, 0.01], [0.019, 0.027], [0, 0.031]], 12, 0xc8ccd4, 'metal'));
+  else if (k === 'alu') S.at(0, len, 0, -PI / 2, 0, 0, () => S.lathe([[0.011,-0.032],[0.015,-0.024],[0.023,-0.01],[0.025,0.004],[0.024,0.013],[0.021,0.021],[0.016,0.025],[0,0.025]],32,0xc8ccd4,'metal'));
   else if (k === 'leather') S.at(0, len, 0, -PI / 2, 0, 0, () => { S.lathe([[0.012, -0.036], [0.024, -0.006], [0.026, 0.014], [0.016, 0.03], [0, 0.034]], 12, 0x17181c, 'soft'); S.lathe([[0.0125, -0.036], [0.015, -0.03], [0.0125, -0.028]], 12, R.accent, 'soft'); });
   else { ball(0.026, 0x17181c, 'trim'); S.at(0, len + 0.024, 0, -PI / 2, 0, 0, () => S.lathe([[0.012, 0], [0.012, 0.003], [0, 0.003]], 10, 0xc8ccd4, 'metal')); }
+  if (!tip) S.at(0,len+0.025,0,-PI/2,0,0,()=>{
+    S.lathe([[0.016,-0.004],[0.017,0.001],[0.014,0.004],[0,0.004]],32,0x151821,'trim');
+    for(let i=-1;i<=1;i++) S.box(i*0.006,0,0.0045,0.0011,0.014,0.0006,0xdddde5,'soft');
+    S.box(0,0,0.0045,0.012,0.001,0.0006,0xdddde5,'soft');
+  });
   const group = new THREE.Group();
   for (const m of S.meshes(mats)) group.add(m);
   return { group, len: tip ? len + 0.03 : len };

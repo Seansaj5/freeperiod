@@ -1029,7 +1029,7 @@ function frame() {
     const acc = (sim.v - lastV) / Math.max(dt, 1e-3); lastV = sim.v;
     aLong = damp(aLong, acc, 6, dt);
     carMesh.rotation.set(clamp(-aLong * 0.0035, -0.035, 0.035) - Math.atan(world.road.grade(sim.s)), P.h + sim.yaw, sim.steer * clamp(sim.v / 70, 0, 1) * 0.045);
-    carMesh.visible = !(playing && sim.ghost > 0 && Math.floor(now / 90) % 2 === 0);
+    carMesh.visible = !(playing && camMode !== 3 && sim.ghost > 0 && Math.floor(now / 90) % 2 === 0);
     carMesh.userData.setBrake(sim.braking);
     carMesh.userData.spin(dt, frozen ? 0 : sim.v, sim.steer);
     // sparks off the barrier while scraping it, backfire pops when lifting off at high revs
@@ -1100,7 +1100,7 @@ function frame() {
   cabPass.enabled = seat;
   if (seat !== seatWas) { seatWas = seat; document.body.classList.toggle('seat', seat); seatCar = null; }
   if (seatCar !== carMesh) { seatCar = carMesh; carMesh.userData.seat(seat); } // from the seat, the car's own roof and glass are not drawn
-  if (seat) cockpit.update(frozen ? 0 : dt, { sim, input: inputNow, world, camera, now: now / 1000, mph: save.settings.units === 'mph', spec: demo ? CARS[gIdx] : sim.spec, weather: weatherKind, flash: weather.flash, crash: shake });
+  if (seat) cockpit.update(frozen ? 0 : dt, { sim, input: inputNow, world, camera, now: now / 1000, mph: save.settings.units === 'mph', demo, spec: demo ? CARS[gIdx] : sim.spec, weather: weatherKind, flash: weather.flash, crash: shake });
   if (seat && !frozen) cockpit.rearView(renderer, scene, now);
   if (composer) composer.render(dt);
   else {

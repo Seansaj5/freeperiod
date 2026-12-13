@@ -129,7 +129,7 @@ export class Geo {
       const S = this.s[k];
       if (!S.p.length) continue;
       const g = toGeometry(S.p, S.c, cosT);
-      if (k === 'soft' || k === 'carbon' || k === 'leather') boxUV(g, k === 'carbon' ? 48 : 9);
+      if (k === 'soft' || k === 'carbon' || k === 'leather') boxUV(g, k === 'carbon' ? 87 : 8);
       const m = new THREE.Mesh(g, mats[k]);
       m.frustumCulled = false;
       out.push(m);
@@ -215,10 +215,10 @@ export function cabinMaterials(hi = carLookHi()) {
     };
   }
   return {
-    soft: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, bumpMap: T.grain, bumpScale: 0.22, envMap: env, envMapIntensity: 0.07 }),
-    leather: new THREE.MeshStandardMaterial({ vertexColors: true, map: T.leather, bumpMap: T.leatherBump, bumpScale: 0.045, roughness: 0.68, metalness: 0, envMap: env, envMapIntensity: 0.12 }),
+    soft: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, bumpMap: T.grain, bumpScale: 0.007, envMap: env, envMapIntensity: 0.07 }),
+    leather: new THREE.MeshStandardMaterial({ vertexColors: true, map: T.leather, bumpMap: T.leatherBump, bumpScale: 0.015, roughness: 0.68, metalness: 0, envMap: env, envMapIntensity: 0.12 }),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.1, envMap: env, envMapIntensity: 0.45 }),
-    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 1, envMap: env, envMapIntensity: 1.3 }),
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.76, envMap: env, envMapIntensity: 0.84 }),
     carbon: new THREE.MeshStandardMaterial({ vertexColors: true, map: T.carbon, roughness: 0.3, metalness: 0.35, envMap: env, envMapIntensity: 0.9 }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5) }),
   };
