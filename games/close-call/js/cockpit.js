@@ -4,6 +4,7 @@
 // drawn. The world camera is placed at the driver's head (place); the cabin camera copies it every frame (update).
 // Each car's cabin is built from its body shape (models.js) and its interior recipe (interiors.js).
 import * as THREE from 'three';
+import { feeder } from './miami.js';
 import { bodyShape } from './models.js';
 import { Geo, cabinMaterials, disposeMaterials, shade } from './cabin-kit.js';
 import { interiorOf } from './interiors.js';
@@ -235,7 +236,8 @@ export class Cockpit {
       const L = this.lamps[i];
       const gap = m.lamps.gap, k = Math.ceil((sim.s - 1.5) / gap) + i, dz = k * gap - sim.s;
       const side = k % 2 === 0 ? -1 : 1;
-      L.position.set(sim.d - side * (world.road.wall - 2.6), 11, dz);
+      if (side > 0 && feeder(world.road.station(k * gap))) { L.intensity = 0; continue; }
+      L.position.set(sim.d - side * (world.road.wallAt(k * gap) - 2.6), 11, dz);
       // a lamp lights the cabin through the windscreen as it comes, and the roof cuts it off as it passes overhead
       L.intensity = (this.hi ? 46 : 70) * smooth(-0.6, 3.5, dz) * (1 - smooth(24, 44, dz));
       L.color.setHex(side < 0 ? 0x56dcff : m.lamps.color);

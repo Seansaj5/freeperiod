@@ -7,7 +7,7 @@ import { CARS, carById } from '../js/cars.js';
 import { TUNE_PARTS, MAX_STAGE, tuneOf, sportOf, setTune, stageCost, sportCost, tunedSpec } from '../js/tuning.js';
 import { interiorOf, INTERIOR_IDS } from '../js/interiors.js';
 
-const road = { grade: () => 0, kappa: () => 0, wall: 9 };
+const road = { grade: () => 0, kappa: () => 0, wallAt: () => 9 };
 const run = (sim, secs, input) => { for (let t = 0; t < secs; t += 1 / 60) sim.step(1 / 60, { gas: false, brake: false, steer: 0, nitro: false, ...input }, road, [], 0); };
 
 test('automatic still reaches top speed and shifts up through the gears', () => {

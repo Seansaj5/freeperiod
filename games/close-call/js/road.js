@@ -1,8 +1,9 @@
 // The highway: an endless one-way road described in "road space".
 //   s = metres along the road, d = metres sideways from the centre line (+ is right).
-// Bends, hills, tunnels and bridges only depend on the seed and the map, so every player in a
+// Bends, width and bridges depend on the route, so every player in a
 // multiplayer room gets exactly the same road.
 import { hash, smooth } from './util.js';
+import { BRIDGES, CIRCUIT, ENTRY, TAPERS, clearForGantry, curvature, district, laneWidthCount, station } from './miami.js';
 
 export const LANE_W = 3.75;
 export const SHOULDER = 1.1;
@@ -13,74 +14,63 @@ export class Road {
     this.seed = seed;
     this.map = map;
     this.lanes = lanes;
-    this.half = (lanes * LANE_W) / 2;
-    this.wall = this.half + SHOULDER; // the barrier's inner face
-    this.p = [1, 2, 3, 4, 5].map((i) => hash(seed, i) * Math.PI * 2);
+    this.offset = ENTRY[lanes];
     // samples every metre: centre line x, z, heading and height
     this.cap = 1 << 16;
     for (const k of ['X', 'Z', 'H', 'Y']) this[k] = new Float64Array(this.cap);
-    this._feat = new Map();
     this.n = 1;
     this.Y[0] = this.elev(0);
   }
 
-  laneCenter(i) { return -this.half + LANE_W * (i + 0.5); }
-
-  /** Curvature (1/m) at s: straights broken by bends in both directions; none for the first stretch. */
-  kappa(s) {
-    const c = this.map.curve, p = this.p;
-    const a = Math.sin(s / c.w[0] + p[0]) * c.a[0] + Math.sin(s / c.w[1] + p[1]) * c.a[1] + Math.sin(s / c.w[2] + p[2]) * c.a[2];
-    const m = Math.min(1, Math.max(0, Math.abs(a) - c.th) / 0.5);
-    return Math.sign(a) * m * c.k * smooth(250, 700, s);
+  station(s) { return station(s + this.offset); }
+  districtAt(s) { return district(this.station(s)); }
+  countAt(s) { return laneWidthCount(this.station(s)); }
+  lanesAt(s) { return Math.floor(this.countAt(s)); }
+  halfAt(s) { return this.countAt(s) * LANE_W / 2; }
+  wallAt(s) { return this.halfAt(s) + SHOULDER; }
+  laneCenter(i, s) { return -this.halfAt(s) + LANE_W * (i + 0.5); }
+  taperAt(s, lookAhead = 0) {
+    const x = this.station(s);
+    for (const t of TAPERS) if (x >= t.a - lookAhead && x < t.b) return t;
+    return null;
   }
 
-  /** Height of the road at s (before sampling). Bridges lift the road over the water. */
+  kappa(s) { return curvature(this.station(s)); }
   elev(s) {
-    const h = this.map.hills, p = this.p;
-    let y = h.base + (Math.sin(s / h.w[0] + p[3]) * h.a[0] + Math.sin(s / h.w[1] + p[4]) * h.a[1]) * smooth(350, 900, s);
-    const f = this.featureNear(s);
-    if (f && f.kind === 'bridge') y += 9 * smooth(f.a - 260, f.a + 120, s) * (1 - smooth(f.b - 120, f.b + 260, s));
-    return y;
+    const x = this.station(s);
+    for (const f of BRIDGES) {
+      if (x >= f.a - 220 && x <= f.b + 220) return this.map.hills.base +
+        f.rise * smooth(f.a - 220, f.a + 160, x) * (1 - smooth(f.b - 160, f.b + 220, x));
+    }
+    return this.map.hills.base;
   }
 
-  // ---------- features: at most one tunnel or bridge per segment of road
-  segFeature(j) {
-    let f = this._feat.get(j);
-    if (f !== undefined) return f;
-    f = null;
-    const F = this.map.feat;
-    if (F && j >= 1) {
-      const r = hash(this.seed + 101, j), kind = r < F.tunnel ? 'tunnel' : r < F.tunnel + F.bridge ? 'bridge' : null;
-      if (kind) {
-        const L = kind === 'tunnel' ? F.tunnelLen : F.bridgeLen;
-        const len = L[0] + hash(this.seed + 103, j) * (L[1] - L[0]);
-        const a = j * F.seg + 280 + hash(this.seed + 107, j) * Math.max(0, F.seg - len - 560);
-        f = { kind, a, b: a + len, j };
-      }
-    }
-    if (this._feat.size > 4000) this._feat.clear();
-    this._feat.set(j, f);
-    return f;
+  featureAt(s) {
+    const x = this.station(s);
+    for (const f of BRIDGES) if (x >= f.a && x <= f.b)
+      return { kind: 'bridge', a: s - x + f.a, b: s - x + f.b };
+    return null;
   }
-  /** The feature whose segment contains s (it may not cover s itself). */
-  featureNear(s) { return this.map.feat ? this.segFeature(Math.floor(s / this.map.feat.seg)) : null; }
-  /** The tunnel or bridge covering s, if any. */
-  featureAt(s) { const f = this.featureNear(s); return f && s >= f.a && s <= f.b ? f : null; }
-  inTunnel(s) { const f = this.featureAt(s); return !!f && f.kind === 'tunnel'; }
-  /** Every feature overlapping [s0, s1]. */
   featuresIn(s0, s1) {
     const out = [];
-    if (!this.map.feat) return out;
-    const seg = this.map.feat.seg;
-    for (let j = Math.floor(s0 / seg) - 1; j <= Math.floor(s1 / seg) + 1; j++) { const f = this.segFeature(j); if (f && f.b >= s0 && f.a <= s1) out.push(f); }
+    for (let start = s0 - this.station(s0); start <= s1; start += CIRCUIT) {
+      for (const f of BRIDGES) if (start + f.b >= s0 && start + f.a <= s1)
+        out.push({ kind: 'bridge', a: start + f.a, b: start + f.b });
+    }
     return out;
   }
-  /** Speed trap gantries: one every map.trapEvery metres, moved off tunnels and bridges. */
+  /** Speed trap gantries: one every map.trapEvery metres, clear of the bridges, side roads and signs. */
   trapsIn(s0, s1) {
     const out = [], E = this.map.trapEvery;
-    for (let j = Math.max(1, Math.floor(s0 / E)); j <= Math.floor(s1 / E) + 1; j++) {
+    for (let j = Math.max(1, Math.floor(s0 / E) - 1); j <= Math.floor(s1 / E) + 1; j++) {
       let s = j * E + 400 + hash(this.seed + 211, j) * 300;
-      const f = this.featureAt(s); if (f) s = f.b + 140;
+      // Advance from the seeded position, independent of the query window.
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const f = this.featureAt(s);
+        if (f) s = f.b + 72;
+        else if (!clearForGantry(this.station(s))) s += 40;
+        else break;
+      }
       if (s >= s0 && s < s1) out.push(s);
     }
     return out;
@@ -93,7 +83,7 @@ export class Road {
     for (let j = Math.max(1, Math.floor(s0 / seg) - 1); j <= Math.floor(s1 / seg); j++) {
       if (hash(this.seed + 301, j) >= W) continue;
       const a = j * seg + 150 + hash(this.seed + 303, j) * 500, b = a + 110 + hash(this.seed + 305, j) * 150;
-      if (this.featureAt(a) || this.featureAt(b) || this.featureAt((a + b) / 2)) continue; // never inside a tunnel or on a bridge
+      if (this.lanesAt(a) < 2 || this.featuresIn(a - 30, b).length || this.taperAt(a - 120, b - a + 240)) continue;
       if (b >= s0 && a <= s1) out.push({ j, a, b, side: hash(this.seed + 307, j) < 0.5 ? -1 : 1 });
     }
     return out;

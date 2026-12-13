@@ -2,6 +2,8 @@
 // street lights and traffic. Neon Keys scenery lives in scenery.js.
 // The road is built in 160 m chunks ahead of the player and recycled behind.
 import * as THREE from 'three';
+import { pavement } from './pavement.js';
+import { feeder } from './miami.js';
 import { Road } from './road.js';
 import { POLICE, trafficNear, KINDS } from './traffic.js';
 import { distantGeometry, trafficGeometry, slotMaterials, lightMaterial, glowMaterial, setCarLook, PAINT } from './models.js';
@@ -112,6 +114,7 @@ export class World {
 
   buildCommon() {
     this.aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    this.matPaint = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.matGuard = this.hi ? new THREE.MeshStandardMaterial({ color: 0xa4aab4, metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ color: 0x9aa0aa, side: THREE.DoubleSide });
     this.matFrame = new THREE.MeshLambertMaterial({ color: 0x4a505c });
     this.trapTex = trapTexture();
@@ -223,10 +226,10 @@ export class World {
   }
 
   applyRoadLook() {
-    const key = `${this.lanes}-${this.map.paint}`;
+    const key = this.mapId;
     let t = this.roadTexCache[key];
     if (!t) {
-      t = this.roadTexCache[key] = roadTextures(this.lanes, this.map.paint);
+      t = this.roadTexCache[key] = roadTextures();
       for (const x of [t.map, t.glow]) { x.wrapT = THREE.RepeatWrapping; x.anisotropy = this.aniso; x.colorSpace = THREE.SRGBColorSpace; }
     }
     if (!this.matRoad) {
@@ -260,15 +263,15 @@ export class World {
     const meshes = [];
     const rows = CHUNK / STEP + 1;
     const p = {};
-    const W = road.wall;
+
     const feats = road.featuresIn(s0 - 100, s1 + 100);
     const local = (s, d, dy = 0) => { road.toWorld(s, d, p); return [p.x - base.x, p.y + dy, p.z - base.z]; };
     // --- road surface ---
     {
       const pos = new Float32Array(rows * 2 * 3), uv = new Float32Array(rows * 2 * 2), idx = [];
-      const edge = W + 0.3;
+
       for (let r = 0; r < rows; r++) {
-        const s = s0 + r * STEP;
+        const s = s0 + r * STEP, edge = road.wallAt(s) + 0.3;
         for (let k = 0; k < 2; k++) {
           const v = local(s, k ? edge : -edge);
           const o = (r * 2 + k) * 3;
@@ -285,20 +288,23 @@ export class World {
       fixUp(g);
       meshes.push(new THREE.Mesh(g, this.matRoad));
     }
-    // --- barriers ---
-    {
+    meshes.push(pavement(road, s0, s1, STEP, local, this.matPaint));
+    // Only the bay crossings have guardrails. City blocks have a raised kerb.
+    if (feats.length) {
       // steel guard rail on posts, both sides
       const rail = [];
       for (const side of [-1, 1]) {
         let prev = null;
         for (let r = 0; r < rows; r++) {
           const s = s0 + r * STEP;
+          if (!feats.some(f => s >= f.a - 40 && s <= f.b + 40)) { prev = null; continue; }
+          const W = road.wallAt(s);
           const cur = [local(s, side * (W + 0.32), 0.48), local(s, side * (W + 0.37), 0.64), local(s, side * (W + 0.32), 0.8), local(s, side * (W + 0.4), 0.83)];
           if (prev) for (let k = 0; k < 3; k++) rail.push(prev[k], cur[k], cur[k + 1], prev[k], cur[k + 1], prev[k + 1]);
           prev = cur;
         }
       }
-      meshes.push(triMesh(rail, this.matGuard));
+      if (rail.length) meshes.push(triMesh(rail, this.matGuard));
     }
     // --- speed traps ---
     for (const s of road.trapsIn(s0, s1)) this.buildTrap(s, base, meshes);
@@ -315,6 +321,8 @@ export class World {
       for (let k = Math.ceil(s0 / gap); k * gap < s1; k++) {
         const s = k * gap;
         const side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
+        const W = road.wallAt(s);
+        if (side > 0 && feeder(road.station(s))) continue;
         road.toWorld(s, side * (W + 0.45), p);
         const rot = p.h + (side > 0 ? 0 : Math.PI);
         for (const pl of [this.poles, this.heads, this.halos]) pl.add(slot, p.x, p.y, p.z, rot);
@@ -323,7 +331,8 @@ export class World {
       }
     }
     for (let s = s0; s < s1; s += 4) for (const side of [-1, 1]) {
-      road.toWorld(s, side * (W + 0.45), p);
+      if (!feats.some(f => s >= f.a - 40 && s <= f.b + 40)) continue;
+      road.toWorld(s, side * (road.wallAt(s) + 0.45), p);
       this.posts.add(slot, p.x, p.y - 0.1, p.z, p.h);
     }
     return { meshes, slot };
@@ -334,14 +343,15 @@ export class World {
   buildTrap(s, base, meshes) {
     const p = this.road.center(s, {});
     const g = new THREE.Group();
-    const span = this.road.wall * 2 + 1.4;
+    const span = this.road.wallAt(s) * 2 + 1.4;
     const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); };
     add(new THREE.BoxGeometry(span, 0.45, 0.45), this.matFrame, 0, 7.0, 0);
     for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.4, 7.4, 0.4), this.matFrame, sx * span / 2, 3.7, 0);
     add(new THREE.BoxGeometry(7.4, 2.5, 0.2), this.matFrame, 0, 8.3, 0);
     add(new THREE.PlaneGeometry(7.2, 2.36), this.matTrap, 0, 8.3, -0.12, Math.PI);
     add(new THREE.BoxGeometry(7.4, 0.1, 0.1), this.matTrapLed, 0, 9.6, -0.1);
-    for (const x of [-4.4, 4.4]) { add(new THREE.BoxGeometry(0.6, 0.5, 0.9), this.matFrame, x, 6.5, -0.2); add(new THREE.BoxGeometry(0.26, 0.26, 0.05), this.matTrapLed, x, 6.5, -0.67); }
+    const cameraOffset = Math.min(4.4, span/2 - 0.65);
+    for (const x of [-cameraOffset, cameraOffset]) { add(new THREE.BoxGeometry(0.6, 0.5, 0.9), this.matFrame, x, 6.5, -0.2); add(new THREE.BoxGeometry(0.26, 0.26, 0.05), this.matTrapLed, x, 6.5, -0.67); }
     g.position.set(p.x - base.x, p.y, p.z - base.z);
     g.rotation.y = p.h;
     g.updateMatrixWorld(true);
@@ -394,7 +404,7 @@ export class World {
     let nc = 0, nb = 0;
     this.works = road.worksIn(s - 80, s + 420);
     for (const z of this.works) {
-      const d = z.side * (road.half + 0.55), gap = road.coneGap;
+      const d = z.side * (road.halfAt(z.a) + 0.55), gap = road.coneGap;
       for (let i = 0, cs = z.a; cs <= z.b && nc < 160; i++, cs += gap) {
         if (cs < s - 80 || cs > s + 420 || this.knocked.has(`${z.j}:${i}`)) continue;
         road.toWorld(cs, d, p);
@@ -402,7 +412,7 @@ export class World {
         this.cones.setMatrixAt(nc++, M);
       }
       if (nb < 6 && z.a > s - 60) { // the arrow board a little before the cones, pointing traffic away from the shoulder
-        road.toWorld(z.a - 18, z.side * (road.half + 0.6), p);
+        road.toWorld(z.a - 18, z.side * (road.halfAt(z.a - 18) + 0.6), p);
         M.compose(V.set(p.x - ox, p.y - oy, p.z - oz), Q.setFromEuler(E.set(0, p.h + Math.PI, 0)), S.set(1, 1, 1));
         this.boardBacks.setMatrixAt(nb, M);
         M.compose(V, Q, S.set(z.side > 0 ? -1 : 1, 1, 1)); // the arrow points away from the closed shoulder
@@ -427,9 +437,10 @@ export class World {
     // checkpoint gates
     let ng = 0, nfr = 0;
     if (this.checkpointEvery) {
-      const E2 = this.checkpointEvery, W = road.wall + 0.6;
+      const E2 = this.checkpointEvery;
       for (let k = Math.max(1, Math.floor(s / E2)); k <= Math.floor((s + 500) / E2) && ng < 2; k++) {
         const cs = k * E2; if (cs < s - 30) continue;
+        const W = road.wallAt(cs) + 0.6;
         road.toWorld(cs, 0, p); const base = V.set(p.x - ox, p.y - oy, p.z - oz).clone();
         Q.setFromEuler(E.set(0, p.h + Math.PI, 0)); // facing the driver
         M.compose(V.copy(base).add(new THREE.Vector3(0, 6.6, 0)), Q, S.set(W * 2, 1.4, 1)); this.cpBanner.setMatrixAt(ng, M);
@@ -447,7 +458,7 @@ export class World {
     if (this.knocked.has(key)) return false;
     this.knocked.add(key);
     if (this.knocked.size > 600) this.knocked.clear();
-    const p = this.road.toWorld(z.a + i * this.road.coneGap, z.side * (this.road.half + 0.55), {});
+    const p = this.road.toWorld(z.a + i * this.road.coneGap, z.side * (this.road.halfAt(z.a) + 0.55), {});
     if (this.flying.length < 16) this.flying.push({ x: p.x, y: p.y + 0.3, z: p.z, floor: p.y, vx: vx * 0.75 + (Math.random() - 0.5) * 3, vy: 4 + Math.random() * 3, vz: vz * 0.75 + (Math.random() - 0.5) * 3, rx: 0, ry: Math.random() * 6, rz: 0, wx: (Math.random() - 0.5) * 16, wz: (Math.random() - 0.5) * 16, t: 0 });
     return true;
   }
@@ -537,9 +548,9 @@ export class World {
     const gap = m.lamps.gap, k0 = Math.round(s / gap) - 1;
     for (let i = 0; i < 3; i++) {
       const k = k0 + i, side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
-      this.road.toWorld(k * gap, side * (this.road.wall + 0.45 - LAMP_IN), p);
+      this.road.toWorld(k * gap, side * (this.road.wallAt(k * gap) + 0.45 - LAMP_IN), p);
       this.lamps[i].position.set(p.x, p.y + LAMP_Y - 0.6, p.z);
-      this.lamps[i].intensity = m.lamps.power;
+      this.lamps[i].intensity = side > 0 && feeder(this.road.station(k * gap)) ? 0 : m.lamps.power;
       this.lamps[i].color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
     }
   }
@@ -567,12 +578,8 @@ function fixUp(g) {
 }
 
 
-/**
- * Asphalt with lane markings for `lanes` lanes (u across the road, v along it, repeating every 12 m)
- * plus a glow map: faintly lit paint and bright reflective road studs, which the bloom makes sparkle.
- * paint 'yellow' gives a yellow line along the left edge (country roads).
- */
-function roadTextures(lanes, paint) {
+// Asphalt and coloured waterfront reflections. Paint is fitted to the mesh.
+function roadTextures() {
   const W = 1024, H = 512;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -585,19 +592,7 @@ function roadTextures(lanes, paint) {
   for (let i = 0; i < 5; i++) { x.fillStyle = `rgba(14,15,18,${0.25 + r() * 0.2})`; x.fillRect(r() * W, r() * H, 60 + r() * 140, 30 + r() * 90); }
   x.strokeStyle = 'rgba(12,12,14,0.55)'; x.lineWidth = 1.2;
   for (let i = 0; i < 14; i++) { x.beginPath(); let px = r() * W, py = r() * H; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (r() - 0.5) * 40; py += r() * 30; x.lineTo(px, py); } x.stroke(); }
-  const LW = 3.75, half = (lanes * LW) / 2, wall = half + 1.1;
-  const total = wall * 2 + 0.6, px = (m) => ((m + wall + 0.3) / total) * W, mpx = W / total;
-  // wheel paths: darker oil-stained bands in each lane
-  for (let l = 0; l < lanes; l++) {
-    const cx = px(-half + LW * (l + 0.5));
-    for (const off of [-0.55, 0.42]) { const o = off * mpx; const g = x.createLinearGradient(cx + o - 8, 0, cx + o + 16, 0); g.addColorStop(0, 'rgba(8,8,12,0)'); g.addColorStop(0.5, 'rgba(8,8,12,0.32)'); g.addColorStop(1, 'rgba(8,8,12,0)'); x.fillStyle = g; x.fillRect(cx + o - 8, 0, 24, H); }
-  }
-  const WHITE = '#e9e6da', YELLOW = '#e8b923';
-  const line = (x0, w, y0, h, col) => {
-    x.fillStyle = col; x.fillRect(x0, y0, w, h);
-    for (let i = 0; i < (w * h) / 14; i++) { x.fillStyle = 'rgba(40,42,46,0.5)'; x.fillRect(x0 + r() * w, y0 + r() * h, 1.5, 1.5); } // worn paint
-    gx.fillStyle = col === WHITE ? 'rgb(46,44,40)' : 'rgb(52,40,10)'; gx.fillRect(x0, y0, w, h);
-  };
+  const half = 7.5, total = 17.8, px = m => (0.5 + m/total) * W, mpx = W/total;
   // Reflected bands from the waterfront and the hotels, with broken edges in the aggregate.
   for (const side of [-1,1]) {
     const edge = px(side*half), width = 2.45 * mpx, inner = edge-side*width;
@@ -609,14 +604,6 @@ function roadTextures(lanes, paint) {
       gx.fillRect(edge-side*width*r(),r()*H,1+r()*5,1+r()*6);
     }
   }
-  const ew = Math.max(5, 0.14 * mpx);
-  line(px(-half) - ew / 2, ew, 0, H, paint === 'yellow' ? YELLOW : WHITE);
-  line(px(half) - ew / 2, ew, 0, H, WHITE);
-  for (let l = 1; l < lanes; l++) line(px(-half + LW * l) - ew / 2, ew, 0, H / 3, WHITE); // dashes: 4 m on, 8 m off
-  // road studs: white between lanes (in the gaps), amber just inside the edge lines
-  const stud = (cx, cy, col) => { x.fillStyle = '#6b6e75'; x.fillRect(cx - 6, cy - 5, 12, 10); gx.fillStyle = col; gx.fillRect(cx - 4, cy - 3, 8, 6); };
-  for (let l = 1; l < lanes; l++) stud(px(-half + LW * l), H * 0.66, '#fff6e0');
-  for (const e of [-1, 1]) for (const v of [0.2, 0.7]) stud(px(e * (half - 0.3)), H * v, '#ffa020');
   return { map: new THREE.CanvasTexture(c), glow: new THREE.CanvasTexture(gc) };
 }
 

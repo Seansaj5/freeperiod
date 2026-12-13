@@ -16,6 +16,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { startName } from './miami.js';
+import { LANE_W } from './road.js';
 import { trafficNear, laneKmh, KINDS } from './traffic.js';
 const KIND_IDS = KINDS.map((k) => k.id);
 import { LANE_MODES, CASH_MULT, WEATHER_GRIP } from './maps.js';
@@ -38,7 +40,7 @@ const KEY = 'closecall.v1';
 const readStored = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
 // lives: two lives mode on; lifeBests: best two-lives run per route; admin: the owner's switches (ignored for anyone else)
 // gm: game mode (free, lives, time, zen, hard); taBests: best time attack score per route
-const DEFAULTS = () => ({ cash: 0, owned: [...fleet], car: DEFAULT_CAR, paint: {}, best: 0, total: 0, name: '', route: { map: 'keys', lanes: 4 }, bests: {}, lives: false, gm: null, lifeBests: {}, taBests: {}, admin: {}, tune: {} });
+const DEFAULTS = () => ({ cash: 0, owned: [...fleet], car: DEFAULT_CAR, paint: {}, best: 0, total: 0, name: '', route: { map: 'keys', lanes: 2 }, bests: {}, lives: false, gm: null, lifeBests: {}, taBests: {}, admin: {}, tune: {} });
 const stored = readStored();
 const save = Object.assign(DEFAULTS(), stored);
 const routeKey = (map, lanes) => `${map}-${lanes}`;
@@ -170,7 +172,7 @@ function enterMenuWorld() {
   const before = world.mapId;
   world.setRoute({ map: save.route.map, lanes: save.route.lanes, seed: MENU_SEED, density: 1 });
   applyWeather();
-  sim.reset(420, world.road.laneCenter(1), laneKmh(world.road.lanes, 1) / 3.6);
+  sim.reset(420, world.road.laneCenter(1, 420), laneKmh(1) / 3.6);
   if (before !== world.mapId) setCarModel(mode === 'garage' ? CARS[gIdx] : spec, mode === 'garage' ? gPaint : paintOf(spec.id)); // pick up the new reflections
 }
 
@@ -277,7 +279,7 @@ function show(name) {
   $('w-acct').classList.toggle('hidden', inGame || name === 'over');
   if (name === 'menu') { refreshWallet(); pollOnline(); $('b-route').textContent = routeLabel(); }
 }
-const routeLabel = () => `${save.route.lanes} lanes${save.gm !== 'free' ? ` · ${GAME_MODES[save.gm].name.toLowerCase()}` : ''}`;
+const routeLabel = () => `${startName(save.route.lanes)}${save.gm !== 'free' ? ` · ${GAME_MODES[save.gm].name.toLowerCase()}` : ''}`;
 function refreshWallet() {
   $('w-cash').textContent = `$${fmt(save.cash)}`;
   $('w-best').textContent = fmt(save.best);
@@ -315,10 +317,10 @@ function setLives(on) { setMode(on ? 'lives' : 'free'); }
 function paintRoute() {
   const L = save.route.lanes;
   const best = save.bests[routeKey('keys', L)];
-  $('r-best').textContent = best ? `Best combo on ${L} lanes · ${fmt(best)}` : 'Slip through traffic and bank your combo.';
+  $('r-best').textContent = best ? `${startName(L)} best · ${fmt(best)}` : 'Slip through traffic and bank your combo.';
   for (const b of document.querySelectorAll('[data-l]')) b.classList.toggle('primary', +b.dataset.l === L);
   for (const b of document.querySelectorAll('[data-gm]')) b.classList.toggle('primary', b.dataset.gm === save.gm);
-  const lanesNote = L === 2 ? 'Two lanes: tight gaps, half again the cash for every bank.' : L === 3 ? 'Three lanes: a quarter more cash for every bank.' : 'Four lanes: the most room to weave.';
+  const lanesNote = 'The road shifts between 1 and 4 lanes. Bank on narrower sections for up to 1.75× cash.';
   const lb = save.lifeBests[routeKey(save.route.map, L)] || 0;
   const tb = save.taBests[routeKey(save.route.map, L)] || 0;
   const notes = {
@@ -492,11 +494,12 @@ function spawn(s, v) {
   // Look for a gap near the requested start. A car partway through a lane change occupies both lanes.
   const traffic = [], road = world.road;
   const n = trafficNear(road, world.density, wt, s-112, s+80, traffic);
-  let best = -Infinity, start = s, offset = road.laneCenter(1);
+  let best = -Infinity, start = s, offset = road.laneCenter(0, s);
   search: for (let back=0; back<=Math.min(84,s-25); back+=4) {
     for (const lane of [1,2,0,3]) {
-      if (lane >= road.lanes) continue;
-      const d = road.laneCenter(lane), at = s-back;
+      const at = s - back;
+      if (lane >= road.lanesAt(at)) continue;
+      const d = road.laneCenter(lane, at);
       let clearance = 45;
       for (let i=0; i<n; i++) {
         const car = traffic[i];
@@ -523,7 +526,6 @@ function beginPlay() {
   gm = net ? (save.gm === 'lives' ? 'lives' : 'free') : save.gm;
   const G = GAME_MODES[gm];
   lives = G.lives;
-  scorer.cashMult = (CASH_MULT[world.road.lanes] || 1) * G.cash;
   timeLeft = gm === 'time' ? TA.start : 0; nextCp = TA.every; cpCount = 0; taDone = false;
   world.checkpointEvery = gm === 'time' ? TA.every : 0;
   if (gm === 'time') nextCp = Math.ceil((sim.s + 50) / TA.every) * TA.every;
@@ -536,11 +538,28 @@ function beginPlay() {
   run.s0 = sim.s; run.cash0 = save.cash; run.best = 0; run.newBest = false;
   paintLives();
   $('h-hint').style.opacity = 1;
-  const m = world.map, L = world.road.lanes;
   const admin = ['god', 'nitro', 'turbo', 'combo'].some(cheat);
-  $('h-route').textContent = `${m.name} · ${L} lanes${gm !== 'free' ? ` · ${G.name.toLowerCase()}` : ''}${scorer.cashMult !== 1 ? ` · cash x${+scorer.cashMult.toFixed(2)}` : ''}${weatherKind !== 'clear' ? ` · ${weatherKind}` : ''}${sportOf(save, spec.id) === 2 ? ' · SPORT' : ''}${admin ? ' · ADMIN' : ''}`;
+  run.routeExtra = [gm !== 'free' && G.name, weatherKind !== 'clear' && weatherKind,
+    sportOf(save, spec.id) === 2 && 'Sport', admin && 'Admin'].filter(Boolean).join(' · ');
+  run.routeKey = null;
+  updateRouteHud();
   const sub = { lives: 'Two lives · crash twice and you blow up', hard: 'Hardcore · one crash and you blow up', time: `Time attack · reach the checkpoints · ${TA.start}s on the clock`, zen: 'Zen cruise · crashes never cost the combo' }[gm];
-  banner('GO', sub || `${m.name} · ${L} lanes`, '#ffb020');
+  banner('GO', sub || `${world.road.districtAt(sim.s).name} · Miami`, '#ffb020');
+}
+function updateRouteHud() {
+  const road = world.road, district = road.districtAt(sim.s);
+  const lanes = road.lanesAt(sim.s), taper = road.taperAt(sim.s, 160);
+  const distance = taper ? Math.max(0, Math.ceil((taper.a - road.station(sim.s)) / 20) * 20) : 0;
+  const key = district.id + '-' + lanes + '-' + (taper?.to || 0) + '-' + distance;
+  if (key === run.routeKey) return;
+  run.routeKey = key;
+  scorer.cashMult = CASH_MULT[lanes] * GAME_MODES[gm].cash;
+  $('h-route').textContent = [district.name, scorer.cashMult !== 1 && `×${+scorer.cashMult.toFixed(2)} cash`, run.routeExtra].filter(Boolean).join(' · ');
+  const tag = $('h-lanes');
+  tag.classList.toggle('merge', !!taper && taper.from > taper.to);
+  tag.textContent = taper
+    ? `${taper.from} → ${taper.to}  ·  ${taper.from > taper.to ? 'Merge left' : 'Opens right'}${distance ? ' in ' + distance + ' m' : ''}`
+    : lanes === 1 ? '1 lane · Pass on right' : lanes + ' lanes';
 }
 function paintLives() {
   $('h-lives').classList.toggle('hidden', !GAME_MODES[gm]?.lives || !(mode === 'play' || mode === 'pause'));
@@ -557,7 +576,7 @@ function startSolo() {
   spawn(300, 100 / 3.6);
   $('h-mp').classList.add('hidden');
   $('p-regroup').classList.add('hidden');
-  $('p-room').textContent = `Solo run · ${world.map.name} · ${world.road.lanes} lanes`;
+  $('p-room').textContent = `Solo run · ${world.map.name} · ${startName(world.road.lanes)} start`;
   beginPlay();
 }
 function pause(on) {
@@ -606,7 +625,7 @@ async function joinMp(how, code) {
     $('h-code').textContent = w.code;
     reportRoom(w.code);
     $('p-regroup').classList.remove('hidden');
-    const where = `${world.map.name} · ${world.road.lanes} lanes`;
+    const where = `${world.map.name} · ${startName(world.road.lanes)} start`;
     $('p-room').innerHTML = w.public ? `Public room <b>${w.code}</b> · ${where}` : `Room code <b>${w.code}</b> · ${where} · send it to your friends`;
     beginPlay();
     if (!w.public) banner(`ROOM ${w.code}`, 'Friends join with this code', '#3de0ff');
@@ -865,7 +884,8 @@ function updateCamera(dt) {
     const b = wreck.body;
     if (wreckT > 1.3) wreckAng += dt * 0.2;
     const back = 11 + Math.min(4, wreckT * 1.5);
-    road.toWorld(b.s - Math.cos(wreckAng) * back, clamp(b.d - Math.sin(wreckAng) * 8, -(road.wall - 0.5), road.wall - 0.5), P2);
+    const camS = b.s - Math.cos(wreckAng) * back, camLimit = road.wallAt(camS) - 0.5;
+    road.toWorld(camS, clamp(b.d - Math.sin(wreckAng) * 8, -camLimit, camLimit), P2);
     look.set(P2.x, P2.y + 4 + Math.min(2.2, wreckT), P2.z);
     camera.position.lerp(look, 1 - Math.exp(-2.6 * dt));
     wreckLook.lerp(wreck.pos, 1 - Math.exp(-5 * dt));
@@ -888,7 +908,7 @@ function updateCamera(dt) {
       const portrait = camera.aspect < 0.98;
       const width = preview ? 6.36 : 6.52;
       const r = portrait ? 7.2 : 6.42;
-      road.toWorld(sim.s+r*Math.cos(angle),sim.d-Math.min(road.wall-0.55+sim.d,r*Math.sin(angle)),P2);
+      road.toWorld(sim.s+r*Math.cos(angle),sim.d-Math.min(road.wallAt(sim.s)-0.55+sim.d,r*Math.sin(angle)),P2);
       camera.position.set(P2.x,P2.y+(preview ? 1.32 : 1.18)+0.16*Math.sin(menuAng*1.7),P2.z);
       look.set(P.x,P.y+(portrait ? 0.48 : 0.78),P.z);
       const offset = portrait ? 0 : Math.min(0.25,(preview ? 212 : 173)/innerWidth + 0.019);
@@ -957,6 +977,7 @@ function frame() {
 
   if (playing && !frozen && !wreck) {
     playTime += dt;
+    updateRouteHud();
     if (mode === 'pause') sim.ghost = Math.max(sim.ghost, 0.3);
     const inp = mode === 'play' ? readInput() : { gas: false, brake: false, steer: 0, nitro: false };
     inputNow = inp;
@@ -990,7 +1011,7 @@ function frame() {
     // road works: clip the cones on the shoulder and they go flying (a little bonus, a little slower)
     for (const z of world.works || []) {
       if (sim.s < z.a - sim.hl - 1 || sim.s > z.b + sim.hl + 1 || Math.sign(sim.d) !== z.side) continue;
-      if (Math.abs(sim.d) + sim.hwEff < world.road.half + 0.38) continue;
+      if (Math.abs(sim.d) + sim.hwEff < world.road.halfAt(sim.s) + 0.38) continue;
       const i0 = Math.max(0, Math.floor((sim.s - sim.hl - z.a) / world.road.coneGap)), i1 = Math.floor((sim.s + sim.hl + 0.3 - z.a) / world.road.coneGap);
       for (let i = i0; i <= i1; i++) {
         if (z.a + i * world.road.coneGap > z.b) break;
@@ -1020,7 +1041,9 @@ function frame() {
     updateWreck(dt);
   } else if (!playing && !wreck) {
     // menu: the car cruises in lane 2 with the two left lanes cleared for the camera
-    sim.s += sim.v * dt; sim.d = world.road.laneCenter(1); sim.yaw = 0; sim.ghost = 0; sim.draft = false;
+    sim.s += sim.v * dt;
+    sim.d = Math.min(world.road.laneCenter(1, sim.s), world.road.halfAt(sim.s) - LANE_W / 2);
+    sim.yaw = 0; sim.ghost = 0; sim.draft = false;
   }
   world.updateChunks(sim.s);
 
@@ -1235,7 +1258,7 @@ function showOver() {
   $('o-cash').textContent = `+$${fmt(Math.max(0, save.cash - run.cash0))}`;
   $('o-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   const lb = (gm === 'time' ? save.taBests : save.lifeBests)[routeKey(world.map.id, world.road.lanes)] || 0;
-  $('o-sub').textContent = `${world.map.name} · ${world.road.lanes} lanes · ${GAME_MODES[gm].name.toLowerCase()}${gm === 'time' ? ` · ${cpCount} checkpoint${cpCount === 1 ? '' : 's'}` : ''}`;
+  $('o-sub').textContent = `${world.map.name} · ${startName(world.road.lanes)} start · ${GAME_MODES[gm].name.toLowerCase()}${gm === 'time' ? ` · ${cpCount} checkpoint${cpCount === 1 ? '' : 's'}` : ''}`;
   $('over').querySelector('h2').textContent = gm === 'time' ? 'Time up' : 'Wrecked';
   $('o-note').innerHTML = run.newBest ? '<b style="color:var(--green)">New best run on this route!</b>' : lb ? `Best run here: ${fmt(lb)}` : '';
   $('o-again').innerHTML = `${net ? 'Back in' : 'Drive again'} <small>R</small>`;

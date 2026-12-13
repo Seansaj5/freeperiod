@@ -1,5 +1,7 @@
 // Neon Keys waterfront. Each 160 metre chunk reuses a fixed slot in the scenery pools.
 import * as THREE from 'three';
+import { Landmarks } from './landmarks.js';
+import { feeder } from './miami.js';
 import { CHUNK, Pool, triMesh, mergeGeos } from './gfx.js';
 import { rng, hash, smooth, lerp } from './util.js';
 
@@ -23,17 +25,20 @@ export class Scenery {
     this.texs = [];
     this.time = 0;
     this.buildKeys();
+    this.landmarks = new Landmarks(this);
   }
 
   pool(geo, mat, per, colors = false) { const p = new Pool(this.group, geo, mat, per, colors); this.pools.push(p); return p; }
   mat(m) { this.mats.push(m); return m; }
   tex(t) { this.texs.push(t); return t; }
   clearSlot(slot) {
+    this.landmarks.clear(slot);
     if (slot === this.pierSlot) this.pier.visible = false;
     for (const p of this.pools) p.clear(slot);
   }
 
   dispose() {
+    this.landmarks.dispose();
     for (const p of this.pools) p.dispose();
     this.cabs.geometry.dispose(); this.cabs.dispose();
     this.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) o.geometry.dispose(); });
@@ -59,9 +64,9 @@ export class Scenery {
     if (this.pier.visible) {
       this.rim.rotation.z = time * 0.084;
       // The gondolas hang level, even at the top of the wheel.
-      for (let i=0;i<24;i++) {
-        const a = this.rim.rotation.z + i*Math.PI/12;
-        this.cabs.setMatrixAt(i,this.cabTransform.makeTranslation(27*Math.cos(a),35.7+27*Math.sin(a),0));
+      for (let i=0;i<42;i++) {
+        const a = this.rim.rotation.z + i*Math.PI/21;
+        this.cabs.setMatrixAt(i,this.cabTransform.makeTranslation(27*Math.cos(a),36.8+27*Math.sin(a),0));
       }
       this.cabs.instanceMatrix.needsUpdate=true;
     }
@@ -85,17 +90,18 @@ export class Scenery {
     const road = this.w.road, p = {};
     const rows = Math.round((s1 - s0) / ROW) + 1;
     let cols = 0;
-    const pos = [], col = [], idx = [];
+    const pos = [], col = [], idx = [], uv = [];
     for (let r = 0; r < rows; r++) {
       const s = s0 + r * ROW;
       const k = road.kappa(s), inside = side * k < 0 && Math.abs(k) > 1e-5 ? 0.62 / Math.abs(k) : 1e9; // never fold over the inside of a bend
       const pr = prof(s);
       cols = pr.length;
       pr.forEach(([dd, y], j) => {
-        const d = Math.min(road.wall + dd, inside);
+        const d = Math.min(road.wallAt(s) + dd, inside);
         road.toWorld(s, side * d, p);
         pos.push(p.x - base.x, y, p.z - base.z);
         col.push(...color(s, dd, y, j));
+        uv.push(Math.min(1,dd/8),s/8);
       });
     }
     for (let r = 1; r < rows; r++) for (let j = 1; j < cols; j++) {
@@ -105,13 +111,14 @@ export class Scenery {
     let g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g = g.toNonIndexed(); // faceted: every triangle catches the light on its own
     g.computeVertexNormals();
     meshes.push(new THREE.Mesh(g, mat));
   }
 
-  /** How much a tunnel's mountain covers s (0..1), and how much a bridge removes the land (0..1). */
+  /** How much of the shoreline sinks below the water at a bridge. */
   bridgeAmt(s, feats) { let k = 0; for (const f of feats) if (f.kind === 'bridge') k = Math.max(k, smooth(f.a - 90, f.a + 40, s) * (1 - smooth(f.b - 40, f.b + 90, s))); return k; }
   addSea(deep, sky) {
     const hi = this.hi, m = this.m, sun = m.sky.sun, fog = this.w.scene.fog;
@@ -141,20 +148,10 @@ export class Scenery {
     this.group.add(this.sea);
   }
 
-  /** What bridge() builds from: piers, towers, cables and their beacons. */
-  addBridgeKit(concrete, tower, cable, beacon) {
-    this.matConcrete = this.mat(new THREE.MeshLambertMaterial({ color: concrete }));
-    this.matTower = this.mat(new THREE.MeshLambertMaterial({ color: tower }));
-    this.matCable = this.mat(new THREE.MeshLambertMaterial({ color: cable, side: THREE.DoubleSide }));
-    this.matBeacon = this.mat(new THREE.MeshBasicMaterial({ color: beacon }));
-    this.piers = this.pool(new THREE.BoxGeometry(2.2, 1, 3.2).translate(0, 0.5, 0), this.matConcrete, 10);
-    this.hangers = this.pool(new THREE.BoxGeometry(0.08, 1, 0.08).translate(0, 0.5, 0), this.matCable, 70);
-  }
-
-  /** Bridge parts between sa and sb: deck slab, piers, two towers with main cables and hangers. */
+  /** Low concrete causeway deck and paired piers. */
   bridge(f, sa, sb, slot, base, meshes) {
     if (sb <= sa) return;
-    const road = this.w.road, W = road.wall, sea = this.m.sea, p = {};
+    const road = this.w.road, W = road.wallAt(f.a), sea = this.m.sea, p = {};
     const local = (s, d, y) => { road.toWorld(s, d, p); return [p.x - base.x, y, p.z - base.z]; };
     const ry = (s) => road.center(s, p).y;
     // deck slab under the road
@@ -172,45 +169,6 @@ export class Scenery {
       if (s < sa || s >= sb) continue;
       const top = ry(s) - 1.5;
       for (const sx of [-1, 1]) { road.toWorld(s, sx * (W - 1.5), p); this.piers.add(slot, p.x, sea - 14, p.z, p.h, 1, top - sea + 14, 1); }
-    }
-    // towers at 30% and 70% of the span; cables sag between them and run down to the ends
-    const len = f.b - f.a, T1 = f.a + len * 0.3, T2 = f.a + len * 0.7, TH = 44;
-    const cableY = (s) => {
-      if (s < T1) return ry(s) + 1.2 + (TH - 2 - 1.2) * Math.max(0, (s - f.a) / (T1 - f.a));
-      if (s > T2) return ry(s) + 1.2 + (TH - 2 - 1.2) * Math.max(0, (f.b - s) / (f.b - T2));
-      const u = (s - (T1 + T2) / 2) / ((T2 - T1) / 2);
-      return ry(s) + 3 + (TH - 2 - 3) * u * u;
-    };
-    const dC = W + 1.6;
-    for (const T of [T1, T2]) {
-      if (T < sa || T >= sb) continue;
-      const g = new THREE.Group(), base2 = road.center(T, {});
-      const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); };
-      const legH = base2.y + TH - (sea - 14);
-      for (const sx of [-1, 1]) add(new THREE.BoxGeometry(1.8, legH, 2.4), this.matTower, sx * dC, sea - 14 + legH / 2, 0);
-      for (const h of [-2.2, 14, TH - 3]) add(new THREE.BoxGeometry(dC * 2 + 1.8, 1.6, 2), this.matTower, 0, base2.y + h, 0);
-      for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.5, 0.5, 0.5), this.matBeacon, sx * dC, base2.y + TH + 0.3, 0);
-      g.position.set(base2.x - base.x, 0, base2.z - base.z);
-      g.rotation.y = base2.h;
-      g.updateMatrixWorld(true);
-      for (const m of g.children.slice()) { m.geometry = m.geometry.clone().applyMatrix4(m.matrixWorld); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.updateMatrix(); meshes.push(m); }
-    }
-    const cab = [], cn = Math.max(2, Math.ceil((sb - sa) / 6));
-    const ca = Math.max(sa, f.a), cb = Math.min(sb, f.b);
-    if (cb > ca) {
-      for (const sx of [-1, 1]) for (let r = 0; r < cn; r++) {
-        const a = ca + ((cb - ca) * r) / cn, b = ca + ((cb - ca) * (r + 1)) / cn;
-        const A = local(a, sx * dC, cableY(a) - 0.2), B = local(b, sx * dC, cableY(b) - 0.2), C = local(b, sx * dC, cableY(b) + 0.2), D = local(a, sx * dC, cableY(a) + 0.2);
-        const A2 = local(a, sx * (dC - 0.2), cableY(a) + 0.2), B2 = local(b, sx * (dC - 0.2), cableY(b) + 0.2);
-        cab.push(A, B, C, A, C, D, D, C, B2, D, B2, A2);
-      }
-      meshes.push(triMesh(cab, this.matCable));
-      for (let s = Math.ceil(ca / 9) * 9; s < cb; s += 9) {
-        if (Math.abs(s - T1) < 3 || Math.abs(s - T2) < 3) continue;
-        const y0 = ry(s) + 0.9, y1 = cableY(s);
-        if (y1 - y0 < 0.6) continue;
-        for (const sx of [-1, 1]) { road.toWorld(s, sx * dC, p); this.hangers.add(slot, p.x, y0, p.z, p.h, 1, y1 - y0, 1); }
-      }
     }
   }
 
@@ -245,7 +203,7 @@ export class Scenery {
     const cab = mergeGeos([new THREE.BoxGeometry(2.8,2.4,3),new THREE.BoxGeometry(3,0.47,3.3).translate(0,1.12,0),
       new THREE.BoxGeometry(2.9,0.37,3.1).translate(0,-1.2,0)],[0x34254b,0xffc058,0xff4e81]);
     // All cabins share a shape and an instance buffer.
-    this.cabs = new THREE.InstancedMesh(cab,mat,24);
+    this.cabs = new THREE.InstancedMesh(cab,mat,42);
     this.cabs.frustumCulled=false;
     pier.add(this.cabs);
     this.cabTransform = new THREE.Matrix4();
@@ -256,10 +214,17 @@ export class Scenery {
     this.buildPier();
     this.farRing(neonSkylineTexture(), m.sea + 58, 150);
     this.addSea([0.0, 0.085, 0.145], [0.32, 0.1, 0.33]);
-    this.landMat = this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    this.landMat = this.mat(new THREE.MeshLambertMaterial({ map:this.tex(paverTexture()), vertexColors: true, side: THREE.DoubleSide }));
+    const streetMat = this.mat(new THREE.MeshLambertMaterial({vertexColors:true}));
+    this.beds = this.pool(planterGeometry(),streetMat,18);
+    this.seats = this.pool(benchGeometry(),streetMat,8);
+    this.bollards = this.pool(mergeGeos([
+      new THREE.CylinderGeometry(0.104,0.14,0.84,8).translate(0,0.36,0),
+      new THREE.CylinderGeometry(0.115,0.115,0.17,8).translate(0,0.69,0),
+    ],[0x272337,0xffc583]),this.mat(new THREE.MeshBasicMaterial({vertexColors:true})),28);
     this.palms = this.pool(palmGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 36);
-    // causeways: pale towers, mint cables, and a tube of neon along each rail
-    this.addBridgeKit(0xb4a8b0, 0xf0e6ee, 0x8fd9d2, hi ? new THREE.Color(3, 0.3, 1.8) : 0xff3aa8);
+    this.matConcrete = this.mat(new THREE.MeshLambertMaterial({ color: 0xb4a8b0, side: THREE.DoubleSide }));
+    this.piers = this.pool(new THREE.BoxGeometry(2.2, 1, 3.2).translate(0, 0.5, 0), this.matConcrete, 10);
     this.matNeon = [[1, 0.16, 0.6], [0.1, 0.85, 1]].map((c) => this.mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0] * glow, c[1] * glow, c[2] * glow), side: THREE.DoubleSide })));
     // hotels: pastel walls (each its own colour), lit windows, and a matching set of neon lines
     const winTex = this.tex(windowTexture());
@@ -267,12 +232,12 @@ export class Scenery {
     const wall = this.mat(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: hi ? 0.85 : 0.8 }));
     const neon = this.mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(glow, glow, glow) }));
     this.hShapes = [[34, 21, 22], [26, 31.5, 20]];
-    this.hotels = this.hShapes.map(([w, h, d]) => this.pool(hotelGeometry(w, h, d), wall, 4, true));
-    this.hotelNeon = this.hShapes.map(([w, h, d]) => this.pool(hotelNeonGeometry(w, h, d), neon, 4, true));
+    this.hotels = this.hShapes.map(([w, h, d]) => this.pool(hotelGeometry(w, h, d), wall, 8, true));
+    this.hotelNeon = this.hShapes.map(([w, h, d]) => this.pool(hotelNeonGeometry(w, h, d), neon, 8, true));
     // glass towers behind them, each with a lit crown
     const glass = this.mat(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: hi ? 1.0 : 0.9 }));
-    this.towers = this.pool(mergeUV([boxWithTiledUV(29, 26, 28),boxWithTiledUV(24, 48, 24).translate(0,26,0),boxWithTiledUV(20, 10, 20).translate(0,74,0)]), glass, 5, true);
-    this.crowns = this.pool(mergeGeos([new THREE.BoxGeometry(20.4, 0.62, 20.4).translate(0, 84.3, 0), new THREE.BoxGeometry(24.6, 0.42, 24.6).translate(0, 74.2, 0), new THREE.BoxGeometry(29.4, 0.46, 28.4).translate(0,26,0), new THREE.BoxGeometry(0.5, 9, 0.5).translate(0, 89, 0)]), neon, 5, true);
+    this.towers = this.pool(mergeUV([boxWithTiledUV(29, 26, 28),boxWithTiledUV(24, 48, 24).translate(0,26,0),boxWithTiledUV(20, 10, 20).translate(0,74,0)]), glass, 12, true);
+    this.crowns = this.pool(mergeGeos([new THREE.BoxGeometry(20.4, 0.62, 20.4).translate(0, 84.3, 0), new THREE.BoxGeometry(24.6, 0.42, 24.6).translate(0, 74.2, 0), new THREE.BoxGeometry(29.4, 0.46, 28.4).translate(0,26,0), new THREE.BoxGeometry(0.5, 9, 0.5).translate(0, 89, 0)]), neon, 12, true);
     // roadside neon: tall motel signs and billboards for made-up brands
     this.signTex = [['MOTEL', '#ff3aa8', '#3de0ff'], ['HOTEL', '#3de0ff', '#ff3aa8'], ['DINER', '#ffd23a', '#ff3aa8'], ['ARCADE', '#b56bff', '#3de0ff']].map((a) => this.tex(pylonTexture(...a)));
     const signMats = this.signTex.map((t) => this.mat(new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(hi ? 1.7 : 1, hi ? 1.7 : 1, hi ? 1.7 : 1), side: THREE.DoubleSide })));
@@ -286,23 +251,28 @@ export class Scenery {
     // the beach: flamingos in the shallows, umbrellas, lifeguard huts, boats out on the bay
     this.flamingos = this.pool(flamingoGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a0c1c })), 9);
     this.umbrellas = this.pool(umbrellaGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 8, true);
-    this.huts = this.pool(hutGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true })), 1, true);
     this.boats = this.pool(boatGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true })), 2);
   }
 
   keysProfile(s, side, ry, feats) {
     const seed = this.w.seed, sea = this.m.sea;
     const n = (k) => vnoise(seed + side * 5 + k, s * 0.02, k * 0.9);
+    const area = this.w.road.districtAt(s).id;
+    const city = side > 0 || area === 'fifth' || area === 'downtown' && this.w.road.station(s) >= 2976;
     let pr;
-    if (side > 0) pr = [[0.3, ry - 0.05], [3, ry - 0.03], [9, ry - 0.03], [40, ry], [95, ry + 0.5 * n(1)], [180, ry], [300, ry - 1.5], [420, sea - 3]]; // the city: built-up and flat
-    else pr = [[0.3, ry - 0.05], [2.4, ry - 0.04], [5, ry - 0.5], [14, sea + 1.5 + 0.7 * n(1)], [30, sea + 0.55 + 0.25 * n(2)], [44, sea - 0.5], [70, sea - 3], [420, sea - 9]]; // the beach, down into the bay
+    if (city) pr = [[0.25, ry-0.08], [3, ry-0.07], [9, ry-0.06], [40, ry-0.11], [95, ry+0.5*n(1)], [180, ry], [300, ry-1.5], [420, sea-3]];
+    else if (area === 'ocean') pr = [[0.25, ry-0.06], [3, ry-0.04], [8, ry-0.16], [14, sea+2.1+0.3*n(1)], [30, sea+0.55+0.25*n(2)], [44, sea-0.5], [70, sea-3], [420, sea-9]];
+    else pr = [[0.25, ry-0.06], [3, ry-0.04], [7, ry-0.13], [10, ry-0.22], [11, sea-0.8], [22, sea-3], [70, sea-4], [420, sea-9]];
     const bk = this.bridgeAmt(s, feats);
     if (bk > 0) pr = pr.map(([dd, y], j) => [dd, j === 0 ? y : lerp(y, sea - 9, bk)]);
     return pr;
   }
 
   keysChunk(i, slot, s0, s1, base, meshes, feats) {
-    const road = this.w.road, p = {}, sea = this.m.sea, seed = this.w.seed, W = road.wall;
+    const road = this.w.road, p = {}, sea = this.m.sea, seed = this.w.seed;
+    const x = road.station(s0), area = road.districtAt(s0).id;
+    const beach = area === 'ocean', fifth = area === 'fifth', downtown = area === 'downtown';
+    this.landmarks.fill(slot,s0,CHUNK);
     const q = {}, ryAt = (s) => road.center(s, q).y; // its own scratch point: p holds the spot a prop is being placed at
     const land = (s) => this.bridgeAmt(s, feats) < 0.03;
     const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -311,88 +281,114 @@ export class Scenery {
       this.strip(s0, s1, side, base, (s) => this.keysProfile(s, side, ryAt(s), feats), (s, dd, y, j) => {
         if (j === 0) return kerb;
         if (y < sea + 0.3) return mix3(wet, bed, Math.min(1, (sea + 0.3 - y) / 2.5));
+        if (dd < 4) return walk;
+        if (side > 0 && ['islands','belle'].includes(road.districtAt(s).id)) return lawn;
+        if (side < 0 && dd <= 9) return lawn;
         if (dd < 9.5) return walk;
         const tint = 0.92 + hash(Math.round(s), Math.round(dd)) * 0.16;
-        if (side < 0) return [sand[0] * tint, sand[1] * tint, sand[2] * tint];
+        if (side < 0 && road.districtAt(s).id === 'ocean') return [sand[0] * tint, sand[1] * tint, sand[2] * tint];
         const c = vnoise(seed + 17, s * 0.02, dd * 0.03) > 0.55 ? lawn : lot;
         return [c[0] * tint, c[1] * tint, c[2] * tint];
       }, this.landMat, meshes);
     }
-    // The pier is one landmark per eight recycled chunks. It sits outside the traffic simulation.
-    if ((i+6)%8 === 0) {
-      road.toWorld(s0+104,-(W+93),p);
+    // Skyviews on the Bayside waterfront, visible from the downtown approach.
+    if (x === 2720) {
+      road.toWorld(s0+125,-57,p);
       this.pierSlot = slot;
       this.pier.visible = true;
       this.pier.position.set(p.x,sea,p.z);
-      this.pier.rotation.y = p.h-0.69;
+      this.pier.rotation.y = p.h-0.62;
     }
     const r = rng(i * 92821 + seed * 13);
-    // palm rows along both kerbs, like a boulevard
-    for (let s = Math.ceil(s0 / 13) * 13; s < s1; s += 13) {
+    for (let s = s0+6; s < s1; s += beach ? 12 : downtown ? 22 : 16) {
       if (!land(s)) continue;
-      const ry = ryAt(s);
-      for (const side of [-1, 1]) {
-        const h = hash(seed + 41, Math.round(s), side), k = 0.9 + h * 0.35;
-        road.toWorld(s, side * (W + 3.1), p);
-        this.palms.add(slot, p.x, ry - 0.25, p.z, h * 6.28, k, k * (0.95 + h * 0.3), k);
+      for (const side of [-1,1]) {
+        if (side>0 && feeder(road.station(s))) continue;
+        const h = hash(seed+41,Math.round(s),side), k = (downtown ? 0.88 : 0.75) + h*0.38;
+        road.toWorld(s,side*(road.wallAt(s)+(side<0 ? 4.75 : 2.35)),p);
+        this.palms.add(slot,p.x,p.y-0.2,p.z,h*6.28,k,k*(0.89+h*0.33),k);
+        if (beach && side < 0 && h>0.48) {
+          road.toWorld(s+3,-(road.wallAt(s+3)+9),p);
+          this.palms.add(slot,p.x,p.y-0.5,p.z,h*3,k,k*0.76,k);
+        }
       }
     }
-    // the city side: a row of hotels facing the road, glass towers behind
-    for (let j = 0; j < 4; j++) {
-      const s = s0 + 20 + j * 40 + (r() - 0.5) * 6, which = r() < 0.55 ? 0 : 1, dd = 25 + r() * 7, sx = 0.92 + r() * 0.2, sy = 0.78 + r() * 0.5, turn = 0.16 + r() * 0.3;
-      const wallCol = PASTEL[Math.floor(r() * PASTEL.length)], neonCol = NEON[Math.floor(r() * NEON.length)];
-      if (!land(s) || !land(s - 22) || !land(s + 22)) continue;
-      road.toWorld(s, W + dd, p);
-      const rot = p.h + Math.PI / 2 + turn, y = ryAt(s) - 0.4;
-      this.hotels[which].add(slot, p.x, y, p.z, rot, sx, sy, 1, 0, wallCol);
-      this.hotelNeon[which].add(slot, p.x, y, p.z, rot, sx, sy, 1, 0, neonCol);
-    }
-    for (let j = 0; j < 5; j++) {
-      const s = s0 + r() * CHUNK, dd = 78 + r() * 150, sx = 0.8 + r() * 0.6, sy = 0.5 + r() * 0.75, col = GLASS_TINT[Math.floor(r() * GLASS_TINT.length)], crown = NEON[Math.floor(r() * NEON.length)];
-      if (!land(s) || r() < 0.25) continue;
-      road.toWorld(s, W + dd, p);
-      const rot = p.h + (r() - 0.5) * 0.5, y = ryAt(s) - 0.5;
-      this.towers.add(slot, p.x, y, p.z, rot, sx, sy, sx, 0, col);
-      this.crowns.add(slot, p.x, y, p.z, rot, sx, sy, sx, 0, crown);
-    }
-    // one tall neon sign and maybe a billboard, turned to face the cars coming
-    {
-      const s = s0 + 30 + r() * (CHUNK - 60), which = Math.floor(r() * this.signFaces.length);
-      if (land(s) && !road.trapsIn(s - 40, s + 40).length) {
-        road.toWorld(s, W + 6.4, p);
-        const y = ryAt(s) - 0.1, rot = p.h + Math.PI - 0.22;
-        this.signPosts.add(slot, p.x, y, p.z, rot);
-        this.signFaces[which].add(slot, p.x - Math.sin(rot) * 0.27, y, p.z - Math.cos(rot) * 0.27, rot + Math.PI);
-        this.signFaces[which].add(slot, p.x + Math.sin(rot) * 0.27, y, p.z + Math.cos(rot) * 0.27, rot);
+    for (let j=0;j<8;j++) {
+      const s = s0 + 10 + j*20;
+      if (!land(s)) continue;
+      for (const side of [-1,1]) {
+        if (side>0 && (feeder(road.station(s-3)) || feeder(road.station(s+3)))) continue;
+        const d = side*(road.wallAt(s)+1.6);
+        road.toWorld(s,d,p);
+        if (side>0 || j%2===0) this.beds.add(slot,p.x,p.y-0.1,p.z,p.h,1,0.8+r()*0.38,1);
+        else this.seats.add(slot,p.x,p.y-0.1,p.z,p.h);
+      }
+      if (!fifth) for (let n=-1; n<=1; n++) {
+        const at = s+n*6.67;
+        road.toWorld(at,-road.wallAt(at)-3.22,p);
+        this.bollards.add(slot,p.x,p.y-0.06,p.z,p.h);
       }
     }
-    if (r() < 0.6) {
-      const s = s0 + 20 + r() * (CHUNK - 40), which = Math.floor(r() * this.adFaces.length);
-      if (land(s)) {
-        road.toWorld(s, W + 12 + r() * 3, p);
-        const g = ryAt(s) - 0.3, rot = p.h - 0.4, top = g + 15 + r() * 4;
-        this.adPoles.add(slot, p.x, g, p.z, rot, 1, top - 3.4 - g, 1);
-        this.adFrames.add(slot, p.x, top, p.z, rot + Math.PI);
-        this.adFaces[which].add(slot, p.x, top, p.z, rot + Math.PI);
+    // Retail blocks on both sides of Fifth Street. Downtown opens onto
+    // Bayside on the left before closing into a canyon of glass towers.
+    for (const side of [-1,1]) {
+      const retail = fifth || side>0 && (x===2240 || x===2400 || x===5600);
+      if (retail) for (let j=0;j<4;j++) {
+        const s = s0+20+j*40, which = r()<0.6 ? 0 : 1;
+        if (!land(s-20) || !land(s+20) || side>0 && (feeder(road.station(s-20)) || feeder(road.station(s+20)))) continue;
+        const rot = road.toWorld(s,side*(road.wallAt(s)+20+r()*4),p).h+side*Math.PI/2;
+        const sy = 0.76+r()*0.38;
+        this.hotels[which].add(slot,p.x,p.y-0.4,p.z,rot,1,sy,1,0,PASTEL[Math.floor(r()*PASTEL.length)]);
+        this.hotelNeon[which].add(slot,p.x,p.y-0.4,p.z,rot,1,sy,1,0,NEON[Math.floor(r()*NEON.length)]);
+      }
+      if (side<0 && !fifth && !(downtown && x>=2880)) continue;
+      if (!downtown && !fifth && !beach && !(x>=2240 && x<2560) && area!=='belle') continue;
+      for (let j=0;j<(downtown ? 6 : 3);j++) {
+        const s = s0+(j%3+0.5)*53+5*r();
+        if (!land(s) || side<0 && downtown && road.station(s)<2996) continue;
+        const front = downtown && j<3;
+        const nearRamp = side>0 && (feeder(road.station(s-22)) || feeder(road.station(s+22)));
+        const dd = front ? (nearRamp ? 57 : 25)+6*r() : 74+64*r();
+        const scale = 0.89+r()*0.42, height = downtown ? 0.65+1.13*r() : (beach ? 0.24 : 0.38)+r()*0.47;
+        road.toWorld(s,side*(road.wallAt(s)+dd),p);
+        const rot = p.h+0.35*(r()-0.5);
+        this.towers.add(slot,p.x,p.y-0.7,p.z,rot,scale,height,scale,0,GLASS_TINT[Math.floor(r()*GLASS_TINT.length)]);
+        this.crowns.add(slot,p.x,p.y-0.7,p.z,rot,scale,height,scale,0,NEON[Math.floor(r()*NEON.length)]);
+      }
+    }
+    if (beach || fifth) {
+      const s = s0+40+(i%3)*40, which = beach ? i%2 : 2+i%2;
+      if (land(s) && !feeder(road.station(s))) {
+        road.toWorld(s,road.wallAt(s)+6.4,p);
+        const y = p.y-0.1, rot = p.h+Math.PI-0.26;
+        this.signPosts.add(slot,p.x,y,p.z,rot);
+        this.signFaces[which].add(slot,p.x+Math.sin(rot)*0.27,y,p.z+Math.cos(rot)*0.27,rot);
+        this.signFaces[which].add(slot,p.x-Math.sin(rot)*0.27,y,p.z-Math.cos(rot)*0.27,rot+Math.PI);
+      }
+    }
+    if (fifth || downtown || x === 2400) {
+      const s = s0+114, which = i%4;
+      if (land(s) && !feeder(road.station(s))) {
+        road.toWorld(s,road.wallAt(s)+11,p);
+        const g = p.y-0.3, rot = p.h-0.4, top = g+12+r()*4;
+        this.adPoles.add(slot,p.x,g,p.z,rot,1,top-3.4-g,1);
+        this.adFrames.add(slot,p.x,top,p.z,rot+Math.PI);
+        this.adFaces[which].add(slot,p.x,top,p.z,rot+Math.PI);
       }
     }
     // the beach side: umbrellas, a lifeguard hut, flamingos wading, a boat out on the bay
-    for (let j = 0; j < 8; j++) {
+    if (beach) for (let j = 0; j < 8; j++) {
       const s = s0 + r() * CHUNK, dd = 11 + r() * 16, col = BEACH[Math.floor(r() * BEACH.length)], k = 0.9 + r() * 0.3, a = r() * 6.28;
       if (!land(s)) continue;
-      road.toWorld(s, -(W + dd), p);
+      road.toWorld(s, -(road.wallAt(s) + dd), p);
       this.umbrellas.add(slot, p.x, profileY(this.keysProfile(s, -1, ryAt(s), feats), dd) - 0.05, p.z, a, k, k, k, (r() - 0.5) * 0.2, col);
     }
-    if (r() < 0.55) {
-      const s = s0 + 20 + r() * (CHUNK - 40), dd = 17 + r() * 5, col = PASTEL[Math.floor(r() * PASTEL.length)];
-      if (land(s)) { road.toWorld(s, -(W + dd), p); this.huts.add(slot, p.x, profileY(this.keysProfile(s, -1, ryAt(s), feats), dd) - 0.1, p.z, p.h + Math.PI / 2 + (r() - 0.5) * 0.4, 1, 1, 1, 0, col); }
-    }
-    if (r() < 0.7) {
+    if (beach) {
       const s = s0 + 20 + r() * (CHUNK - 40), n = 5 + Math.floor(r() * 5);
       for (let j = 0; j < n; j++) {
         const sj = s + (r() - 0.5) * 16, dd = 36.5 + r() * 6, k = 0.85 + r() * 0.35;
         if (!land(sj)) continue;
-        road.toWorld(sj, -(W + dd), p);
+        road.toWorld(sj, -(road.wallAt(sj) + dd), p);
         this.flamingos.add(slot, p.x, sea - 0.22, p.z, r() * 6.28, k, k, k);
       }
     }
@@ -400,7 +396,7 @@ export class Scenery {
       if (r() < 0.55) continue;
       const s = s0 + r() * CHUNK, bk = this.bridgeAmt(s, feats), side = bk > 0.9 && r() < 0.5 ? 1 : -1, dd = 80 + r() * 190;
       if (side > 0 && bk < 0.9) continue;
-      road.toWorld(s, side * (W + dd), p);
+      road.toWorld(s, side * (road.wallAt(s) + dd), p);
       this.boats.add(slot, p.x, sea - 0.05, p.z, r() * 6.28, 1, 1, 1 + r() * 0.6);
     }
     // causeways: the bridge itself, with a line of neon along each rail
@@ -411,7 +407,7 @@ export class Scenery {
       [-1, 1].forEach((side, k) => {
         const tube = [];
         for (let s = a; s < b; s += 4) {
-          const e = Math.min(b, s + 4), d = side * (W + 0.62);
+          const e = Math.min(b, s + 4), d = side * (road.wallAt(s) + 0.62);
           const P = (ss, y) => { road.toWorld(ss, d, p); return [p.x - base.x, p.y + y, p.z - base.z]; };
           const A = P(s, 0.98), B = P(e, 0.98), C = P(e, 1.12), D = P(s, 1.12);
           tube.push(A, B, C, A, C, D);
@@ -430,6 +426,56 @@ function profileY(pr, dd) {
 }
 
 // ---------------------------------------------------------------- prop geometry
+
+function paverTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d'), r = rng(51);
+  ctx.fillStyle = '#949494'; ctx.fillRect(0,0,256,256);
+  for (let i=0;i<8;i++) for (let j=0;j<8;j++) {
+    const c = 212+Math.floor(r()*24);
+    ctx.fillStyle = 'rgb('+[c,c,c]+')';
+    ctx.fillRect(i*32+0.8,j*32+0.8,30.4,30.4);
+  }
+  const fade = ctx.createLinearGradient(0,0,256,0);
+  fade.addColorStop(0,'#0009'); fade.addColorStop(0.17,'#0000');
+  fade.addColorStop(0.57,'#ddd0'); fade.addColorStop(0.98,'#ddd');
+  ctx.fillStyle = fade; ctx.fillRect(0,0,256,256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function planterGeometry() {
+  const parts=[new THREE.BoxGeometry(1.1,0.44,4.5).translate(0,0.22,0),
+    new THREE.BoxGeometry(1.19,0.1,4.59).translate(0,0.46,0)];
+  const colors=[0xb38d87,0xffefd0], r=rng(71);
+  for (let i=0;i<7;i++) {
+    const z=i*0.61-1.84;
+    parts.push(new THREE.DodecahedronGeometry(0.57).scale(1,0.62+r()*0.46,1).translate(0,0.62,z));
+    colors.push(i%2 ? 0x217058 : 0x345742);
+    if (i%2) {
+      parts.push(new THREE.IcosahedronGeometry(0.22).translate(0.23,1,z));
+      colors.push(0xff609b);
+    }
+  }
+  return mergeGeos(parts,colors);
+}
+
+function benchGeometry() {
+  const parts=[], colors=[];
+  for (const z of [-1.14,1.14]) {
+    parts.push(new THREE.BoxGeometry(0.58,0.51,0.12).translate(0,0.26,z),
+      new THREE.BoxGeometry(0.07,0.66,0.12).translate(-0.29,0.75,z));
+    colors.push(0x272943,0x272943);
+  }
+  for (let j=0;j<4;j++) {
+    parts.push(new THREE.BoxGeometry(0.15,0.085,2.9).translate(j*0.17-0.27,0.54,0),
+      new THREE.BoxGeometry(0.09,0.094,2.9).translate(-0.24,j*0.118+0.69,0));
+    colors.push(0xb87c55,0xc48a64);
+  }
+  return mergeGeos(parts,colors);
+}
 
 function palmGeometry() {
   const pos = [], col = [];
@@ -628,14 +674,6 @@ function umbrellaGeometry() {
   const g = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'color']) g.setAttribute(name, new THREE.Float32BufferAttribute([...top.getAttribute(name).array, ...pole.getAttribute(name).array], 3));
   return g;
-}
-
-/** A lifeguard hut on stilts: its walls take the instance colour, roof and legs stay pale. */
-function hutGeometry() {
-  const parts = [new THREE.BoxGeometry(3, 2.1, 3).translate(0, 3.05, 0), new THREE.BoxGeometry(3.9, 0.16, 4.6).translate(0, 1.95, 0.5), new THREE.ConeGeometry(2.7, 1.1, 4).rotateY(Math.PI / 4).translate(0, 4.65, 0), new THREE.BoxGeometry(1.5, 0.12, 2.6).rotateX(0.62).translate(0, 1.05, 3.55)];
-  const cols = [0xffffff, 0x8f8a94, 0x77717e, 0x8f8a94];
-  for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) { parts.push(new THREE.BoxGeometry(0.16, 2, 0.16).translate(x, 1, z)); cols.push(0x77717e); }
-  return mergeGeos(parts, cols);
 }
 
 /** A white motor yacht, bow towards +z. */

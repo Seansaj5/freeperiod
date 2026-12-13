@@ -223,12 +223,19 @@
       .nitro { width: 120px; }
     }
   </style>
-  <link rel="stylesheet" href="neon.css?v=keys1">
+  <link rel="stylesheet" href="neon.css?v=miami1">
   <script type="importmap">
     { "imports": {
       "three": "../../lib/three.module.min.js",
       "three/addons/": "../../lib/addons/",
-      "./js/maps.js": "./js/maps.js?v=keys1",
+      "./js/miami.js": "./js/miami.js?v=miami1",
+      "./js/landmarks.js": "./js/landmarks.js?v=miami1",
+      "./js/pavement.js": "./js/pavement.js?v=miami1",
+      "./js/road.js": "./js/road.js?v=miami1",
+      "./js/traffic.js": "./js/traffic.js?v=miami1",
+      "./js/physics.js": "./js/physics.js?v=miami1",
+      "./js/wreck.js": "./js/wreck.js?v=miami1",
+      "./js/maps.js": "./js/maps.js?v=miami1",
       "./js/fx.js": "./js/fx.js?v=keys1",
       "./js/cars.js": "./js/cars.js?v=keys1",
       "./js/garage.js": "./js/garage.js?v=keys1",
@@ -242,11 +249,11 @@
       "./js/dashboard.js": "./js/dashboard.js?v=cabin1",
       "./js/driver.js": "./js/driver.js?v=cabin1",
       "./js/glove.js": "./js/glove.js?v=cabin1",
-      "./js/cockpit.js": "./js/cockpit.js?v=cabin1",
+      "./js/cockpit.js": "./js/cockpit.js?v=miami1",
       "./js/gauges.js": "./js/gauges.js?v=cabin1",
       "./js/account.js": "./js/account.js?v=keys1",
-      "./js/world.js": "./js/world.js?v=keys1",
-      "./js/scenery.js": "./js/scenery.js?v=keys1",
+      "./js/world.js": "./js/world.js?v=miami1",
+      "./js/scenery.js": "./js/scenery.js?v=miami1",
       "./js/tuning.js": "./js/tuning.js?v=keys1"
     } }
   </script>
@@ -315,8 +322,12 @@
     <div class="panel">
       <h2>Neon Keys</h2>
       <div class="run-summary" id="r-best"></div>
-      <span class="lbl">Lanes</span>
-      <div class="row lanes"><button class="btn small" data-l="2">2 <small>x1.5 cash</small></button><button class="btn small" data-l="3">3 <small>x1.25</small></button><button class="btn small" data-l="4">4 <small>x1</small></button></div>
+      <span class="lbl">Miami · Starting point</span>
+      <div class="row lanes starts">
+        <button class="btn small" data-l="2">Ocean Drive<small>2 lanes</small></button>
+        <button class="btn small" data-l="3">MacArthur<small>3 lanes</small></button>
+        <button class="btn small" data-l="4">Downtown<small>4 lanes</small></button>
+      </div>
       <span class="lbl">Mode</span>
       <div class="row lanes modes"><button class="btn small" data-gm="free">Free drive <small>endless</small></button><button class="btn small" data-gm="lives">Two lives <small>x1.5</small></button><button class="btn small" data-gm="hard">Hardcore <small>x2</small></button><button class="btn small" data-gm="time">Time attack <small>x1.25</small></button><button class="btn small" data-gm="zen">Zen cruise <small>x0.5</small></button></div>
       <div class="status" id="r-note"></div>
@@ -333,8 +344,8 @@
       <h2>Multiplayer</h2>
       <span class="lbl" style="margin-top:0">Your name</span>
       <input class="field" id="mp-name" maxlength="16" spellcheck="false" autocomplete="off" />
-      <span class="lbl">Neon Keys · lanes <span style="text-transform:none;letter-spacing:0;font-weight:600">(for quick play and new rooms)</span></span>
-      <div class="seg" style="margin-top:6px" id="mp-lanes"><button class="btn small" data-ml="2">2 lanes</button><button class="btn small" data-ml="3">3 lanes</button><button class="btn small" data-ml="4">4 lanes</button></div>
+      <span class="lbl">Miami · Start <span style="text-transform:none;letter-spacing:0;font-weight:600">(for quick play and new rooms)</span></span>
+      <div class="seg" style="margin-top:6px" id="mp-lanes"><button class="btn small" data-ml="2">Ocean Dr</button><button class="btn small" data-ml="3">MacArthur</button><button class="btn small" data-ml="4">Downtown</button></div>
       <div class="seg" style="margin-top:6px" id="mp-modes"><button class="btn small" data-mlv="0">Free drive</button><button class="btn small" data-mlv="1">Two lives · x1.5 cash</button></div>
       <div class="stack" style="width:100%;margin-top:16px">
         <button class="btn primary" id="mp-quick">Quick play <small>join anyone</small></button>
@@ -458,7 +469,8 @@
       <div class="score" id="h-run">0</div>
       <div class="lives hidden" id="h-lives"><i><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21 2.7 11.6A5.6 5.6 0 0 1 12 4.3a5.6 5.6 0 0 1 9.3 7.3Z"/></svg></i><i><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21 2.7 11.6A5.6 5.6 0 0 1 12 4.3a5.6 5.6 0 0 1 9.3 7.3Z"/></svg></i></div>
       <div class="sub">Cash <b id="h-cash">$0</b></div>
-      <div class="sub" id="h-route" style="opacity:0.8"></div>
+      <div class="sub" id="h-route"></div>
+      <div id="h-lanes"></div>
     </div>
     <div class="ta hidden" id="h-ta">1:00.0</div>
     <div class="combo off" id="h-combo">
@@ -491,6 +503,6 @@
     <div class="tz sh" id="t-down">−</div><div class="tz sh" id="t-up">+</div><div class="tz sm" id="t-gb">AUTO</div><div class="tz sm" id="t-cam">CAM</div>
   </div>
 
-  <script type="module" src="js/main.js?v=body1"></script>
+  <script type="module" src="js/main.js?v=miami1"></script>
 </body>
 </html>

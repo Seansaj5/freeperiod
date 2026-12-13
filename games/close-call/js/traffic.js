@@ -5,15 +5,25 @@
 // stay clear for the whole move, which is worked out from the same formula.
 import { hash } from './util.js';
 import { LANE_W } from './road.js';
+import { feeder, SLIP, slipOffset } from './miami.js';
 
-// per lane count: speed (km/h), metres per slot, chance a slot has a car, and which column of the
-// kind weights (left lane .. right lane) each lane uses. The left lane is the fast lane.
-const SETS = {
-  2: { kmh: [104, 80], slot: [76, 62], fill: [0.36, 0.46], col: [0, 3] },
-  3: { kmh: [112, 94, 76], slot: [68, 54, 46], fill: [0.4, 0.5, 0.56], col: [0, 2, 3] },
-  4: { kmh: [116, 99, 85, 72], slot: [66, 54, 46, 44], fill: [0.42, 0.52, 0.58, 0.6], col: [0, 1, 2, 3] },
-};
-export const laneKmh = (lanes, L) => SETS[lanes].kmh[L];
+// Four continuous slot streams. A stream only appears where its lane is
+// present, joining and exiting at the same stations for every player.
+const FLOW = { kmh: [116, 99, 85, 72], slot: [66, 54, 46, 44], fill: [0.39, 0.48, 0.56, 0.6] };
+export const laneKmh = lane => FLOW.kmh[lane];
+
+// Through traffic hugs the yellow line at the single-lane crossing. Even a
+// wide player car can pass on the right without touching the parapet.
+function pathD(road, lane, s) {
+  const count = road.countAt(s);
+  let d = LANE_W * (lane + 0.5 - count / 2);
+  if (lane === 0) d -= 1.32 * Math.max(0, 2 - count);
+  if (lane > 0 && count === lane + 1) {
+    const x = road.station(s), ramp = feeder(x);
+    if (ramp) d += slipOffset(x, ramp);
+  }
+  return d;
+}
 
 // vehicle kinds: half length, half width, weight per lane column (left -> right), may overtake
 export const KINDS = [
@@ -51,12 +61,12 @@ const SET_CACHE = new Map();
  * The lane set for a traffic density. Up to 1.5 more of the slots simply have a car in them; past that the slots
  * themselves get shorter (down to 62% of their length), which is the only way to pack more cars in.
  */
-function setFor(lanes, density) {
+function setFor(density) {
   const k = Math.min(1.6, Math.max(1, density / 1.5));
-  if (k === 1) return SETS[lanes];
-  const key = `${lanes}:${k.toFixed(3)}`;
+  if (k === 1) return FLOW;
+  const key = k.toFixed(3);
   let set = SET_CACHE.get(key);
-  if (!set) SET_CACHE.set(key, (set = { ...SETS[lanes], slot: SETS[lanes].slot.map((x) => x / k) }));
+  if (!set) SET_CACHE.set(key, (set = { ...FLOW, slot: FLOW.slot.map((x) => x / k) }));
   return set;
 }
 
@@ -96,7 +106,7 @@ const dsmooth01 = (a, b, x) => { const u = (x - a) / (b - a); return u <= 0 || u
  * skipMask: bit per lane to leave empty (the menus clear the left lanes for the showcase car).
  */
 export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
-  const seed = road.seed, lanes = road.lanes, set = setFor(lanes, density);
+  const seed = road.seed, lanes = FLOW.kmh.length, set = setFor(density);
   let n = 0;
   for (let L = 0; L < lanes; L++) {
     if (skipMask & (1 << L)) continue;
@@ -105,14 +115,16 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
     const k0 = Math.floor((sMin - shift) / slot) - 1, k1 = Math.ceil((sMax - shift) / slot) + 1;
     for (let k = k0; k <= k1; k++) {
       const s = slotS(seed, set, density, L, k, t);
-      if (Number.isNaN(s) || s < sMin || s > sMax) continue;
+      if (Number.isNaN(s) || s < sMin || s > sMax || L >= road.lanesAt(s)) continue;
       const r2 = hash(seed + 11, L, k);
-      const kind = pickKind(set.col[L], hash(seed + 23, L, k));
+      const kind = pickKind(L, hash(seed + 23, L, k));
       let man = 0, blink = 0, dman = 0;
       // overtaking: pull out into the faster lane on the left, then back
       if (L > 0 && KINDS[kind].ot && !(skipMask & (1 << (L - 1)))) {
         const ph = hash(seed + 51, L, k) * MAN_P, w = Math.floor((t + ph) / MAN_P), t0 = w * MAN_P - ph, tau = t - t0;
-        if (tau < MAN_T && hash(seed + 53, L * 977 + k, w) < MAN_Q && clearFor(seed, set, density, L, k, L - 1, t0, t0 + MAN_T)) {
+        if (tau < MAN_T && hash(seed + 53, L * 977 + k, w) < MAN_Q &&
+            road.lanesAt(s - v * tau - SLIP) > L && road.lanesAt(s + v * (MAN_T - tau) + SLIP) > L &&
+            clearFor(seed, set, density, L, k, L - 1, t0, t0 + MAN_T)) {
           man = smooth01(1.5, 3.5, tau) - smooth01(7.6, 9.6, tau);
           dman = dsmooth01(1.5, 3.5, tau) - dsmooth01(7.6, 9.6, tau);
           const on = Math.floor(t * 2.7) % 2 === 0;
@@ -125,10 +137,16 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
       o.lane = L;
       o.s = s;
       o.v = v;
-      o.d = road.laneCenter(L) - man * LANE_W + Math.sin(t * 0.35 + r2 * 40) * 0.14 * (1 - man);
+      o.d = pathD(road, L, s) - man * LANE_W + Math.sin(t * 0.35 + r2 * 40) * 0.14 * (1 - man);
       o.man = man;
       // the car turns into its lane change (+ = nose left), and its hitbox turns with it
-      o.yaw = Math.atan2(dman * LANE_W, Math.max(5, v));
+      // At a portal the neighbouring sample may already be off this
+      // stream. Differentiate only along the part of the path that exists.
+      const lo = road.lanesAt(s - 0.5) > L ? s - 0.5 : s;
+      const hi = road.lanesAt(s + 0.5) > L ? s + 0.5 : s;
+      const slope = (pathD(road, L, hi) - pathD(road, L, lo)) / (hi - lo);
+      o.yaw = Math.atan(dman * LANE_W / v - slope);
+      if (Math.abs(slope) > 0.05 && Math.floor(t * 2.7) % 2 === 0) blink = Math.sign(slope);
       o.blink = blink;
       o.kind = kind;
       o.hl = KINDS[kind].hl;

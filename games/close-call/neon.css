@@ -156,3 +156,9 @@
   #t-gb { left:2vw; } #t-cam { left:18vw; }
   #touch .tz { font-size:12px; }
 }
+
+#route .starts .btn { flex-direction:column; height:54px; gap:4px; padding:0 3px; font-size:clamp(11px,3vw,14px); }
+#route .starts small { margin:0; font-size:10px; text-transform:uppercase; letter-spacing:.1em; }
+#h-lanes { color:#83f6fa; font-size:clamp(10px,1.2vw,13px); font-weight:850; letter-spacing:.06em; text-transform:uppercase; }
+#h-lanes.merge { color:#ffcf68; text-shadow:0 1px 5px #3e1a11; }
+@media(max-height:540px) { #route .starts .btn { height:42px; } }

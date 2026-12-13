@@ -156,7 +156,7 @@ class Body {
     this.vh -= G * dt;
     this.s += this.vs * dt; this.d += this.vd * dt; this.h += this.vh * dt;
     this.rx += this.wx * dt; this.ry += this.wy * dt; this.rz += this.wz * dt;
-    const lim = road.wall - Math.max(this.hx, 0.3);
+    const lim = road.wallAt(this.s) - Math.max(this.hx, 0.3);
     if (Math.abs(this.d) > lim) { this.d = Math.sign(this.d) * lim; this.vd = -this.vd * 0.35; this.wy *= -0.6; }
     const low = reach(this.rx, this.ry, this.rz, this.hx, this.hy, this.hz);
     if (this.h < low) {

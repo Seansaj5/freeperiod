@@ -154,7 +154,7 @@ export class CarSim {
     this.wallCool = Math.max(0, this.wallCool - dt);
 
     // --- walls ---
-    const lim = road.wall - this.hwEff;
+    const lim = road.wallAt(this.s) - this.hwEff;
     this.scrape = 0;
     if (Math.abs(this.d) > lim - 0.01) {
       const side = Math.sign(this.d);
@@ -163,7 +163,9 @@ export class CarSim {
       this.scrape = side;
       if (lat > 0) {
         this.yaw = -this.yaw * 0.25;
-        this.v = Math.max(0, this.v - lat * 0.9 - this.v * 0.03);
+        // A taper can lightly brush the same side for many frames. Scale
+        // drag by the actual lateral impact, preserving full hits at 1.5 m/s.
+        this.v = Math.max(0, this.v - lat * 0.9 - this.v * 0.03 * Math.min(1, lat / 1.5));
         if (lat > 1.5 && this.wallCool <= 0) { ev.push({ type: 'wall', impact: lat }); this.wallCool = 0.4; }
       }
     }
