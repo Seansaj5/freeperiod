@@ -55,9 +55,9 @@ const KINDS = {
     const r = H * 0.44, T = speedTicks(s);
     dial(g, W * 0.25, H * 0.52, r, c, rf * 0.925, { ticks: 8, label: (i) => i, red: 1 });
     dial(g, W * 0.75, H * 0.52, r, c, s.speed / T.top, { ticks: T.n, label: T.label, red: 0 });
-    g.fillStyle = '#0a0f14'; g.beginPath(); g.roundRect(W * 0.5 - 34, H * 0.3, 68, H * 0.44, 8); g.fill();
-    text(g, s.gear, W * 0.5, H * 0.45, 40, hex(c.glow), { f: 'Bungee', w: 400 });
-    text(g, spd(s), W * 0.5, H * 0.63, 21, hex(c.ink)); text(g, s.unit, W * 0.5, H * 0.71, 9, hex(c.dim));
+    g.fillStyle = '#0a0f14'; g.beginPath(); g.roundRect(W * 0.5 - 35, H * 0.246, 70, H * 0.55, 8); g.fill();
+    text(g, s.gear, W * 0.5, H * 0.382, 34, hex(c.glow), { f: 'Bungee', w: 400 });
+    text(g, spd(s), W * 0.5, H * 0.588, 34, hex(c.ink), { w:800 }); text(g, s.unit, W * 0.5, H * 0.708, 13, '#b6cad5');
     text(g, 'x1000', W * 0.25, H * 0.78, 9, hex(c.dim)); text(g, s.unit, W * 0.75, H * 0.78, 9, hex(c.dim));
   },
   tach(g, W, H, c, s, rf) {
@@ -78,8 +78,9 @@ const KINDS = {
     const T = speedTicks(s), face = c.tachFace ?? 0xe9e4d6, ink = c.tachInk ?? 0x17181c;
     dial(g, W * 0.26, H * 0.52, H * 0.45, c, s.speed / T.top, { ticks: T.n, label: T.label, red: 0, face, ink });
     dial(g, W * 0.74, H * 0.52, H * 0.45, c, rf * 0.925, { ticks: 8, red: 1.5, face, ink });
-    text(g,spd(s),W*0.5,H*0.595,18,hex(c.ink));
-    text(g, s.gear, W * 0.5, H * 0.405, 34, hex(c.glow), { f: 'Bungee', w: 400 });
+    text(g,spd(s),W*0.5,H*0.59,31,hex(c.ink),{w:800});
+    text(g,s.unit,W*0.5,H*0.695,13,'#cad7ee');
+    text(g, s.gear, W * 0.5, H * 0.385, 31, hex(c.glow), { f: 'Bungee', w: 400 });
     text(g, s.unit, W * 0.26, H * 0.78, 9, hex(ink)); text(g, 'RPM x1000', W * 0.74, H * 0.78, 9, hex(ink));
   },
   hex(g, W, H, c, s, rf) {

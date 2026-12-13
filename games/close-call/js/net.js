@@ -109,6 +109,21 @@ export class Net {
     this.send({ t: 'st', s: +car.s.toFixed(2), d: +car.d.toFixed(3), y: +car.yaw.toFixed(4), v: +car.v.toFixed(2), b: car.boosting ? 1 : 0, sc: scorer.run, pd: Math.round(scorer.pending), m: scorer.mult });
   }
 
+  // Only an active, nearby driver with a fresh scoring combo can give a bonus.
+  // Use the same interpolated position as their car on screen. Never stack peers.
+  inTandem(car, road) {
+    if (!this.players.size || car.v < 100 / 3.6) return false;
+    const ts = this.serverNow(), out = {};
+    for (const p of this.players.values()) {
+      const last = p.snaps.at(-1);
+      if (!last || ts - last.ts > 600 || p.pd <= 0 || p.m <= 1) continue;
+      this.sample(p, ts - 180, out);
+      if (out.v >= 100 / 3.6 && Math.abs(car.s - out.s) <= 25 &&
+          Math.abs(car.d - out.d) <= 8 && Math.abs(out.d) <= road.halfAt(out.s)) return true;
+    }
+    return false;
+  }
+
   /** Where player p was at server time ts (interpolated, or extrapolated a little past the last snapshot). */
   sample(p, ts, out) {
     const sn = p.snaps;

@@ -58,7 +58,7 @@
 .g-card { margin:0; width:min(415px,40vw); border-top-color:var(--cyan); }
 .g-card h2 { font-size:clamp(16px,1.7vw,23px); }
 .g-cls { color:var(--cyan); font-size:14px; }
-.bar i,#h-nitro i { background:linear-gradient(90deg,#7c71f5,#fa5894,#ffbd83); }
+.bar i { background:linear-gradient(90deg,#7c71f5,#fa5894,#ffbd83); }
 #views { display:flex; position:fixed; right:4vw; bottom:6vh; background:#0d0b22de; padding:4px; border:1px solid var(--line); border-radius:7px; }
 #views button { background:transparent; border:0; border-radius:4px; padding:9px clamp(8px,1.2vw,20px); font-weight:700; font-size:14px; }
 #views button[aria-pressed=true] { color:#071a26; background:var(--cyan); }
@@ -72,7 +72,6 @@
 #garage.inside h2 { font-size:16px; }
 #hud .tl { padding:10px 16px; border-left:3px solid var(--pink); background:linear-gradient(90deg,#130e2dcc,transparent); }
 #h-route { font-size:11px; color:white; }
-#hud .score { font-style:italic; text-shadow:0 3px #742561,0 0 18px #e42f9b44; }
 @media (max-width:1000px) {
   .stat { grid-template-columns:70px 1fr 62px; font-size:11px; }
   .g-card { width:min(390px,46vw); padding:14px; }
@@ -113,19 +112,9 @@
   .wallet { right:3vw; }
 }
 
-/* Keep the car and instrument cluster clear between the two thumb controls. */
-@media (orientation:landscape) {
-  body.touch .speedo { top:auto; bottom:9px; display:grid; grid-template-columns:auto auto; align-items:end; gap:2px 6px; }
-  body.touch .speedo .kmh { font-size:25px; }
-  body.touch .speedo .unit { font-size:10px; }
-  body.touch .speedo .gear { font-size:15px; margin-right:6px; }
-  body.touch .speedo .gbox { display:none; }
-  body.touch .speedo .nitro,body.touch .speedo .revs { grid-column:1/-1; margin:1px auto; width:108px; height:4px; }
-}
 @media (max-height:480px) {
   #hud .tl { top:8px; left:8px; gap:3px; padding:6px 12px; max-width:30vw; }
   #hud .sub { font-size:10px; }
-  #hud .score { font-size:23px; }
   .g-card .swatches { display:grid; grid-template-columns:repeat(7,1fr); justify-items:center; }
   .g-card .sw { width:25px; height:25px; }
   .wallet .pill { padding:6px 10px; }
@@ -144,13 +133,8 @@
 }
 @media (orientation:portrait) {
   #touch { height:29vh; }
-  body.touch .speedo { left:auto; right:12px; transform:none; bottom:auto; top:14px; text-align:right; }
-  body.touch .speedo .kmh { font-size:26px; }
-  body.touch .speedo .gbox { display:none; }
-  body.touch .nitro,body.touch .revs { width:85px; margin-inline:auto 0; }
   #hud .tl { top:12px; left:9px; max-width:42vw; padding:4px 7px; }
   #hud .sub { font-size:10px; }
-  #hud .combo { top:16vh; }
   #hud .tr { top:25vh; }
   #touch .tz.sm { top:auto; bottom:min(20vw,94px); width:min(14vw,64px); }
   #t-gb { left:2vw; } #t-cam { left:18vw; }

@@ -1,0 +1,129 @@
+/* On-track graphics use the same sunset colours as the Neon Keys wordmark. */
+#hud { --size:clamp(188px,min(18vw,33vh),294px); }
+#hud .tl { max-width:min(26vw,300px); gap:4px; text-shadow:0 1px 5px #0d0a1d; font-variant-numeric:tabular-nums; }
+.board .running { color:var(--cyan); }
+#h-route { line-height:1.45; text-wrap:balance; }
+#h-cash { padding-left:.15em; }
+#h-slip,#h-trap { display:none; font-size:12px; font-weight:800; letter-spacing:.055em; text-transform:uppercase; color:var(--cyan); }
+#h-trap { color:#ffce89; }
+#h-trap small { margin-right:.45em; }
+#h-slip.on,#h-trap.on { display:block; }
+#h-ta { font:bold 25px/1 Outfit,sans-serif; color:#fff; letter-spacing:.025em; }
+#h-ta.low { color:#ff5570; animation:urgent .56s ease-in-out alternate infinite; }
+@keyframes urgent { to { color:#fff; text-shadow:0 0 12px #ff244d; } }
+
+/* One centre for the score, including pending points and the last cut. */
+#h-combo {
+  position:absolute; top:clamp(10px,2.2vh,28px); left:50%; transform:translateX(-50%);
+  display:flex; flex-direction:column; align-items:center;
+  font-size:clamp(13px,min(1.24vw,2.35vh),22px);
+  font-variant-numeric:tabular-nums; white-space:nowrap; text-transform:uppercase;
+  filter:drop-shadow(0 .18em .35em #05041970);
+}
+.timing {
+  width:20em; display:flex; align-items:center; position:relative; padding:.55em 1.8em .7em;
+  background:linear-gradient(106deg,#19152ff7 5%,#090c22ed 52%,#221633ec 90%);
+  clip-path:polygon(0 0,100% 0,calc(100% - 1.24em) 100%,1.24em 100%);
+  box-shadow:inset 0 1px #ffffff36;
+}
+.timing::before,.timing::after {
+  content:''; position:absolute; top:0; bottom:0; width:.28em; transform:skewX(17deg);
+  left:.62em; background:var(--cyan); box-shadow:.36em 0 #57dfec60;
+}
+.timing::after { transform:skewX(-17deg); left:auto; right:.62em; background:#ff629e; box-shadow:-.36em 0 #ff629e73; }
+.legend { font:bold .68em/1.15 Outfit,sans-serif; color:#c6cee7; letter-spacing:.14em; }
+#h-pend { margin-left:.52em; color:var(--cyan); letter-spacing:.03em; }
+.points { flex:1; }
+#h-run,#h-mult,#h-best {
+  height:1.13em; font:800 2.08em/1.16 Outfit,sans-serif; color:white; letter-spacing:-.033em;
+  transform:skewX(-9deg); transform-origin:left bottom;
+}
+#h-run.long { font-size:1.65em; height:1.425em; line-height:1.425; }
+.record,.streak { text-align:right; padding-right:.22em; }
+#h-best { color:#93f8ed; font-size:1.4em; height:1.68em; line-height:1.95; }
+#h-mult { color:#ffbf74; text-shadow:0 0 .4em #ff4e644a; }
+.max #h-mult { color:#ff78b1; }
+#h-combo:not(.live) :is(.streak,#h-pend),#h-combo.live .record { display:none; }
+.bank-time { position:absolute; inset:auto 1.2em 0; height:.23em; background:#4f5068; }
+.bank-time i { display:block; height:100%; transform-origin:left; background:linear-gradient(90deg,#49ffe2,#75d9fe 40%,#ff5aa2 80%,#ffb271); }
+#h-combo:not(.live) .bank-time { height:1px; opacity:.8; }
+#h-combo:not(.live) #h-timer { transform:none!important; }
+#h-notice {
+  opacity:0; margin-top:.38em; display:flex; gap:.65em; align-items:center; font-weight:800;
+  font-size:.87em; letter-spacing:.035em; padding:.27em 1.4em .36em;
+  background:linear-gradient(90deg,transparent,#0c091fd9 9% 91%,transparent); text-shadow:0 1px 3px #020315;
+}
+#h-notice b { color:white; letter-spacing:.02em; }
+#banner { top:max(26%,116px); }
+.hint { white-space:nowrap; font-weight:600; color:#eef1ff; text-shadow:0 1px 5px #080516,0 0 8px #080516; }
+.score-guide { margin:0 0 2vh; max-width:360px; line-height:1.3; font-size:14px; color:#ecedff; text-shadow:0 1px 4px #090814; }
+.score-guide b { text-transform:uppercase; color:var(--cyan); font-size:.85em; letter-spacing:.14em; }
+.score-guide p { margin:.46em 0; }
+#pause { z-index:1; overflow-y:auto; justify-content:safe center; }
+#pause > * { flex-shrink:0; }
+
+/* The cockpit's own instruments take over in the driver's seat. */
+#h-dial {
+  position:absolute; right:1.4vw; bottom:1.8vh; width:var(--size); height:var(--size);
+  color:#57ffeb; font-family:Outfit,sans-serif; font-variant-numeric:tabular-nums;
+}
+body.seat #h-dial { display:none; }
+#h-scale { fill:#fff; font-size:14px; font-weight:700; }
+.electric #h-scale { font-size:11px; }
+.electric #h-danger { display:none; }
+#h-dial:not(.electric) .hot { stroke:#ff5472; }
+#h-dial:not(.electric) #h-scale text:last-child { fill:#ff7792; }
+#h-box { fill:#67efdd; }
+#h-gear { font-size:21px; font-weight:800; fill:#10172a; }
+#h-gb { font-size:13px; font-weight:800; fill:#f7fcff; letter-spacing:.04em; }
+.limit #h-box { fill:#ff4168; }
+.limit :is(#h-gear,#h-gb) { fill:#fff; }
+.limit #h-gb { fill:#ff6980; }
+#h-kmh { fill:white; font-size:68px; font-weight:800; letter-spacing:-.006em; }
+#h-axis { fill:#c5c7de; font-size:10px; letter-spacing:.1em; font-weight:700; }
+#h-unit { fill:#f0f4ff; font-weight:800; font-size:14px; letter-spacing:.15em; }
+#h-charge { fill:currentColor; font-size:13px; font-weight:800; letter-spacing:.04em; }
+#h-dial.boost { color:#fff; }
+.boost #h-nitro { stroke:#59fff3; }
+.boost #h-kmh { fill:#acfffd; }
+@media(max-width:950px), (max-height:540px) {
+  #hud { --size:clamp(132px,min(21vw,37vh),184px); }
+  #hud .tl { max-width:calc(50% - 148px); }
+  .tr { right:9px; width:min(220px,calc(50% - 145px)); }
+  .board { font-size:12px; padding:6px 9px; }
+  .board .p .dist { display:none; }
+  .hint { display:none; }
+  #h-combo { top:8px; }
+  #h-ta { font-size:18px; }
+  #h-slip,#h-trap { font-size:10px; }
+  #banner small { font-size:14px; }
+}
+@media(max-height:520px) {
+  #h-combo { font-size:11px; }
+  #hud .tl { max-width:calc(50% - 127px); }
+  #hud .sub,#h-lanes { font-size:9px; }
+  #h-lives i { width:17px; height:16px; }
+  #banner { top:32%; font-size:24px; }
+  #pause .tag { display:block; margin:6px 0; }
+  #pause .logo { font-size:34px!important; }
+  .score-guide { font-size:12px; margin-bottom:3px; }
+}
+@media(orientation:landscape) {
+  body.touch #h-dial {
+    right:auto; left:calc(50% - 49px); bottom:3px; transform:translateX(-50%);
+    --size:clamp(106px,min(19vw,31vh),174px);
+  }
+}
+@media(orientation:landscape) and (max-width:730px) {
+  body.touch #h-dial { left:42%; --size:min(18vw,29vh); }
+}
+@media(orientation:portrait), (max-width:540px) {
+  #h-combo { font-size:clamp(12px,3.55vw,16px); top:9px; }
+  #hud .tl { top:clamp(92px,24vw,122px); max-width:46vw; }
+  #hud .tr { top:clamp(92px,24vw,122px); width:45vw; }
+  #h-dial { --size:min(36vw,190px); }
+  body.touch #h-dial { bottom:calc(min(24vw,101px) + 15px); }
+  body.touch.manual #h-dial { --size:min(32vw,178px); bottom:calc(min(20vw,94px) + min(13vw,52px) + 8px); }
+  #banner { top:32%; width:86vw; white-space:normal; }
+  #h-notice { font-size:min(.78em,2.7vw); }
+}

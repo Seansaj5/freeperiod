@@ -1,11 +1,12 @@
 // Close Call: game flow, input, camera, HUD and menus.
 import * as THREE from 'three';
 import { World } from './world.js';
-import { CarSim, REDLINE, brakeOf, singleSpeed } from './physics.js';
+import { CarSim, brakeOf, singleSpeed } from './physics.js';
 import { TUNE_PARTS, PART, MAX_STAGE, tuneOf, sportOf, setTune, stageCost, sportCost, tunedSpec, BOTCH, PERFECT_BACK } from './tuning.js';
 import { Qte } from './qte.js';
 import { Cockpit } from './cockpit.js';
-import { Scorer, COMBO_TIME } from './score.js';
+import { Scorer, COMBO_TIME, MIN_KMH, MAX_GAP } from './score.js';
+import { updateScore, updateInstruments, resetNotice, scoreNotice } from './hud.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
 import { loadGarage, fleet } from './garage.js';
@@ -216,9 +217,7 @@ function setManual(on, say) {
   save.settings.manual = !!on; persist();
   sim.manual = save.settings.manual;
   document.body.classList.toggle('manual', sim.manual);
-  $('h-gb').textContent = sim.manual ? 'MANUAL' : 'AUTO'; $('h-gb').classList.toggle('man', sim.manual);
   $('t-gb').textContent = sim.manual ? 'MANUAL' : 'AUTO';
-  $('h-revs').classList.toggle('on', sim.manual);
   if (say) pop(sim.manual ? 'MANUAL' : 'AUTOMATIC', sim.manual ? (singleSpeed(spec) ? 'electric: one gear, nothing to shift' : 'Q shifts up · E shifts down') : 'the car shifts for you', '#ffb020', false);
 }
 let gearRed = 0;
@@ -320,7 +319,7 @@ function paintRoute() {
   $('r-best').textContent = best ? `${startName(L)} best · ${fmt(best)}` : 'Slip through traffic and bank your combo.';
   for (const b of document.querySelectorAll('[data-l]')) b.classList.toggle('primary', +b.dataset.l === L);
   for (const b of document.querySelectorAll('[data-gm]')) b.classList.toggle('primary', b.dataset.gm === save.gm);
-  const lanesNote = 'The road shifts between 1 and 4 lanes. Bank on narrower sections for up to 1.75× cash.';
+  const lanesNote = 'Faster, closer passes build up to ×12. Straddle a dashed line for +25%. Narrow roads pay up to 1.75× cash.';
   const lb = save.lifeBests[routeKey(save.route.map, L)] || 0;
   const tb = save.taBests[routeKey(save.route.map, L)] || 0;
   const notes = {
@@ -522,9 +521,16 @@ const driveSpec = () => { const t = tunedSpec(spec, tuneOf(save, spec.id), sport
 function beginPlay() {
   clearWreck();
   scorer.reset();
+  resetNotice();
+  gearRed = 0;
+  $('p-speed').textContent = save.settings.units === 'mph' ?
+    `${(MAX_GAP / 0.3048).toFixed(1)} ft at ${Math.ceil(MIN_KMH * 0.6214)} mph` : `${MAX_GAP} m at ${MIN_KMH} km/h`;
+  $('p-tandem').textContent = net ? ' Stay near another driver with an active combo for a 10% tandem bonus.' : '';
   // multiplayer rooms play free drive or two lives; the other modes are solo
   gm = net ? (save.gm === 'lives' ? 'lives' : 'free') : save.gm;
   const G = GAME_MODES[gm];
+  $('p-bank').textContent = `Each pass resets the ${COMBO_TIME}-second timer. When it runs out, you bank the points and earn cash. ` +
+    (gm === 'zen' ? 'Zen keeps your combo after a crash.' : 'Crashing costs your live points.');
   lives = G.lives;
   timeLeft = gm === 'time' ? TA.start : 0; nextCp = TA.every; cpCount = 0; taDone = false;
   world.checkpointEvery = gm === 'time' ? TA.every : 0;
@@ -568,6 +574,7 @@ function paintLives() {
 function clearWreck() {
   if (!wreck) return;
   wreck.dispose(); wreck = null;
+  $('h-dial').classList.remove('hidden');
 }
 function startSolo() {
   world.setRoute({ map: save.route.map, lanes: save.route.lanes, seed: Math.floor(Math.random() * 1e9), density: save.settings.density });
@@ -681,6 +688,7 @@ function regroup() {
   if (!best) return;
   const ev = [];
   scorer.bank(ev); handleEvents(ev);
+  scorer.near.clear();
   spawn(Math.max(60, best.s - 45), Math.max(20, best.v));
 }
 
@@ -777,31 +785,44 @@ function feed(html) {
   while (f.children.length > 4) f.lastChild.remove();
   setTimeout(() => d.remove(), 6000);
 }
-const TIER_COL = ['#ff5a3d', '#ffb020', '#ffffff'];
+const TIER_COL = ['#ff82a9', '#ffca87', '#ffffff'];
 function handleEvents(ev) {
+  // One readout per frame, even if two cars clear at the same time.
+  let gain = 0;
   for (const e of ev) {
     switch (e.type) {
       case 'near':
-        if (e.bonus) { pop(e.name, `+${fmt(e.pts)}`, '#ffb020', false); break; }
-        pop(e.name, `+${fmt(e.pts)}`, TIER_COL[e.tier], e.tier === 0); sound.whoosh(e.side, e.tier, sim.v * 3.6); sound.near(e.tier);
+        gain += e.pts;
+        $('h-hint').style.opacity = 0;
+        if (e.bonus) { scoreNotice(e.name, '+' + fmt(gain), '#ffbd80'); break; }
+        {
+          const tags = [e.cockpit && 'FPV', e.tandem && 'TANDEM'].filter(Boolean);
+          const gap = save.settings.units === 'mph' ? Math.round(e.gap / 0.0254) + ' in' : Math.round(e.gap * 100) + ' cm';
+          scoreNotice([e.name, gap, ...tags].join(' · '), '+' + fmt(gain), e.line ? '#67ffea' : TIER_COL[e.tier]);
+        }
+        sound.whoosh(e.side, e.tier, sim.v * 3.6); sound.near(e.tier);
         if (e.tier === 0 && Math.random() < 0.35) sound.horn(e.side); // they didn't like that
         break;
       case 'trap':
         if (e.pts > 0) { pop('SPEED TRAP', `${Math.round(save.settings.units === 'mph' ? e.kmh * 0.6214 : e.kmh)} ${save.settings.units === 'mph' ? 'mph' : 'km/h'} · +${fmt(e.pts)}`, '#ffd27a', true); sound.trap(); }
-        else pop('SPEED TRAP', 'too slow · 140+ km/h pays', '#9aa3bd', false);
+        else pop('SPEED TRAP', save.settings.units === 'mph' ? 'beat 87 mph' : 'beat 140 km/h', '#9aa3bd', false);
         break;
-      case 'split': pop(e.name, `+${fmt(e.pts)}`, '#3de0ff', true); sound.split(); if (net) net.send({ t: 'ev', k: 'split', p: e.pts }); break;
+      case 'split':
+        gain += e.pts;
+        scoreNotice(e.name, '+' + fmt(gain), '#67ffea'); sound.split();
+        if (net) net.send({ t: 'ev', k: 'split', p: e.pts });
+        break;
       case 'bank':
         run.best = Math.max(run.best, e.pts);
         save.cash += e.cash; save.total += e.pts; save.best = Math.max(save.best, e.pts);
         { const k = routeKey(world.map.id, world.road.lanes); save.bests[k] = Math.max(save.bests[k] || 0, e.pts); }
         persist();
-        banner(`+${fmt(e.pts)}`, `BANKED · +$${fmt(e.cash)}`, '#6dff8a'); sound.bank();
+        scoreNotice(`${fmt(e.pts)} BANKED`, `+$${fmt(e.cash)}`, '#6dffb1'); sound.bank();
         $('h-hint').style.opacity = 0;
         if (net && e.pts >= 2000) net.send({ t: 'ev', k: 'bank', p: e.pts });
         break;
       case 'lost':
-        banner(e.reason === 'crash' ? 'CRASHED' : 'COMBO LOST', `-${fmt(e.pts)} lost`, '#ff3b4e'); sound.lost();
+        scoreNotice(e.reason === 'crash' ? 'CRASHED' : 'COMBO LOST', `−${fmt(e.pts)}`, '#ff7393'); sound.lost();
         if (net && e.pts >= 2000) net.send({ t: 'ev', k: 'lost', p: e.pts });
         break;
     }
@@ -812,25 +833,13 @@ function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).text
 let boardAt = 0;
 function updateHud(now) {
   if (gm === 'time') { const t = Math.max(0, timeLeft); setText('h-ta', `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}.${Math.floor((t % 1) * 10)}`); $('h-ta').classList.toggle('low', t < 10); }
-  setText('h-run', fmt(scorer.run));
-  setText('h-cash', `$${fmt(save.cash)}`);
-  const live = scorer.pending > 0 || scorer.timer > 0;
-  $('h-combo').classList.toggle('off', !live);
-  if (live) {
-    setText('h-pend', fmt(scorer.pending));
-    setText('h-mult', `x${scorer.mult.toFixed(1)}`);
-    setText('h-chain', `${scorer.chain} PASS${scorer.chain === 1 ? '' : 'ES'}`);
-    $('h-timer').style.transform = `scaleX(${clamp(scorer.timer / COMBO_TIME, 0, 1)})`;
+  updateScore(scorer, save.best);
+  if (hudCache.cash !== save.cash) {
+    hudCache.cash = save.cash;
+    setText('h-cash', '$' + fmt(save.cash));
   }
   const mph = save.settings.units === 'mph';
-  setText('h-kmh', String(Math.round(sim.v * (mph ? 2.237 : 3.6))));
-  setText('h-unit', mph ? 'MPH' : 'KM/H');
-  setText('h-gear', singleSpeed(spec) ? (sim.v < 0.5 ? 'P' : 'D') : sim.manual ? String(sim.gear + 1) : sim.v < 0.5 ? 'N' : String(sim.gear + 1));
-  if (sim.manual) {
-    $('h-rev').style.transform = `scaleX(${clamp(sim.rpm / (REDLINE + 200), 0, 1)})`;
-    $('h-gear').classList.toggle('red', sim.limiter || now < gearRed);
-  } else if (hudCache.red !== false) { hudCache.red = false; $('h-gear').classList.remove('red'); }
-  $('h-nitro').style.width = `${sim.nitro * 100}%`;
+  if (camMode !== 3 && !wreck) updateInstruments(sim, mph, now < gearRed);
   // the next speed trap, once it is close
   const next = world.road.trapsIn(sim.s, sim.s + 700)[0], tEl = $('h-trap');
   tEl.classList.toggle('on', next != null);
@@ -846,8 +855,9 @@ function updateHud(now) {
       const smp = net.sample(p, net.serverNow() - 180, tmp);
       rows.push({ name: p.name, own: !!p.own, sc: p.sc, pd: p.pd, dist: smp ? smp.s - sim.s : null });
     }
-    rows.sort((a, b) => b.sc - a.sc);
-    $('h-board').innerHTML = rows.map((r, i) => `<div class="p${r.me ? ' me' : ''}"><span>${i + 1}</span><span>${esc(r.name)}${r.own ? ' <span class="own">OWNER</span>' : ''}${r.pd > 0 ? ` <small style="color:#ffb020">+${fmt(r.pd)}</small>` : ''}</span><span class="dist">${r.me ? 'you' : r.dist == null ? '' : `${r.dist > 0 ? '+' : ''}${Math.round(r.dist)}m`}</span><span>${fmt(r.sc)}</span></div>`).join('');
+    for (const r of rows) r.total = r.sc + Math.round(r.pd);
+    rows.sort((a, b) => b.total - a.total);
+    $('h-board').innerHTML = rows.map((r, i) => `<div class="p${r.me ? ' me' : ''}"><span>${i + 1}</span><span>${esc(r.name)}${r.own ? ' <span class="own">OWNER</span>' : ''}</span><span class="dist">${r.me ? 'you' : r.dist == null ? '' : `${r.dist > 0 ? '+' : ''}${Math.round(r.dist)}m`}</span><span class="${r.pd > 0 ? 'running' : ''}">${fmt(r.total)}</span></div>`).join('');
   }
 }
 
@@ -999,7 +1009,7 @@ function frame() {
       } else if (e.type === 'wall') { scorer.scrape(); sound.wall(e.impact); shake = Math.max(shake, 0.3); if (scorer.timer > 0) pop('WALL', '-1.5s', '#ff8a95'); }
     }
     // speed traps between last frame and this one
-    if (sim.s > prevS && world.road.trapsIn(prevS, sim.s).length) scorer.trap(sim.v * 3.6, ev);
+    if (!hitNow && sim.s > prevS && world.road.trapsIn(prevS, sim.s).length) scorer.trap(sim.v * 3.6, ev);
     prevS = sim.s;
     // slipstream: tuck in close behind a car for a moment to pull harder and refill nitro
     let behind = false;
@@ -1007,7 +1017,7 @@ function frame() {
     draftT = behind && sim.v > 22 && sim.ghost <= 0 ? draftT + dt : 0;
     sim.draft = draftT > 0.4;
     if (sim.draft) sim.nitro = Math.min(1, sim.nitro + dt * 0.08);
-    scorer.update(dt, sim, traffic, n, ev);
+    scorer.update(dt, sim, traffic, n, ev, world.road, camMode === 3, net?.inTandem(sim, world.road));
     // road works: clip the cones on the shoulder and they go flying (a little bonus, a little slower)
     for (const z of world.works || []) {
       if (sim.s < z.a - sim.hl - 1 || sim.s > z.b + sim.hl + 1 || Math.sign(sim.d) !== z.side) continue;
@@ -1015,7 +1025,7 @@ function frame() {
       const i0 = Math.max(0, Math.floor((sim.s - sim.hl - z.a) / world.road.coneGap)), i1 = Math.floor((sim.s + sim.hl + 0.3 - z.a) / world.road.coneGap);
       for (let i = i0; i <= i1; i++) {
         if (z.a + i * world.road.coneGap > z.b) break;
-        if (world.knockCone(z, i, CV.x, CV.z)) { sim.v *= 0.985; scorer.bonus(60, 'CONE!', z.side, ev); sound.play('clank', { gain: 0.45, rate: 1.2 + Math.random() * 0.3 }); }
+        if (world.knockCone(z, i, CV.x, CV.z)) { sim.v *= 0.985; if (!hitNow) scorer.bonus(60, 'CONE!', z.side, ev); sound.play('clank', { gain: 0.45, rate: 1.2 + Math.random() * 0.3 }); }
       }
     }
     // time attack: the clock runs down; checkpoints and near misses buy time
@@ -1036,7 +1046,7 @@ function frame() {
         if (anySnap) { regroup(); autoRegroupUntil = 0; }
       }
     }
-    if (playTime > 25) $('h-hint').style.opacity = 0;
+    if (playTime > 9) $('h-hint').style.opacity = 0;
   } else if (wreck && !frozen) {
     updateWreck(dt);
   } else if (!playing && !wreck) {
@@ -1208,6 +1218,7 @@ function blowUp(e) {
   world.road.toWorld(sim.s + 14, sim.d, FP);
   wreckLook.set(FP.x, FP.y + 0.85, FP.z); // where the chase camera was looking, so the turn to the wreck is smooth
   world.road.toWorld(sim.s, sim.d, FP);
+  $('h-dial').classList.add('hidden');
   wreck = new Wreck(scene, world.road, fire, smoke, boomLight, hi);
   wreck.onLand = (k, pos, small) => {
     sound.thud(k, small);
