@@ -136,7 +136,13 @@ export class World {
     this.halos = new Pool(g, new THREE.PlaneGeometry(4.2, 4.2).rotateX(Math.PI / 2).translate(LAMP_IN, LAMP_Y - 0.08, 0),
       new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,200,130,0.55)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), per);
     // guard rail posts
-    this.posts = new Pool(g, new THREE.BoxGeometry(0.14, 0.95, 0.12).translate(0, 0.47, 0), new THREE.MeshLambertMaterial({ color: 0x7c828c }), 90);
+    const post = mergeGeos([
+      new THREE.BoxGeometry(0.19,1.2,0.148).translate(0,0.6,0),
+      new THREE.BoxGeometry(0.39,0.27,0.49).translate(0,0.205,0),
+      new THREE.BoxGeometry(0.28,0.083,0.23).translate(0,1.21,0),
+      new THREE.BoxGeometry(0.16,0.142,0.169).translate(0,1.017,0),
+    ],[0x596073,0xcaced5,0xb6cbdf,0xffc160]);
+    this.posts = new Pool(g, post, new THREE.MeshLambertMaterial({vertexColors:true}),90);
   }
 
   buildTraffic() {
@@ -364,7 +370,14 @@ export class World {
     const g = (this.propGroup = new THREE.Group());
     this.scene.add(g);
     // a traffic cone: orange body, white reflective band, black base
-    const cone = mergeGeos([new THREE.ConeGeometry(0.2, 0.72, 10).translate(0, 0.4, 0), new THREE.CylinderGeometry(0.14, 0.17, 0.12, 10).translate(0, 0.42, 0), new THREE.BoxGeometry(0.46, 0.05, 0.46).translate(0, 0.025, 0)], [0xff6a14, 0xf2f2f2, 0x15161a]);
+    const cone = mergeGeos([
+      new THREE.CylinderGeometry(0.047,0.209,0.74,12).translate(0,0.414,0),
+      new THREE.CylinderGeometry(0.11,0.139,0.119,12).translate(0,0.444,0),
+      new THREE.CylinderGeometry(0.063,0.086,0.094,12).translate(0,0.68,0),
+      new THREE.BoxGeometry(0.46,0.059,0.46).translate(0,0.03,0),
+      new THREE.CylinderGeometry(0.201,0.229,0.05,12).translate(0,0.076,0),
+      new THREE.CylinderGeometry(0.044,0.043,0.017,10).translate(0,0.79,0),
+    ],[0xff6a14,0xfff7e4,0xfff7e4,0x15161a,0x363443,0x432324]);
     const coneMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a1400 });
     this.cones = new THREE.InstancedMesh(cone, coneMat, 160); this.cones.count = 0; this.cones.frustumCulled = false; g.add(this.cones);
     this.flyCones = new THREE.InstancedMesh(cone, coneMat, 16); this.flyCones.count = 0; this.flyCones.frustumCulled = false; g.add(this.flyCones);
@@ -558,7 +571,9 @@ export class World {
   /** Keep sky and far scenery centred on the camera. */
   follow(cam) {
     this.sky.position.copy(cam.position);
-    this.scenery.follow(cam);
+    const forward = cam.getWorldDirection(this._forward ??= new THREE.Vector3());
+    for (const pool of [this.poles,this.heads,this.halos,this.pools,this.posts]) pool.update(cam.position,forward);
+    this.scenery.follow(cam,forward);
   }
 }
 

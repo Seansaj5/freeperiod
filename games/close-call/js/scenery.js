@@ -1,8 +1,10 @@
 // Neon Keys waterfront. Each 160 metre chunk reuses a fixed slot in the scenery pools.
 import * as THREE from 'three';
+import { building, facadeMaterial } from './architecture.js';
+import { library, loaded, propMaterial } from './prop-library.js';
 import { Landmarks } from './landmarks.js';
 import { feeder } from './miami.js';
-import { CHUNK, Pool, triMesh, mergeGeos } from './gfx.js';
+import { CHUNK, Pool, triMesh, mergeGeos, radialTexture } from './gfx.js';
 import { rng, hash, smooth, lerp } from './util.js';
 
 const ROW = 8; // metres between terrain rows
@@ -25,7 +27,30 @@ export class Scenery {
     this.texs = [];
     this.time = 0;
     this.buildKeys();
+    this.surface = this.mat(propMaterial());
+    this.palms.maxSq = 760*760;
     this.landmarks = new Landmarks(this);
+    loaded.then(ok => {
+      if (!ok || this.disposed) return;
+      const quality = this.hi ? 1 : 0.64;
+      const upgrades = [
+        [this.palms,'Palm',133], [this.beds,'Planter',63], [this.seats,'Bench',58],
+        [this.bollards,'Bollard',48], [this.flamingos,'Flamingo',72],
+        [this.umbrellas,'Parasol',80], [this.boats,'Launch',175], [this.w.poles,'Lamp',110],
+      ];
+      for (const [pool,name,dist] of upgrades) {
+        pool.detail(library.get(name),this.surface,quality*dist);
+        if (dist<100) pool.maxSq = (dist*4.5)**2;
+      }
+      this.landmarks.upgrade();
+      for (const [mesh,key] of [[this.cabs,'Cab'],[this.rim.children[0],'Rim']]) {
+        const geo=library.get(key);
+        if (!geo) continue;
+        mesh.geometry.dispose();
+        mesh.geometry=geo;
+        mesh.material=this.surface;
+      }
+    });
   }
 
   pool(geo, mat, per, colors = false) { const p = new Pool(this.group, geo, mat, per, colors); this.pools.push(p); return p; }
@@ -38,10 +63,12 @@ export class Scenery {
   }
 
   dispose() {
+    this.disposed = true;
     this.landmarks.dispose();
     for (const p of this.pools) p.dispose();
-    this.cabs.geometry.dispose(); this.cabs.dispose();
-    this.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) o.geometry.dispose(); });
+    if (this.cabs.geometry !== library.get('Cab')) this.cabs.geometry.dispose();
+    this.cabs.dispose();
+    this.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.geometry !== library.get('Rim')) o.geometry.dispose(); });
     this.w.scene.remove(this.group);
     for (const m of this.mats) m.dispose();
     for (const t of this.texs) t.dispose();
@@ -75,7 +102,8 @@ export class Scenery {
     if (this.flickMat) { const on = Math.sin(time * 2.1) > 0.82 && Math.sin(time * 37) > 0.2 ? 0.25 : 1; this.flickMat.color.setScalar(on * this.flickK); }
   }
 
-  follow(cam) {
+  follow(cam,forward) {
+    for (const pool of this.pools) pool.update(cam.position,forward);
     if (this.far) this.far.position.set(cam.position.x, this.farY, cam.position.z);
     if (this.sea) { this.sea.position.x = cam.position.x; this.sea.position.z = cam.position.z; }
   }
@@ -184,10 +212,20 @@ export class Scenery {
     const bars=[], colors=[];
     function part(g, color) { bars.push(g); colors.push(color); }
     part(new THREE.BoxGeometry(64,1.4,21).translate(0,3.4,0),0x22213a);
+    // Pier edge rails, ribbed piles, ticket pavilion and under-deck braces.
     for (const side of [-1,1]) {
+      for (let j=-9;j<=9;j++) part(new THREE.BoxGeometry(0.105,1.28,0.13).translate(j*3.42,4.72,side*9.85),0x8897b5);
+      for (const y of [4.65,5.39]) part(new THREE.BoxGeometry(63,0.112,0.136).translate(0,y,side*9.85),0xffae78);
+      for (let j=-3;j<3;j++) part(new THREE.BoxGeometry(0.24,9.37,0.28).rotateZ(1.28).translate((j+0.5)*9,1.5,side*8),0x4b4369);
       for (let j=-3;j<=3;++j) part(new THREE.CylinderGeometry(0.62,0.86,5,6).translate(j*9,1,side*8),0x241837);
       part(new THREE.BoxGeometry(64,0.38,0.5).translate(0,3.6,side*10.6),0xff4289);
       for (const x of [-1,1]) part(new THREE.BoxGeometry(1.1,36,0.9).rotateZ(x*0.35).translate(x*6,20,side*2.9),0x659fb3);
+    }
+    for (const side of [-1,1]) {
+      part(new THREE.BoxGeometry(10.9,3,6).translate(side*20,5.49,0),0x294765);
+      part(new THREE.BoxGeometry(12,0.56,7).translate(side*20,7.17,0),0xfee2ab);
+      part(new THREE.BoxGeometry(11.3,0.18,6.29).translate(side*20,6.65,0),0xff4289);
+      for (let i=-2;i<=2;i++) part(new THREE.BoxGeometry(0.19,3,6.18).translate(side*20+2.15*i,5.5,0),0x70a8bb);
     }
     const mat = this.mat(new THREE.MeshBasicMaterial({vertexColors:true,color:new THREE.Color().setScalar(this.hi ? 1.9 : 1)}));
     pier.add(new THREE.Mesh(mergeGeos(bars,colors),mat));
@@ -215,6 +253,10 @@ export class Scenery {
     this.farRing(neonSkylineTexture(), m.sea + 58, 150);
     this.addSea([0.0, 0.085, 0.145], [0.32, 0.1, 0.33]);
     this.landMat = this.mat(new THREE.MeshLambertMaterial({ map:this.tex(paverTexture()), vertexColors: true, side: THREE.DoubleSide }));
+    this.contacts = this.mat(new THREE.MeshBasicMaterial({
+      map:this.tex(radialTexture('rgba(14,9,32,0.81)')),transparent:true,depthWrite:false,
+      side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    }));
     const streetMat = this.mat(new THREE.MeshLambertMaterial({vertexColors:true}));
     this.beds = this.pool(planterGeometry(),streetMat,18);
     this.seats = this.pool(benchGeometry(),streetMat,8);
@@ -227,27 +269,24 @@ export class Scenery {
     this.piers = this.pool(new THREE.BoxGeometry(2.2, 1, 3.2).translate(0, 0.5, 0), this.matConcrete, 10);
     this.matNeon = [[1, 0.16, 0.6], [0.1, 0.85, 1]].map((c) => this.mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0] * glow, c[1] * glow, c[2] * glow), side: THREE.DoubleSide })));
     // hotels: pastel walls (each its own colour), lit windows, and a matching set of neon lines
-    const winTex = this.tex(windowTexture());
-    winTex.anisotropy = 4;
-    const wall = this.mat(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: hi ? 0.85 : 0.8 }));
-    const neon = this.mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(glow, glow, glow) }));
-    this.hShapes = [[34, 21, 22], [26, 31.5, 20]];
-    this.hotels = this.hShapes.map(([w, h, d]) => this.pool(hotelGeometry(w, h, d), wall, 8, true));
-    this.hotelNeon = this.hShapes.map(([w, h, d]) => this.pool(hotelNeonGeometry(w, h, d), neon, 8, true));
-    // glass towers behind them, each with a lit crown
-    const glass = this.mat(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: hi ? 1.0 : 0.9 }));
-    this.towers = this.pool(mergeUV([boxWithTiledUV(29, 26, 28),boxWithTiledUV(24, 48, 24).translate(0,26,0),boxWithTiledUV(20, 10, 20).translate(0,74,0)]), glass, 12, true);
-    this.crowns = this.pool(mergeGeos([new THREE.BoxGeometry(20.4, 0.62, 20.4).translate(0, 84.3, 0), new THREE.BoxGeometry(24.6, 0.42, 24.6).translate(0, 74.2, 0), new THREE.BoxGeometry(29.4, 0.46, 28.4).translate(0,26,0), new THREE.BoxGeometry(0.5, 9, 0.5).translate(0, 89, 0)]), neon, 12, true);
+    const wall = this.facade = facadeMaterial(this);
+    const neon = this.mat(new THREE.MeshBasicMaterial({color:new THREE.Color(glow,glow,glow),side:THREE.DoubleSide}));
+    const make = (style,hotel=false) => {
+      const [shell,lights] = building(style,hotel);
+      return [this.pool(shell,wall,12,true),this.pool(lights,neon,12,true)];
+    };
+    this.hotels = [make(0,true),make(1,true)];
+    this.towers = [make(0),make(1),make(2)];
     // roadside neon: tall motel signs and billboards for made-up brands
     this.signTex = [['MOTEL', '#ff3aa8', '#3de0ff'], ['HOTEL', '#3de0ff', '#ff3aa8'], ['DINER', '#ffd23a', '#ff3aa8'], ['ARCADE', '#b56bff', '#3de0ff']].map((a) => this.tex(pylonTexture(...a)));
     const signMats = this.signTex.map((t) => this.mat(new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(hi ? 1.7 : 1, hi ? 1.7 : 1, hi ? 1.7 : 1), side: THREE.DoubleSide })));
     this.flickMat = signMats[0]; this.flickK = hi ? 1.7 : 1;
     this.signFaces = signMats.map((mt) => this.pool(new THREE.PlaneGeometry(3.4, 10.2).translate(0, 9.4, 0), mt, 2));
-    this.signPosts = this.pool(mergeGeos([new THREE.BoxGeometry(3.9, 10.7, 0.5).translate(0, 9.4, 0), new THREE.BoxGeometry(0.55, 4.2, 0.55).translate(0, 2.1, 0)]), this.mat(new THREE.MeshLambertMaterial({ color: 0x2a2233 })), 3);
+    this.signPosts = this.pool(pylonFrame(),streetMat,3);
     this.adTex = [['CORAL COLA', '#ff5a8a', 'taste the sunset'], ['FLAMINGO FM', '#ff3aa8', '99.9 · beach all night'], ['WAVE RIDER', '#3de0ff', 'surf · skate · arcade'], ['NEON PALMS', '#6dff8a', 'motel · pool · vacancy']].map((a) => this.tex(adTexture(...a)));
     this.adFaces = this.adTex.map((t) => this.pool(new THREE.PlaneGeometry(12, 5.2), this.mat(new THREE.MeshBasicMaterial({ map: t, color: hi ? new THREE.Color(1.5, 1.5, 1.5) : 0xffffff, side: THREE.DoubleSide })), 2));
-    this.adFrames = this.pool(mergeGeos([new THREE.BoxGeometry(12.6, 5.8, 0.4).translate(0, 0, -0.25), new THREE.BoxGeometry(0.6, 1, 0.6).translate(0, -3.4, -0.3)]), this.mat(new THREE.MeshLambertMaterial({ color: 0x2a2233 })), 2);
-    this.adPoles = this.pool(new THREE.CylinderGeometry(0.45, 0.6, 1, 8).translate(0, 0.5, 0), this.mat(new THREE.MeshLambertMaterial({ color: 0x3a3144 })), 2);
+    this.adFrames = this.pool(adFrame(),streetMat,2);
+    this.adPoles = this.pool(new THREE.CylinderGeometry(0.26,0.48,1,12).translate(0,0.5,0),this.mat(new THREE.MeshLambertMaterial({color:0x5e5466})),2);
     // the beach: flamingos in the shallows, umbrellas, lifeguard huts, boats out on the bay
     this.flamingos = this.pool(flamingoGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a0c1c })), 9);
     this.umbrellas = this.pool(umbrellaGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 8, true);
@@ -274,6 +313,20 @@ export class Scenery {
     const beach = area === 'ocean', fifth = area === 'fifth', downtown = area === 'downtown';
     this.landmarks.fill(slot,s0,CHUNK);
     const q = {}, ryAt = (s) => road.center(s, q).y; // its own scratch point: p holds the spot a prop is being placed at
+    // Soft ambient shadows conform to the local slope. Batch them per
+    // chunk so each bench, tree and cafe doesn't require a shadow pass.
+    const shadePos=[], shadeUV=[], shadeIndex=[];
+    const shade = (s,side,offset,w,length) => {
+      const n = shadePos.length/3;
+      for (const u of [-1,1]) for (const v of [-1,1]) {
+        const at=s+v*length, d=Math.max(0.32,offset+u*w);
+        const y=profileY(this.keysProfile(at,side,ryAt(at),feats),d);
+        const a=road.toWorld(at,side*(road.wallAt(at)+d),q);
+        shadePos.push(a.x-base.x,y+0.027,a.z-base.z);
+        shadeUV.push((u+1)/2,(v+1)/2);
+      }
+      shadeIndex.push(n,n+1,n+2,n+2,n+1,n+3);
+    };
     const land = (s) => this.bridgeAmt(s, feats) < 0.03;
     const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
     const kerb = [0.66, 0.6, 0.64], walk = [0.72, 0.58, 0.62], sand = [0.84, 0.7, 0.54], wet = [0.5, 0.42, 0.38], bed = [0.1, 0.3, 0.32], lot = [0.17, 0.15, 0.2], lawn = [0.14, 0.3, 0.17];
@@ -306,6 +359,7 @@ export class Scenery {
         if (side>0 && feeder(road.station(s))) continue;
         const h = hash(seed+41,Math.round(s),side), k = (downtown ? 0.88 : 0.75) + h*0.38;
         road.toWorld(s,side*(road.wallAt(s)+(side<0 ? 4.75 : 2.35)),p);
+        shade(s,side,side<0 ? 4.75 : 2.35,1.42,1.76);
         this.palms.add(slot,p.x,p.y-0.2,p.z,h*6.28,k,k*(0.89+h*0.33),k);
         if (beach && side < 0 && h>0.48) {
           road.toWorld(s+3,-(road.wallAt(s+3)+9),p);
@@ -320,13 +374,16 @@ export class Scenery {
         if (side>0 && (feeder(road.station(s-3)) || feeder(road.station(s+3)))) continue;
         const d = side*(road.wallAt(s)+1.6);
         road.toWorld(s,d,p);
-        if (side>0 || j%2===0) this.beds.add(slot,p.x,p.y-0.1,p.z,p.h,1,0.8+r()*0.38,1);
+        const planter=side>0 || j%2===0;
+        shade(s,side,1.6,planter?1.37:1.19,planter?4.44:3.17);
+        if (planter) this.beds.add(slot,p.x,p.y-0.1,p.z,p.h,1,0.8+r()*0.38,1);
         else this.seats.add(slot,p.x,p.y-0.1,p.z,p.h);
       }
       if (!fifth) for (let n=-1; n<=1; n++) {
         const at = s+n*6.67;
         road.toWorld(at,-road.wallAt(at)-3.22,p);
-        this.bollards.add(slot,p.x,p.y-0.06,p.z,p.h);
+        shade(at,-1,3.22,0.51,0.55);
+        this.bollards.add(slot,p.x,p.y-0.095,p.z,p.h);
       }
     }
     // Retail blocks on both sides of Fifth Street. Downtown opens onto
@@ -338,8 +395,8 @@ export class Scenery {
         if (!land(s-20) || !land(s+20) || side>0 && (feeder(road.station(s-20)) || feeder(road.station(s+20)))) continue;
         const rot = road.toWorld(s,side*(road.wallAt(s)+20+r()*4),p).h+side*Math.PI/2;
         const sy = 0.76+r()*0.38;
-        this.hotels[which].add(slot,p.x,p.y-0.4,p.z,rot,1,sy,1,0,PASTEL[Math.floor(r()*PASTEL.length)]);
-        this.hotelNeon[which].add(slot,p.x,p.y-0.4,p.z,rot,1,sy,1,0,NEON[Math.floor(r()*NEON.length)]);
+        this.hotels[which][0].add(slot,p.x,p.y-0.4,p.z,rot,1,sy,1,0,PASTEL[Math.floor(r()*PASTEL.length)]);
+        this.hotels[which][1].add(slot,p.x,p.y-0.4,p.z,rot,1,sy,1,0,NEON[Math.floor(r()*NEON.length)]);
       }
       if (side<0 && !fifth && !(downtown && x>=2880)) continue;
       if (!downtown && !fifth && !beach && !(x>=2240 && x<2560) && area!=='belle') continue;
@@ -352,8 +409,9 @@ export class Scenery {
         const scale = 0.89+r()*0.42, height = downtown ? 0.65+1.13*r() : (beach ? 0.24 : 0.38)+r()*0.47;
         road.toWorld(s,side*(road.wallAt(s)+dd),p);
         const rot = p.h+0.35*(r()-0.5);
-        this.towers.add(slot,p.x,p.y-0.7,p.z,rot,scale,height,scale,0,GLASS_TINT[Math.floor(r()*GLASS_TINT.length)]);
-        this.crowns.add(slot,p.x,p.y-0.7,p.z,rot,scale,height,scale,0,NEON[Math.floor(r()*NEON.length)]);
+        const tower=this.towers[Math.floor(hash(seed+92,i*12+j,side)*this.towers.length)];
+        tower[0].add(slot,p.x,p.y-0.7,p.z,rot,scale,height,scale,0,GLASS_TINT[Math.floor(r()*GLASS_TINT.length)]);
+        tower[1].add(slot,p.x,p.y-0.7,p.z,rot,scale,height,scale,0,NEON[Math.floor(r()*NEON.length)]);
       }
     }
     if (beach || fifth) {
@@ -369,7 +427,7 @@ export class Scenery {
     if (fifth || downtown || x === 2400) {
       const s = s0+114, which = i%4;
       if (land(s) && !feeder(road.station(s))) {
-        road.toWorld(s,road.wallAt(s)+11,p);
+        road.toWorld(s,road.wallAt(s)+(fifth ? 7.45 : 9),p);
         const g = p.y-0.3, rot = p.h-0.4, top = g+12+r()*4;
         this.adPoles.add(slot,p.x,g,p.z,rot,1,top-3.4-g,1);
         this.adFrames.add(slot,p.x,top,p.z,rot+Math.PI);
@@ -381,6 +439,7 @@ export class Scenery {
       const s = s0 + r() * CHUNK, dd = 11 + r() * 16, col = BEACH[Math.floor(r() * BEACH.length)], k = 0.9 + r() * 0.3, a = r() * 6.28;
       if (!land(s)) continue;
       road.toWorld(s, -(road.wallAt(s) + dd), p);
+      shade(s,-1,dd,2.3,2.52);
       this.umbrellas.add(slot, p.x, profileY(this.keysProfile(s, -1, ryAt(s), feats), dd) - 0.05, p.z, a, k, k, k, (r() - 0.5) * 0.2, col);
     }
     if (beach) {
@@ -398,6 +457,23 @@ export class Scenery {
       if (side > 0 && bk < 0.9) continue;
       road.toWorld(s, side * (road.wallAt(s) + dd), p);
       this.boats.add(slot, p.x, sea - 0.05, p.z, r() * 6.28, 1, 1, 1 + r() * 0.6);
+    }
+    if (beach) {
+      for (let j=0;j<4;j++) {
+        const at=s0+20+j*40;
+        for (const k of [-1,1]) {
+          shade(at+k*10,1,10.46,5.36,9.71);
+          for (const table of [6,10,13]) shade(at+k*table,1,8.42,1.45,2.19);
+        }
+        shade(at,1,6.72,3.62,6.81);
+      }
+    }
+    if (shadePos.length) {
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(shadePos,3));
+      geometry.setAttribute('uv',new THREE.Float32BufferAttribute(shadeUV,2));
+      geometry.setIndex(shadeIndex);
+      meshes.push(new THREE.Mesh(geometry,this.contacts));
     }
     // causeways: the bridge itself, with a line of neon along each rail
     for (const f of feats) if (f.kind === 'bridge') {
@@ -426,6 +502,37 @@ function profileY(pr, dd) {
 }
 
 // ---------------------------------------------------------------- prop geometry
+
+function pylonFrame() {
+  const parts=[],colors=[];
+  const add=(geo,c)=>{parts.push(geo);colors.push(c);};
+  add(new THREE.BoxGeometry(3.68,10.57,0.5).translate(0,9.4,0),0x292037);
+  for (const k of [-1,1]) {
+    add(new THREE.CylinderGeometry(0.143,0.2,4.36,8).translate(k*0.93,2.08,0),0xb6a5a7);
+    add(new THREE.CylinderGeometry(0.24,0.34,0.74,8).translate(k*0.93,0.26,0),0x4e5065);
+    add(new THREE.CylinderGeometry(0.2,0.21,10.31,10).translate(k*1.84,9.4,0),0xffbe78);
+    for (let i=0;i<3;i++) add(new THREE.BoxGeometry(3.93-0.62*i,0.16,0.68).translate(0,9.4+k*(5.27+0.19*i),0),i%2?0x16476b:0xd26ca2);
+  }
+  return mergeGeos(parts,colors);
+}
+
+function adFrame() {
+  const parts=[],colors=[];
+  const beam=(x,y,z,w,h,d,c,angle=0)=>{
+    parts.push(new THREE.BoxGeometry(w,h,d).rotateZ(angle).translate(x,y,z)); colors.push(c);
+  };
+  beam(0,0,-0.28,12.28,5.52,0.46,0x303047);
+  beam(0,-3.13,0.12,12.81,0.17,1.69,0x798695);
+  beam(0,-2.47,0.94,12.82,0.048,0.043,0x8595a5);
+  beam(0,-3.49,-0.22,0.96,1.41,0.67,0x565465);
+  for (let i=-3;i<=3;i++) {
+    beam(i*2,-2.78,0.94,0.046,0.72,0.046,0x78849c);
+    beam(i*2,0,-0.65,0.14,5.81,0.28,0x8a7b79);
+    if (i%2) beam(i*2,-2.97,0.75,1.07,0.17,0.4,0xffc087);
+  }
+  for (const k of [-1,1]) beam(k*2.2,-1.22,-0.67,0.27,6.36,0.29,0x755157,-k*0.76);
+  return mergeGeos(parts,colors);
+}
 
 function paverTexture() {
   const canvas = document.createElement('canvas');
@@ -490,12 +597,12 @@ function palmGeometry() {
   }
   // Alternating raised and drooping crowns with a split fringe down each blade.
   const top = [bend(H), H, 0];
-  for (let f = 0; f < 12; f++) {
+  for (let f = 0; f < 14; f++) {
     const a = f * 2.4, dx = Math.cos(a), dz = Math.sin(a);
-    const L = 3.9 + (f%3)*0.46, rise = 1.4 + (f%4)*1.18;
+    const L = (3.94 + (f%3)*0.4)*(1-0.6*(f/13)**5), rise = 1.7 + 4.5*f/13;
     const point = (u,w) => [top[0]+dx*L*u-dz*w, H+rise*u-3.35*u*u-0.35*Math.abs(w), dz*L*u+dx*w];
-    for (let i=0; i<7; i++) {
-      const u=i/7, v=(i+1)/7, width=0.61*Math.sin(Math.PI*(u+0.065));
+    for (let i=0; i<5; i++) {
+      const u=i/5, v=(i+1)/5, width=0.57*Math.sin(Math.PI*(u+0.065));
       const A=point(u,0), D=point(v,0);
       for (const side of [-1,1]) {
         const c = [0.029+i*0.006,0.145+0.035*(f%4)+i*0.008,0.114];
@@ -512,48 +619,6 @@ function palmGeometry() {
 }
 
 // ---------------------------------------------------------------- textures
-
-function windowTexture() {
-  const S = 512;
-  const c = document.createElement('canvas'); c.width = S; c.height = S;
-  const x = c.getContext('2d');
-  x.scale(2,2); x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256);
-  const r = rng(99);
-  const cols = ['#ffd58a', '#fff1c9', '#9fe7ff', '#ffb36b', '#e9f0ff', '#ffe2a8'];
-  // 12 bays x 16 floors per tile; some floors are dark, some lit floors share one colour (offices)
-  for (let gy = 0; gy < 16; gy++) {
-    const floorLit = 0.3 + r() * 0.7, office = r() < 0.3 ? cols[Math.floor(r() * cols.length)] : null;
-    for (let gx = 0; gx < 12; gx++) {
-      if (r() > floorLit * 0.95) continue;
-      x.globalAlpha = 0.3 + r() * 0.7;
-      x.fillStyle = office || cols[Math.floor(r() * cols.length)];
-      const left=gx*21.33+3, top=gy*16+3;
-      x.fillRect(left,top,15,10);
-      x.fillStyle='#141329'; x.fillRect(left+7,top,1,10);
-      x.fillRect(left,top+2,15,0.7);
-      if (r() < 0.25) { x.globalAlpha *= 0.5; x.fillStyle = '#000'; x.fillRect(gx * 21.33 + 4, gy * 16 + 4, 13, 4); } // half-drawn blinds
-    }
-  }
-  x.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/** Box whose side UVs repeat with the wall size, so windows keep their size on any building. */
-function boxWithTiledUV(w, h, d) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.translate(0, h / 2, 0);
-  const uv = g.getAttribute('uv');
-  const dims = [[d, h], [d, h], [0, 0], [0, 0], [w, h], [w, h]];
-  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) {
-    const i = f * 4 + v;
-    const [a, b] = dims[f];
-    uv.setXY(i, a ? uv.getX(i) * a / 42 : 0.01, b ? uv.getY(i) * b / 56 : 0.01);
-  }
-  return g;
-}
 
 /** A glowing billboard for a made-up brand. */
 function adTexture(title, color, tag) {
@@ -579,65 +644,6 @@ const PASTEL = [0xff8fb0, 0x6fe0d0, 0xffd77a, 0x8fbaff, 0xfff3e6, 0xffab78, 0xc0
 const NEON = [0xff2f9e, 0x2fe6ff, 0xb56bff, 0xffd23a, 0x5dff9a]; // the lines of light on them
 const GLASS_TINT = [0x6f86b8, 0x7fa3b8, 0x8a7fb0, 0x5d7396, 0x9aa6c4]; // the towers behind
 const BEACH = [0xff5a8a, 0x3de0ff, 0xffd23a, 0xffffff, 0xff8a3a, 0x6dff8a]; // umbrellas
-
-/** A box whose faces all sample one dark corner of the window texture: plain wall, no windows. */
-function plainBox(w, h, d) {
-  const g = new THREE.BoxGeometry(w, h, d), uv = g.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.008, 0.008);
-  return g;
-}
-
-/** Merge geometries that all carry position, normal and uv. */
-function mergeUV(list) {
-  const pos = [], nor = [], uv = [];
-  for (let g of list) {
-    if (g.index) g = g.toNonIndexed();
-    pos.push(...g.getAttribute('position').array); nor.push(...g.getAttribute('normal').array); uv.push(...g.getAttribute('uv').array);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  return out;
-}
-
-/**
- * A beach-front hotel in the streamline style: a block with ledges over each pair of floors, a set-back penthouse,
- * a fin up the middle of the front and a canopy over the door. The front faces +z.
- */
-function hotelGeometry(w, h, d) {
-  const parts = [boxWithTiledUV(w, h, d), boxWithTiledUV(w * 0.56, h * 0.17, d * 0.7).translate(0, h, -d * 0.08)];
-  for (let y = 7; y < h + 0.5; y += 7) parts.push(plainBox(w + 1.2, 0.4, 1.5).translate(0, Math.min(y, h), d / 2 + 0.3)); // eyebrow ledges
-  parts.push(plainBox(w * 0.13, h * 1.34, 1.6).translate(0, h * 0.67, d / 2 + 0.75)); // the fin
-  parts.push(plainBox(w * 0.34, 0.45, 4.2).translate(0, 4.1, d / 2 + 2.1)); // the canopy
-  for (const side of [-1,1]) {
-    for (const off of [0.094,0.38]) parts.push(plainBox(0.55,4,0.55).translate(side*w*off,2,d/2+2.2));
-    for (let i=1;i<=3;i++) parts.push(plainBox(0.38,h*0.92,0.48).translate(side*(w/2-i*0.84),h*0.46,d/2+0.16));
-  }
-  for (let y=3.5; y<h; y+=3.5) {
-    parts.push(plainBox(w+0.4,0.22,2.4).translate(0,y,d/2+0.81));
-    parts.push(plainBox(w,0.085,0.1).translate(0,y+0.98,d/2+1.94));
-  }
-  return mergeUV(parts);
-}
-
-/** The neon that goes with hotelGeometry: along the roof and the canopy, up both edges of the fin, round the penthouse. */
-function hotelNeonGeometry(w, h, d) {
-  const t = 0.24, zf = d / 2 + 1.12, fw = w * 0.13;
-  const parts = [
-    new THREE.BoxGeometry(w + 1.3, t, t).translate(0, h + 0.32, zf),
-    new THREE.BoxGeometry(w * 0.34 + 0.2, t, t).translate(0, 4.45, d / 2 + 4.25),
-    new THREE.BoxGeometry(w * 0.58, t, t).translate(0, h * 1.17 + 0.2, d * 0.27),
-    new THREE.BoxGeometry(fw + 0.5, t, t).translate(0, h * 1.34 + 0.15, d / 2 + 1.6),
-  ];
-  for (const sx of [-1, 1]) parts.push(new THREE.BoxGeometry(t, h * 1.34 - 4.6, t).translate(sx * (fw / 2 + 0.12), 4.6 + (h * 1.34 - 4.6) / 2, d / 2 + 1.6));
-  for (const side of [-1,1]) {
-    parts.push(new THREE.BoxGeometry(t,h*0.94,t).translate(side*(w/2-1.6),h*0.47,d/2+0.58));
-    for (let i=0; i<3; ++i) parts.push(new THREE.BoxGeometry(w*0.355,t*0.7,t).translate(side*w*0.31,3.2+i*0.35,d/2+2.33));
-  }
-  if (h > 14) parts.push(new THREE.BoxGeometry(w + 1.3, t * 0.8, t).translate(0, 7.3, zf));
-  return mergeGeos(parts);
-}
 
 /** A flamingo standing on one leg and a bit, about 1.5 m tall. */
 function flamingoGeometry() {

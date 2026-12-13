@@ -2,6 +2,7 @@
 // one shaded and one luminous batch. Instances share the source geometries.
 import * as THREE from 'three';
 import { mergeGeos } from './gfx.js';
+import { library } from './prop-library.js';
 import { LANE_W } from './road.js';
 import { DISTRICTS, TAPERS, SIGNALS, SLIP, SLIP_WIDTH, districtSign, MOVERS } from './miami.js';
 
@@ -70,11 +71,51 @@ function streetSign(m, sc, district, merge) {
   const face = merge ? lettering(sc,'MERGE LEFT','RIGHT LANE ENDS','#261728','merge')
     : lettering(sc,district.name,district.area,'#ffffff','highway');
   const w = merge ? 3.7 : 6.7;
-  m.cylinder(0,3.55,0,0.115,7.1,steel);
+  m.cylinder(0,3.55,0,0.119,7.1,steel,false,0.149);
+  m.cylinder(0,0.28,0,0.287,0.76,dark,false,0.211);
+  m.cylinder(0,0.69,0,0.21,0.088,cream);
+  m.cylinder(0,7.14,0,0.157,0.21,steel,false,0.04);
+  for (const y of [5.05,5.22,5.97]) m.cylinder(0,y,0,0.162,0.073,dark);
+  m.box(-1.31,5.57,-0.19,3.02,0.127,0.169,steel,false,-0.43);
+  for (const t of [0.2,0.53,0.86]) m.box(0.7-w*t,6.44,-0.017,0.096,w*0.27,0.15,steel);
   m.box(-w/2+0.7,6.45,0,w,0.22,0.27,steel);
   m.box(-w/2+0.7,6.45,0.19,w+0.16,w*0.295+0.13,0.22,dark);
   m.sign(-w/2+0.7,6.45,0.31,w,w*0.295,face);
   for (const x of [-w+1.28,0.13]) m.box(x,6.45+w*0.155+0.12,0.4,0.6,0.09,0.35,merge?gold:white,true);
+}
+
+// Sweep an arc of glass around the two outer corners. Cut the UVs to
+// whole window bays so each room is readable from the driver's seat.
+function hotelWindows(m,sc,floors,style) {
+  const pos=[], uv=[], indices=[];
+  for (const k of [-1,1]) {
+    const points=[[k*3.31,0.24],[k*13,0.24]];
+    for (let i=0;i<=9;i++) {
+      const a=i*Math.PI/18;
+      points.push([k*(13+2.465*Math.sin(a)),-1.75+2.465*Math.cos(a)]);
+    }
+    points.push([15.465*k,-13.68]);
+    for (let j=-1;j<floors;j++) {
+      const y=j<0?0.21:4.88+j*3.25, h=j<0?3.72:2.03;
+      let u=0;
+      const v=(style*3+j+2)/16;
+      for (let i=0;i<points.length;i++) {
+        const [x,z]=points[i], n=pos.length/3;
+        if (i) {
+          u+=Math.hypot(x-points[i-1][0],z-points[i-1][1])/33;
+          indices.push(n-2,n-1,n,n,n-1,n+1);
+        }
+        pos.push(x,y,z,x,y+h,z);
+        uv.push(u,v,u,v+1/16);
+      }
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0.49),3));
+  geo.setIndex(indices); geo.computeVertexNormals();
+  m.group.add(new THREE.Mesh(geo,sc.facade));
 }
 
 function deco(m, sc, style) {
@@ -85,11 +126,18 @@ function deco(m, sc, style) {
     ['Riviera','M I A M I    B E A C H',0xcbbeff,0xb3ffb2,'#95ffdb',2],
   ][style];
   const H = 5 + floors * 3.25;
+  hotelWindows(m,sc,floors,style);
+  const small = new Model();
   // Low Streamline Moderne wings, curved corners, horizontal eyebrows
   // and a fluted, stepped tower above the entrance.
   m.box(0,H/2-0.4,-7,30,H+0.8,13,stucco);
   for (const k of [-1,1]) {
-    m.cylinder(13*k,H/2,-1.75,2.4,H,stucco);
+    m.cylinder(13*k,H/2,-1.75,2.4,H,stucco,false,2.4,28);
+    for (let j=0;j<6;j++) {
+      const a=j*Math.PI/10;
+      m.cylinder(k*(13+2.52*Math.sin(a)),H/2,-1.75+2.52*Math.cos(a),0.052,H,cream);
+    }
+    for (let j=0;j<5;j++) m.box(k*15.52,H/2,-2-j*2.66,0.19,H,0.14,cream);
     m.box(8*k,2.1,-0.17,10.8,4.1,0.78,glass);
     for (let j=0;j<5;j++) m.box(k*(3.4+2.43*j),1.9,0.31,0.22,4.1,0.35,cream);
     for (let j=0;j<floors;j++) {
@@ -97,10 +145,20 @@ function deco(m, sc, style) {
       m.box(8.5*k,y,0,10.6,2,0.24,glass);
       for (let n=0;n<5;n++) {
         m.box(k*(3.35+2.12*n),y,0.2,0.28,2.2,0.28,cream);
-        if ((j*3+n+style+k)%4===0) m.box(k*(4.4+2.12*n),y,0.14,1.78,1.87,0.12,0xc48c66,true);
+        small.box(k*(4.33+2.12*n),y-0.72,0.41,1.95,0.083,0.19,steel);
       }
       m.box(k*8.2,y+1.2,0.35,11.8,0.26,1.76,cream);
-      m.cylinder(13*k,y+1.2,-1.75,2.95,0.26,cream);
+      m.cylinder(13*k,y+1.2,-1.75,2.95,0.26,cream,false,2.95,28);
+      m.box(k*15.32,y+1.2,-7.73,1.31,0.26,11.9,cream);
+      m.box(k*16,y+1.2,-7.73,0.11,0.092,11.9,neon,true);
+      m.part(new THREE.TorusGeometry(2.96,0.059,4,10,Math.PI/2).rotateX(Math.PI/2)
+        .rotateY(k<0?-Math.PI/2:0).translate(13*k,y+1.2,-1.75),neon,true);
+      if (style%2) {
+        m.box(8*k,y-0.93,1,10.3,0.27,2,cream);
+        m.box(8*k,y-0.31,1.92,10.23,0.98,0.1,0x52859b);
+        m.box(8*k,y+0.23,1.91,10.35,0.075,0.19,steel);
+        for (let j=0;j<6;j++) small.box((3+j*2)*k,y-0.34,2,0.07,1.17,0.08,cream);
+      }
       m.box(k*8.2,y+1.21,1.25,12,0.105,0.1,neon,true);
     }
     for (let n=0;n<2;n++) m.box(k*(2.1+n*0.62),H*0.5+1,0.6,0.4,H+2-n,2.4,cream);
@@ -108,27 +166,64 @@ function deco(m, sc, style) {
     for (let n=0;n<13;n++) {
       const x = k*(4.4+n*0.78), c = n%2 ? cream : stucco;
       m.part(new THREE.BoxGeometry(0.79,0.16,3.35).rotateX(0.23).translate(x,3.6,1.76),c);
-      m.box(x,3,3.36,0.79,0.48,0.11,c);
+      m.box(x,3.04,3.36,0.79,0.35,0.11,c);
+      small.part(new THREE.CylinderGeometry(0.387,0.387,0.11,10,1,false,Math.PI/2,Math.PI)
+        .rotateX(Math.PI/2).translate(x,2.88,3.36),c);
     }
     for (const x of [6,10,13]) {
       m.cylinder(k*x,0.48,2.9,0.09,0.95,dark);
       m.cylinder(k*x,0.96,2.9,0.72,0.1,cream);
-      m.cylinder(k*x,1.13,2.9,0.11,0.31,gold,true);
+      m.cylinder(k*x,1.13,2.9,0.11,0.31,gold,true,0.077);
+      small.cylinder(k*x,0.04,2.9,0.32,0.15,dark);
+      for (const side of [-1,1]) {
+        const cx=k*x+side*0.87;
+        small.cylinder(cx,0.47,2.9,0.33,0.11,stucco);
+        for (const z of [2.65,3.15]) {
+          small.box(cx+side*0.23,0.48,z,0.056,1.06,0.058,dark);
+          small.box(cx-side*0.23,0.24,z,0.056,0.5,0.058,dark);
+        }
+        small.box(cx+side*0.23,0.88,2.9,0.069,0.27,0.57,cream);
+      }
     }
   }
   m.box(0,H+0.2,-6,31,0.55,13.3,cream);
   m.box(0,H+0.3,0.7,31,0.16,0.2,neon,true);
   m.box(0,H/2+1.1,0,3.8,H+3,2.7,stucco);
-  for (const j of [-1,0,1]) m.box(j*0.78,H/2+4.7,1.61,0.23,H-1-Math.abs(j)*2,0.4,neon,true);
+  if (style%2===0) {
+    for (const j of [-1,0,1]) {
+      m.box(j*0.89,H/2+3.54,1.32,0.81,H+0.15-Math.abs(j)*2,0.86,cream);
+      m.box(j*0.89,H/2+3.54,1.79,0.18,H-0.43-Math.abs(j)*2,0.15,neon,true);
+    }
+  } else {
+    const y=H+1.37;
+    for (let i=-3;i<=3;i++) m.box(i*0.4,y,1.49,0.12,4.07,0.22,neon,true,-i*0.18);
+    m.part(new THREE.CylinderGeometry(1.22,1.22,0.34,24).rotateX(Math.PI/2).translate(0,y,1.96),dark);
+    m.part(new THREE.TorusGeometry(1.08,0.093,6,28).translate(0,y,2.14),neon,true);
+    for(let j=0;j<5;j++) m.box(0,H-0.3-j*0.52,1.49,3.12-0.28*j,0.142,0.16,neon,true);
+  }
   m.box(0,2,1.6,4.4,4.1,0.65,glass);
+  for (const k of [-1,1]) {
+    m.box(k*1.7,1.88,1.97,0.17,3.76,0.25,cream);
+    m.box(k*0.08,1.87,2.04,0.085,3.77,0.14,steel);
+    m.box(k*0.31,1.49,2.21,0.055,0.84,0.093,gold,true);
+  }
+  m.box(0,0.063,3.76,6.72,0.24,4.17,cream);
+  m.box(0,0.19,3.52,3.1,0.027,4.4,0x9a2757);
   m.box(0,3.96,3.5,8,0.48,6,cream);
+  for (let i=-3;i<=3;i++) small.box(i,3.7,4.1,0.093,0.078,4.25,neon,true);
   m.box(0,3.98,6.54,8,0.17,0.15,neon,true);
   m.box(0,5.47,5.94,8.5,2.6,0.58,dark);
   m.sign(0,5.47,6.25,8.36,2.48,lettering(sc,title,tag,ink,'hotel'));
   for (const k of [-1,1]) {
     m.cylinder(3.55*k,2,5.94,0.14,4,cream);
+    m.cylinder(3.55*k,0.25,5.94,0.31,0.62,steel,false,0.22);
+    for (const y of [4.31,6.63]) small.box(2.1*k,y,6.29,4.21,0.057,0.11,neon,true);
     m.box(3.6*k,2,6.1,0.08,3.5,0.1,neon,true);
   }
+  const detail=new THREE.LOD();
+  detail.addLevel(small.finish(sc.landmarks.materials),0);
+  detail.addLevel(new THREE.Group(),sc.hi?82:48,0.08);
+  m.group.add(detail);
 }
 
 function rescue(m,c) {
@@ -272,17 +367,37 @@ function garage(m, sc) {
   for (const k of [-1,1]) {
     m.box(k*7,3.26,1,5.8,6.9,28,steel);
     m.box(k*7,3.4,15,5.85,5.9,0.12,glass);
-    for (let j=0;j<4;j++) m.box(k*7,1.12+j*1.5,15.14,5.95,0.09,0.12,aqua,true);
+    for (let j=0;j<9;j++) {
+      const x=k*(4.65+j*0.61);
+      m.box(x,3.12,15.28,0.17,6.29,0.59,cream);
+      m.box(x,3.22,15.59,0.072,4.22+Math.cos(j*0.6),0.05,aqua,true);
+    }
+    for (let j=0;j<5;j++) {
+      m.box(k*8.87,9.81,9-j*4.71,1.35,2.67,0.38,steel);
+      m.box(k*4.05,3,12-j*5.3,0.33,6,0.276,steel);
+      m.box(k*3.86,3,12.1-j*5.3,0.065,4.44,0.29,aqua,true);
+    }
+    for(let j=0;j<3;j++) {
+      m.cylinder(k*(4.75+j*1.31),0.52,16.6,0.17,1.07,dark);
+      m.cylinder(k*(4.75+j*1.31),1.08,16.6,0.175,0.144,gold,true);
+    }
     m.box(k*4.07,3.4,0,0.16,6.9,30,dark);
     m.box(k*4.03,3.3,15.1,0.22,6.6,0.23,gold,true);
   }
   m.box(0,7.4,0,20.5,2.28,31,cream);
   m.box(0,8.44,0,20.7,0.22,31.2,aqua,true);
   m.box(0,9.8,-1,18.8,2.6,26,glass);
+  for(let j=-7;j<=7;j++) {
+    m.box(1.26*j,9.91,12.12,0.18,2.55,0.5,steel);
+    if (j%2) m.box(1.26*j+0.62,10.81,12.18,0.84,0.099,0.19,cream,true);
+  }
   m.box(0,11.25,-1,19.4,0.38,26.4,cream);
+  m.box(0,11.52,-1,19.6,0.13,26.6,aqua,true);
+  for (let j=0;j<3;j++) m.box(0,7.13+0.39*j,15.53,19.98,0.063,0.11,steel);
+  m.box(0,7.4,15.7,7.52,2.17,0.31,dark);
   m.box(0,0,0,8.7,0.05,28,dark);
   for (let j=0;j<4;j++) m.box(0,6.22,j*5-1,5,0.13,0.3,white,true);
-  m.sign(0,7.4,15.53,7.15,2.04,lettering(sc,'P A R K','MIAMI','#a7fff9','hotel'));
+  m.sign(0,7.4,15.89,7.15,2.04,lettering(sc,'Parking','M I A M I    •    2 4 H','#a7fff9','hotel'));
 }
 
 function signals(m) {
@@ -296,6 +411,10 @@ function signals(m) {
   }
 }
 
+const detailModels = {
+  yacht:['Yacht',255], liner:['Liner',500], crane:['Crane',325],
+  mover:['Metromover',240], villa:['Villa',165], tender:['Tender',190], lights:['Signals',150],
+};
 export class Landmarks {
   constructor(sc) {
     this.sc = sc;
@@ -315,6 +434,19 @@ export class Landmarks {
     for (const group of this.templates.values()) group.traverse(obj => obj.geometry?.dispose());
     for (const slot of this.bySlot.keys()) this.clear(slot);
   }
+  upgrade() {
+    for (const batch of this.bySlot.values()) for (const obj of batch.children) this.detail(obj);
+  }
+  detail(obj) {
+    if (!obj.isLOD || obj.levels.length !== 1) return;
+    const geometry = library.get(obj.name);
+    if (geometry) {
+      const mesh = new THREE.Mesh(geometry,this.sc.surface);
+      // The first level is at zero, the distant model starts at the switch.
+      obj.levels[0].distance = obj.userData.distance;
+      obj.addLevel(mesh,0);
+    }
+  }
   fill(slot, s0, length) {
     const road = this.sc.w.road, x = road.station(s0), batch = new THREE.Group();
     const place = (key, build, at, d, angle = Math.PI, y = 0, scale = 1, sea = false) => {
@@ -325,7 +457,16 @@ export class Landmarks {
         this.templates.set(key,m.finish(this.materials));
       }
       const p = road.toWorld(s0+at-x,d);
-      const o = this.templates.get(key).clone();
+      const simple = this.templates.get(key).clone();
+      const spec = key.startsWith('hut') ? ['Lifeguard',165] : detailModels[key];
+      let o = simple;
+      if (spec) {
+        o = new THREE.LOD();
+        o.name = spec[0];
+        o.userData.distance = spec[1]*(this.sc.hi ? 1 : 0.7);
+        o.addLevel(simple,0,0.08);
+        this.detail(o);
+      }
       o.position.set(p.x, (sea ? this.sc.m.sea : p.y) + y,p.z);
       o.rotation.y = p.h + angle;
       o.scale.setScalar(scale);

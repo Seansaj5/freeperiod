@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 export const CHUNK = 160; // metres of road per chunk
 export const NCH = 8; // chunks alive at once: 1 behind, 7 ahead
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
 
 /**
  * An instanced mesh split into NCH ring slots (one per live chunk), each holding up to `per` copies.
@@ -15,22 +15,71 @@ export class Pool {
     this.m = new THREE.InstancedMesh(geo, mat, per * NCH);
     this.m.frustumCulled = false;
     if (colors) this.m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(per * NCH * 3).fill(1), 3);
-    for (let i = 0; i < per * NCH; i++) this.m.setMatrixAt(i, ZERO);
+    this.m.count = 0;
+    this.source = new Float32Array(per * NCH * 16);
+    this.tints = colors ? new Float32Array(per * NCH * 3).fill(1) : null;
+    this.dirty = true;
+    this.last = new THREE.Vector3();
+    this.facing = new THREE.Vector3();
     this.used = new Int32Array(NCH);
     parent.add(this.m);
     this._M = new THREE.Matrix4(); this._Q = new THREE.Quaternion(); this._E = new THREE.Euler(0, 0, 0, 'YXZ'); this._V = new THREE.Vector3(); this._S = new THREE.Vector3(); this._C = new THREE.Color();
   }
-  clear(slot) { for (let j = 0; j < this.per; j++) this.m.setMatrixAt(slot * this.per + j, ZERO); this.used[slot] = 0; this.m.instanceMatrix.needsUpdate = true; }
+  clear(slot) { this.used[slot] = 0; this.dirty = true; }
+  detail(geo,mat,radius) {
+    if (!geo || this.near) return;
+    const near = this.near = new THREE.InstancedMesh(geo,mat,this.per*NCH);
+    if (this.tints) near.instanceColor = this.m.instanceColor.clone();
+    near.count = 0;
+    near.frustumCulled = false;
+    this.radiusSq = radius*radius;
+    this.dirty = true;
+    this.m.parent.add(near);
+  }
+
+  // Compact live slots into the GPU buffers. Unused slots used to submit
+  // every triangle with a zero matrix, even when no props were visible.
+  update(camera,forward) {
+    if (!this.dirty && this.last.distanceToSquared(camera)<16 && this.facing.dot(forward)>0.985) return;
+    this.facing.copy(forward);
+    this.dirty = false;
+    this.last.copy(camera);
+    this.m.count = 0;
+    if (this.near) this.near.count = 0;
+    const a = this.source;
+    for (let slot=0;slot<NCH;slot++) for (let j=0;j<this.used[slot];j++) {
+      const i = slot*this.per+j, offset = 16*i;
+      const dx=a[offset+12]-camera.x,dz=a[offset+14]-camera.z;
+      const distSq=dx*dx+dz*dz;
+      // Keep the cheap model in the rear-view mirror. Buildings use the
+      // full fog range. Small props don't need to be submitted out to 1 km.
+      if (distSq > (this.maxSq ?? 930*930)) continue;
+      const close = this.near && distSq < this.radiusSq && dx*forward.x+dz*forward.z > -12;
+      const mesh = close ? this.near : this.m, k = mesh.count++;
+      const dest = mesh.instanceMatrix.array;
+      for (let n=0;n<16;n++) dest[k*16+n] = a[offset+n];
+      if (this.tints) for (let n=0;n<3;n++) mesh.instanceColor.array[k*3+n] = this.tints[i*3+n];
+    }
+    for (const mesh of [this.m,this.near]) if (mesh && mesh.count) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
   add(slot, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, color = null) {
     if (this.used[slot] >= this.per) return;
     const i = slot * this.per + this.used[slot]++;
     this._Q.setFromEuler(this._E.set(rx, ry, 0));
     this._M.compose(this._V.set(x, y, z), this._Q, this._S.set(sx, sy, sz));
-    this.m.setMatrixAt(i, this._M);
-    if (color != null && this.m.instanceColor) { this.m.setColorAt(i, this._C.set(color)); this.m.instanceColor.needsUpdate = true; }
-    this.m.instanceMatrix.needsUpdate = true;
+    this._M.toArray(this.source,i*16);
+    if (this.tints) this._C.set(color ?? 0xffffff).toArray(this.tints,i*3);
+    this.dirty = true;
   }
-  dispose() { this.m.parent?.remove(this.m); this.m.geometry.dispose(); this.m.dispose(); }
+  dispose() {
+    this.m.removeFromParent();
+    this.m.geometry.dispose();
+    this.m.dispose();
+    if (this.near) { this.near.removeFromParent(); this.near.dispose(); }
+  }
 }
 
 export function triMesh(tris, mat) {
