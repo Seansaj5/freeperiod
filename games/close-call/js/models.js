@@ -397,7 +397,7 @@ function sidePatch(B, sh, t0, t1, y0, y1, hex, slot, out = 0.008, taper = 0) {
 /** A wheel for the right side (outer face +x), centred on the origin. */
 function wheelBuilder(r, w, style, detail) {
   const B = new Builder();
-  const n = detail ? 20 : 12;
+  const n = detail ? 26 : 12;
   const rimR = r * (style.size ?? 0.66), rc = style.color ?? 0xc9ced8;
   // tyre with rounded shoulders
   B.lathe(0, 0, 0, 'x', [[rimR * 0.98, -w / 2], [r * 0.9, -w / 2], [r * 0.985, -w / 2 + 0.035], [r, -w / 2 + 0.07], [r, w / 2 - 0.07], [r * 0.985, w / 2 - 0.035], [r * 0.9, w / 2], [rimR * 0.98, w / 2]], n, RUBBER, TRIM);
@@ -415,6 +415,20 @@ function wheelBuilder(r, w, style, detail) {
     }
   }
   B.lathe(0, 0, 0, 'x', [[rimR * 0.26, w / 2 - 0.02], [rimR * 0.2, w / 2 + 0.005], [0.0, w / 2 + 0.01]], n, style.cap ?? rc, METAL);
+  if (detail) {
+    // Small transverse sipes break up the tyre's smooth silhouette without adding draw calls.
+    const treadCol = new THREE.Color(0x25272b);
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2, da = 0.012;
+      const p = (x, t) => [x, Math.cos(t) * r * 1.001, Math.sin(t) * r * 1.001];
+      B.quad(p(-w * 0.22, a - da), p(w * 0.22, a - da), p(w * 0.22, a + da), p(-w * 0.22, a + da), treadCol, [0, 0, 0], TRIM);
+    }
+    // Five exposed wheel bolts make the forged faces read at garage and chase-camera distance.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2, bolt = rimR * 0.42;
+      B.lathe(0, Math.cos(a) * bolt, Math.sin(a) * bolt, 'x', [[0.008, w / 2 - 0.024], [0.008, w / 2 - 0.01]], 8, 0xb4bac4, METAL, true);
+    }
+  }
   return B;
 }
 
@@ -443,7 +457,8 @@ function flareQuads(dir, xs, y, s, hex, hl) {
  */
 export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
   const B = new Builder(), head = new Builder(), tail = new Builder();
-  const sh = loftBody(B, { ...b, step: (b.step ?? 0.1) * (detail ? 1 : 1.7) });
+  // The driver's car gets a tighter body loft. Traffic stays deliberately coarse and baked into one mesh.
+  const sh = loftBody(B, { ...b, step: (b.step ?? (detail ? 0.078 : 0.1)) * (detail ? 1 : 1.7) });
   const { hl, L, W, axZ, wr } = sh;
   const hw = W / 2;
   const tZ = (t) => -hl + t * L;
@@ -572,6 +587,17 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
     if (tb1 > tb0) sideStrip(B, sh, [[tb0, sh.top(tb0) - 0.006], [(tb0 + tb1) / 2, sh.top((tb0 + tb1) / 2) - 0.006], [tb1, sh.top(tb1) - 0.006]], 0.016, b.beltChrome ? 0xc8ccd4 : 0x15171b, b.beltChrome ? METAL : TRIM, 0.006);
   }
   if (b.skirt) sidePatch(B, sh, b.axle[0] + 0.07, b.axle[1] - 0.07, b.clear + 0.005, b.clear + 0.085, b.skirt === true ? PLASTIC : b.skirt, TRIM, 0.014);
+  if (detail) {
+    // A thin dark arch seal gives each wheel opening a clean edge and separates the body from the tyre.
+    for (let axle = 0; axle < axZ.length; axle++) {
+      const arch = sh.R, center = axZ[axle], path = [];
+      for (let i = 0; i <= 24; i++) {
+        const a = (i / 24) * Math.PI;
+        path.push([(center + Math.cos(a) * arch + hl) / L, wr + Math.sin(a) * arch + 0.006]);
+      }
+      sideStrip(B, sh, path, 0.014, 0x17191d, TRIM, 0.009);
+    }
+  }
   if (b.stripe) { // twin racing stripes over the hood and roof (not the glass)
     const n = 60, col = new THREE.Color(b.stripe), cab = b.cab;
     const onGlass = (t) => cab && ((t > cab.f1 && t < cab.f0) || (t > cab.r0 && t < cab.r1 && cab.rearGlass !== false));
@@ -799,7 +825,7 @@ export function slotMaterials(paint, traffic = false) {
   return [
     traffic
       ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.3, roughness: 0.45, envMap, envMapIntensity: 1 })
-      : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.4, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.16, envMap, envMapIntensity: 1.25 }),
+      : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.24, roughness: 0.31, clearcoat: 1, clearcoatRoughness: 0.09, envMap, envMapIntensity: 1.45 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.12, envMap, envMapIntensity: 1.7 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.15, roughness: 0.6, envMap, envMapIntensity: 0.6 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.2, envMap, envMapIntensity: 1.2 }),
@@ -821,13 +847,35 @@ export const glowMaterial = (opacity = 1) => new THREE.MeshBasicMaterial({ map: 
 /** Unlit light material; brightness above 1 feeds the bloom on high quality. */
 export const lightMaterial = (k = 1) => new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(k, k, k) });
 
+// Keep the player's model geometry warm between garage/car changes. Paint and lights remain per-instance.
+const MODEL_CACHE = new WeakMap();
+
+// The seat view shares vertex buffers but needs its own draw range. Other drivers can use the same model.
+const SEAT_VIEWS = new WeakMap();
+function seatView(geometry) {
+  if (geometry.userData.outer === geometry.attributes.position.count) return geometry;
+  let view = SEAT_VIEWS.get(geometry);
+  if (!view) {
+    view = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(geometry.attributes)) view.setAttribute(name, attr);
+    view.boundingSphere = geometry.boundingSphere;
+    view.setDrawRange(0, geometry.userData.outer);
+    SEAT_VIEWS.set(geometry, view);
+  }
+  return view;
+}
+
 /** A drivable car as a Group. userData: setPaint(hex), setBrake(on), spin(dt, v, steer), exhausts, dispose(). */
 export function buildCar(spec, paint) {
-  const geo = carGeometry(spec.body, { detail: true });
+  const detail = HI;
+  let variants = MODEL_CACHE.get(spec.body);
+  if (!variants) MODEL_CACHE.set(spec.body, variants = new Map());
+  let geo = variants.get(detail);
+  if (!geo) { geo = carGeometry(spec.body, { detail }); variants.set(detail, geo); }
   const group = new THREE.Group();
   const mats = slotMaterials(paint ?? spec.color);
   const slots = [];
-  geo.parts.forEach((g, i) => { if (g) { const m = new THREE.Mesh(g, mats[i]); slots.push(m); group.add(m); } });
+  geo.parts.forEach((g, i) => { if (g) { const m = new THREE.Mesh(g, mats[i]); slots.push({ mesh: m, full: g }); group.add(m); } });
   const headMat = lightMaterial(HI ? 2.6 : 1), tailMat = lightMaterial(HI ? 0.9 : 0.62);
   const headGlowMat = glowMaterial(0.7), tailGlowMat = glowMaterial(0.4);
   group.add(new THREE.Mesh(geo.head, headMat), new THREE.Mesh(geo.tail, tailMat), new THREE.Mesh(geo.headGlow, headGlowMat), new THREE.Mesh(geo.tailGlow, tailGlowMat));
@@ -859,12 +907,13 @@ export function buildCar(spec, paint) {
     setBrake: (on) => { tailMat.color.setScalar(on ? (HI ? 3 : 1) : (HI ? 0.9 : 0.62)); tailGlowMat.opacity = on ? 1 : 0.4; },
     // From the driver's seat the cabin is its own model (cockpit.js), so the real roof, glass and pillars are left
     // out: any piece of them that happens to face the seat would draw a line or a band across the view.
-    seat: (on) => { for (const m of slots) m.geometry.setDrawRange(0, on ? m.geometry.userData.outer : Infinity); },
+    seat: (on) => { for (const { mesh, full } of slots) mesh.geometry = on ? seatView(full) : full; },
     spin: (dt, v, steer) => {
       roll = (roll + (v / W.r) * dt) % (Math.PI * 2);
       for (const w of wheels) { w.spin.rotation.x = roll; if (w.front) w.pivot.rotation.y = -steer * 0.35; }
     },
-    dispose: () => { group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); for (const m of [...mats, headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
+    // Body/wheel geometry is shared from MODEL_CACHE; dispose only instance-owned resources.
+    dispose: () => { shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
   };
   return group;
 }

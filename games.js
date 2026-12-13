@@ -61,7 +61,7 @@ window.GAMES = [
     tags: ['3D', 'Multiplayer', 'Racing'],
     controls: 'W/S gas & brake · A/D steer · Shift nitro · C camera · H manual (Q/E shift) · Esc pause',
     accent: '#ffb020',
-    orientation: 'landscape',      // upright, the touch pedals overlap (steer / brake / nitro); Karts too
+    orientation: 'landscape',      // upright, the touch pedals overlap (steer / brake / nitro)
     beta: true,
     saveKey: 'closecall.v1',
     joins: true,

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { toGeometry, carLookEnv, carLookHi } from './models.js';
 
-export const SLOTS = ['soft', 'trim', 'metal', 'carbon', 'glow'];
+export const SLOTS = ['soft', 'leather', 'trim', 'metal', 'carbon', 'glow'];
 const COLS = new Map();
 const col = (hex) => { let c = COLS.get(hex); if (!c) COLS.set(hex, (c = new THREE.Color(hex))); return c; };
 const V = new THREE.Vector3();
@@ -129,7 +129,7 @@ export class Geo {
       const S = this.s[k];
       if (!S.p.length) continue;
       const g = toGeometry(S.p, S.c, cosT);
-      if (k === 'soft' || k === 'carbon') boxUV(g, k === 'carbon' ? 48 : 9);
+      if (k === 'soft' || k === 'carbon' || k === 'leather') boxUV(g, k === 'carbon' ? 48 : 9);
       const m = new THREE.Mesh(g, mats[k]);
       m.frustumCulled = false;
       out.push(m);
@@ -180,15 +180,34 @@ function textures() {
     g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 2600; i++) { const v = 96 + Math.random() * 80; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(Math.random() * s, Math.random() * s, 0.6 + Math.random() * 1.5, 0, 6.3); g.fill(); }
   });
-  return (TEX = { carbon, grain });
+  // A restrained perforated-leather tile for seats: the vertex colour sets each car's upholstery tone.
+  const leather = canvasTex(256, (g, s) => {
+    g.fillStyle = '#eeeeea'; g.fillRect(0, 0, s, s);
+    for (let y = 8; y < s; y += 16) for (let x = 8 + ((y / 16) % 2) * 8; x < s; x += 16) {
+      g.fillStyle = 'rgba(50,52,56,.2)'; g.beginPath(); g.arc(x, y, 1.65, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(x - 0.6, y - 0.6, 0.65, 0, Math.PI * 2); g.fill();
+    }
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1;
+    for (let y = 0.5; y < s; y += 4) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
+  });
+  leather.colorSpace = THREE.SRGBColorSpace;
+  const leatherBump = canvasTex(256, (g, s) => {
+    g.fillStyle = '#858585'; g.fillRect(0, 0, s, s);
+    for (let y = 8; y < s; y += 16) for (let x = 8 + ((y / 16) % 2) * 8; x < s; x += 16) {
+      g.fillStyle = '#555'; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#b0b0b0'; g.beginPath(); g.arc(x - 1, y - 1, 0.8, 0, Math.PI * 2); g.fill();
+    }
+  });
+  return (TEX = { carbon, grain, leather, leatherBump });
 }
 
-/** The five slot materials. hi = the pretty graphics setting. */
+/** Cabin materials for the selected graphics setting. */
 export function cabinMaterials(hi = carLookHi()) {
   const T = textures(), env = carLookEnv();
   if (!hi) {
     return {
       soft: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      leather: new THREE.MeshLambertMaterial({ vertexColors: true, map: T.leather }),
       trim: new THREE.MeshLambertMaterial({ vertexColors: true }),
       metal: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x16181c }),
       carbon: new THREE.MeshLambertMaterial({ vertexColors: true, map: T.carbon }),
@@ -197,6 +216,7 @@ export function cabinMaterials(hi = carLookHi()) {
   }
   return {
     soft: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, bumpMap: T.grain, bumpScale: 0.22, envMap: env, envMapIntensity: 0.07 }),
+    leather: new THREE.MeshStandardMaterial({ vertexColors: true, map: T.leather, bumpMap: T.leatherBump, bumpScale: 0.045, roughness: 0.68, metalness: 0, envMap: env, envMapIntensity: 0.12 }),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.1, envMap: env, envMapIntensity: 0.45 }),
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 1, envMap: env, envMapIntensity: 1.3 }),
     carbon: new THREE.MeshStandardMaterial({ vertexColors: true, map: T.carbon, roughness: 0.3, metalness: 0.35, envMap: env, envMapIntensity: 0.9 }),

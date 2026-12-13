@@ -423,8 +423,17 @@ function buildCabin(spec, paint, hi) {
 
   // ---- the other seat
   { const sx = -ex, sy = floorY + 0.16;
-    G.rbox(sx, sy, ez + 0.02, 0.46, 0.13, 0.5, 0.05, R.seat, 'soft');
-    G.at(sx, sy + 0.37, ez - 0.27, -0.22, 0, 0, () => { G.rbox(0, 0, 0, 0.46, 0.66, 0.13, 0.05, R.seat, 'soft'); G.rbox(0, 0.02, 0.07, 0.24, 0.5, 0.02, 0.01, shade(R.seat, -0.25), 'soft'); G.rbox(0, 0.4, 0.01, 0.24, 0.17, 0.1, 0.04, R.seat, 'soft'); G.box(0, 0.1, 0.082, 0.012, 0.36, 0.004, R.accent, 'soft'); });
+    G.rbox(sx, sy, ez + 0.02, 0.46, 0.13, 0.5, 0.05, R.seat, 'leather');
+    G.at(sx, sy + 0.37, ez - 0.27, -0.22, 0, 0, () => {
+      // Sculpted bolsters, a perforated centre insert, and fine piping give the cabin seat a tailored shape.
+      G.rbox(0, 0, 0, 0.46, 0.66, 0.13, 0.05, R.seat, 'leather');
+      G.rbox(-0.165, 0.01, 0.012, 0.11, 0.48, 0.12, 0.045, shade(R.seat, -0.07), 'leather');
+      G.rbox(0.165, 0.01, 0.012, 0.11, 0.48, 0.12, 0.045, shade(R.seat, -0.07), 'leather');
+      G.rbox(0, 0.02, 0.071, 0.22, 0.47, 0.018, 0.008, shade(R.seat, -0.12), 'leather');
+      G.rbox(0, 0.4, 0.01, 0.24, 0.17, 0.1, 0.04, R.seat, 'leather');
+      for (const side of [-1, 1]) G.tube([[side * 0.11, -0.16, 0.083], [side * 0.11, 0.14, 0.083], [side * 0.095, 0.2, 0.083]], 0.0022, 5, shade(R.seat, 0.22), 'soft');
+      G.box(0, 0.1, 0.083, 0.012, 0.36, 0.004, R.accent, 'soft');
+    });
   }
 
   // ---- roll cage
