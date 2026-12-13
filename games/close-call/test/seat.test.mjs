@@ -49,6 +49,7 @@ test('every car keeps its roof and glass apart, so the seat view can leave them 
 });
 
 test('every map in the list is complete, and the room server allows the same maps', () => {
+  assert.deepEqual(MAP_LIST, ['keys']);
   for (const id of MAP_LIST) {
     const m = MAPS[id];
     assert.ok(m && m.id === id, `${id} is in MAPS under its own id`);

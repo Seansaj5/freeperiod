@@ -8,7 +8,8 @@ import { Cockpit } from './cockpit.js';
 import { Scorer, COMBO_TIME } from './score.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
-import { CARS, PAINT_SWATCHES, carById } from './cars.js';
+import { loadGarage, fleet } from './garage.js';
+import { CARS, DEFAULT_CAR, PAINT_SWATCHES, carById } from './cars.js';
 import { buildCar } from './models.js';
 import { Fx } from './fx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -17,7 +18,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { trafficNear, laneKmh, KINDS } from './traffic.js';
 const KIND_IDS = KINDS.map((k) => k.id);
-import { MAPS, MAP_LIST, LANE_MODES, CASH_MULT, mapById, WEATHER_GRIP } from './maps.js';
+import { LANE_MODES, CASH_MULT, WEATHER_GRIP } from './maps.js';
 import { Weather } from './weather.js';
 import { clamp, damp, fmt } from './util.js';
 import { SERVER_URL } from './config.js';
@@ -37,7 +38,7 @@ const KEY = 'closecall.v1';
 const readStored = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
 // lives: two lives mode on; lifeBests: best two-lives run per route; admin: the owner's switches (ignored for anyone else)
 // gm: game mode (free, lives, time, zen, hard); taBests: best time attack score per route
-const DEFAULTS = () => ({ cash: 0, owned: ['pocket'], car: 'pocket', paint: {}, best: 0, total: 0, name: '', route: { map: 'city', lanes: 4 }, bests: {}, lives: false, gm: null, lifeBests: {}, taBests: {}, admin: {}, tune: {} });
+const DEFAULTS = () => ({ cash: 0, owned: [...fleet], car: DEFAULT_CAR, paint: {}, best: 0, total: 0, name: '', route: { map: 'keys', lanes: 4 }, bests: {}, lives: false, gm: null, lifeBests: {}, taBests: {}, admin: {}, tune: {} });
 const stored = readStored();
 const save = Object.assign(DEFAULTS(), stored);
 const routeKey = (map, lanes) => `${map}-${lanes}`;
@@ -46,14 +47,10 @@ const weak = (navigator.hardwareConcurrency || 4) <= 4 || /CrOS|Android|iPhone|i
 // boxes: draw hitboxes; manual: manual gearbox (Q up, E down)
 save.settings = Object.assign({ vol: 0.7, quality: weak ? 'low' : 'high', units: 'kmh', density: 1, weather: 'map', cam: 0, boxes: false, manual: false }, stored.settings || {});
 function fixSave() {
-  if (!MAPS[save.route?.map] || !LANE_MODES.includes(save.route?.lanes)) save.route = { map: 'city', lanes: 4 };
   save.settings.density = clamp(+save.settings.density || 1, 0.4, 2.4);
-  if (!Array.isArray(save.owned)) save.owned = ['pocket'];
-  save.owned = save.owned.filter((id) => CARS.some((c) => c.id === id));
-  if (!save.owned.includes('pocket')) save.owned.unshift('pocket');
-  if (!save.owned.includes(save.car)) save.car = 'pocket';
   for (const k of ['paint', 'bests', 'lifeBests', 'taBests', 'admin', 'tune']) if (!save[k] || typeof save[k] !== 'object') save[k] = {};
-  if (!GAME_MODES[save.gm]) save.gm = save.lives ? 'lives' : 'free';
+  loadGarage(save);
+  if (!Object.hasOwn(GAME_MODES, save.gm)) save.gm = save.lives ? 'lives' : 'free';
   save.lives = save.gm === 'lives';
 }
 /** Game modes: lives = crashes you can take (0 = endless), cash multiplier, what the HUD says. */
@@ -83,7 +80,7 @@ const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.1, 24
 const world = new World(renderer, save.settings.quality);
 const scene = world.scene;
 // soft fill light riding with the camera so the car you are chasing is never a black silhouette
-const FILL = hi ? 6 : 14;
+const FILL = hi ? 4.5 : 10;
 const fill = new THREE.PointLight(0xffffff, FILL, 20, 1.4);
 fill.position.set(0, 1.5, 0);
 camera.add(fill);
@@ -102,7 +99,7 @@ if (hi) {
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.getPixelRatio() >= 1.5 ? 0 : 4 }));
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(cabPass);
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.92));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.36, 0.35, 0.96));
   composer.addPass(new OutputPass());
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(innerWidth, innerHeight);
@@ -280,11 +277,12 @@ function show(name) {
   $('w-acct').classList.toggle('hidden', inGame || name === 'over');
   if (name === 'menu') { refreshWallet(); pollOnline(); $('b-route').textContent = routeLabel(); }
 }
-const routeLabel = () => `${mapById(save.route.map).name} · ${save.route.lanes} lanes${save.gm !== 'free' ? ` · ${GAME_MODES[save.gm].name.toLowerCase()}` : ''}`;
+const routeLabel = () => `${save.route.lanes} lanes${save.gm !== 'free' ? ` · ${GAME_MODES[save.gm].name.toLowerCase()}` : ''}`;
 function refreshWallet() {
   $('w-cash').textContent = `$${fmt(save.cash)}`;
   $('w-best').textContent = fmt(save.best);
-  $('garage-count').textContent = `${save.owned.length} / ${CARS.length} cars`;
+  $('garage-count').textContent = `All ${CARS.length} unlocked`;
+  $('current-name').textContent = carById(save.car).name;
 }
 
 $('b-solo').onclick = () => { show('route'); paintRoute(); };
@@ -296,7 +294,7 @@ $('b-mp').onclick = () => {
   $('mp-name').disabled = !!u;
   $('mp-status').textContent = ''; $('mp-status').className = 'status';
 };
-$('b-garage').onclick = () => openGarage();
+$('show-car').onclick = $('b-garage').onclick = () => openGarage();
 $('b-settings').onclick = () => { show('settings'); paintSettings(); };
 $('mp-back').onclick = () => show('menu');
 $('s-back').onclick = () => show('menu');
@@ -307,7 +305,7 @@ for (const b of document.querySelectorAll('.btn')) b.addEventListener('click', (
 
 // ---------------- route: map + lanes ----------------
 function setRoute(map, lanes) {
-  save.route = { map: map ?? save.route.map, lanes: lanes ?? save.route.lanes };
+  save.route = { map: 'keys', lanes: LANE_MODES.includes(lanes) ? lanes : save.route.lanes };
   persist();
   enterMenuWorld();
   $('b-route').textContent = routeLabel();
@@ -316,10 +314,8 @@ function setMode(gm) { save.gm = GAME_MODES[gm] ? gm : 'free'; save.lives = save
 function setLives(on) { setMode(on ? 'lives' : 'free'); }
 function paintRoute() {
   const L = save.route.lanes;
-  $('r-maps').innerHTML = MAP_LIST.map((id) => {
-    const m = MAPS[id], best = save.bests[routeKey(id, L)] || 0;
-    return `<button class="mapc${id === save.route.map ? ' on' : ''}" data-m="${id}"><b>${m.name}</b><span>${m.blurb}</span><small>${best ? `Best combo here (${L} lanes): ${fmt(best)}` : `No combo banked here on ${L} lanes yet`}</small></button>`;
-  }).join('');
+  const best = save.bests[routeKey('keys', L)];
+  $('r-best').textContent = best ? `Best combo on ${L} lanes · ${fmt(best)}` : 'Slip through traffic and bank your combo.';
   for (const b of document.querySelectorAll('[data-l]')) b.classList.toggle('primary', +b.dataset.l === L);
   for (const b of document.querySelectorAll('[data-gm]')) b.classList.toggle('primary', b.dataset.gm === save.gm);
   const lanesNote = L === 2 ? 'Two lanes: tight gaps, half again the cash for every bank.' : L === 3 ? 'Three lanes: a quarter more cash for every bank.' : 'Four lanes: the most room to weave.';
@@ -335,17 +331,14 @@ function paintRoute() {
   $('r-note').textContent = notes[save.gm] || lanesNote;
 }
 for (const b of document.querySelectorAll('[data-gm]')) b.onclick = () => { sound.click(); setMode(b.dataset.gm); };
-$('r-maps').onclick = (e) => { const b = e.target.closest('.mapc'); if (!b) return; sound.click(); setRoute(b.dataset.m, null); paintRoute(); };
 for (const b of document.querySelectorAll('[data-l]')) b.onclick = () => { setRoute(null, +b.dataset.l); paintRoute(); };
 $('r-go').onclick = () => startSolo();
 $('r-back').onclick = () => show('menu');
 function paintMpRoute() {
-  for (const b of document.querySelectorAll('[data-mm]')) b.classList.toggle('primary', b.dataset.mm === save.route.map);
   for (const b of document.querySelectorAll('[data-ml]')) b.classList.toggle('primary', +b.dataset.ml === save.route.lanes);
   for (const b of document.querySelectorAll('[data-mlv]')) b.classList.toggle('primary', (b.dataset.mlv === '1') === (save.gm === 'lives'));
 }
 for (const b of document.querySelectorAll('[data-mlv]')) b.onclick = () => setLives(b.dataset.mlv === '1');
-for (const b of document.querySelectorAll('[data-mm]')) b.onclick = () => { setRoute(b.dataset.mm, null); paintMpRoute(); };
 for (const b of document.querySelectorAll('[data-ml]')) b.onclick = () => { setRoute(null, +b.dataset.ml); paintMpRoute(); };
 
 // ---------------- settings ----------------
@@ -371,7 +364,7 @@ function applyWeather() {
   if (!world.map) return;
   const w = save.settings.weather === 'map' ? world.map.weather || 'clear' : save.settings.weather;
   weatherKind = w;
-  weather.set(w, world.map.id === 'storm');
+  weather.set(w, false);
   world.setWet(w === 'rain' ? 1 : 0);
   world.setFog(w === 'fog' ? 0.32 : w === 'snow' ? 0.72 : w === 'rain' ? 0.85 : 1);
   sim.gripK = WEATHER_GRIP[w] ?? 1;
@@ -389,32 +382,34 @@ $('s-den').oninput = (e) => { save.settings.density = clamp(+e.target.value, 0.4
 
 // ---------------- garage ----------------
 let gIdx = 0, gPaint = 0;
-function openGarage() { gIdx = Math.max(0, CARS.findIndex((c) => c.id === save.car)); gPaint = paintOf(CARS[gIdx].id); show('garage'); paintGarage(true); }
+let garageView = 'auto';
+function setView(view) {
+  garageView = view;
+  $('garage').classList.toggle('inside', view === 'seat');
+  for (const el of document.querySelectorAll('[data-view]')) el.setAttribute('aria-pressed', String(el.dataset.view === view));
+}
+for (const el of document.querySelectorAll('[data-view]')) el.onclick = () => setView(el.dataset.view);
+function openGarage() { setView('auto'); gIdx = Math.max(0, CARS.findIndex((c) => c.id === save.car)); gPaint = paintOf(CARS[gIdx].id); show('garage'); paintGarage(true); }
 function closeGarage() { setCarModel(spec, paintOf(spec.id)); sim.setSpec(spec); show('menu'); }
 function browse(dir) { gIdx = (gIdx + dir + CARS.length) % CARS.length; gPaint = paintOf(CARS[gIdx].id); paintGarage(true); revUntil = performance.now() + 800; }
 function paintGarage(rebuild) {
   const c = CARS[gIdx];
-  const owned = save.owned.includes(c.id);
-  if (rebuild) setCarModel(c, gPaint); else carMesh.userData.setPaint(gPaint);
+  if (rebuild) setCarModel(c, gPaint); else { carMesh.userData.setPaint(gPaint); cockpit.setCar(c, gPaint); }
   $('g-name').textContent = c.name;
-  $('g-cls').textContent = owned ? c.cls : `${c.cls} · $${fmt(c.price)}`;
+  $('g-cls').textContent = c.cls + '  /  ' + c.motor;
   // the numbers count the tuning parts fitted to your own car
-  const t = owned ? tunedSpec(c, tuneOf(save, c.id), sportOf(save, c.id) === 2) : c, brk = brakeOf(t);
+  const t = tunedSpec(c, tuneOf(save, c.id), sportOf(save, c.id) === 2), brk = brakeOf(t);
   const top = save.settings.units === 'mph' ? `${Math.round(t.top * 0.6214)} mph` : `${t.top} km/h`;
   $('g-top').style.width = `${Math.min(100, (t.top / 560) * 100)}%`; $('g-topv').textContent = top;
   $('g-acc').style.width = `${Math.min(100, (t.accel / 26) * 100)}%`; $('g-accv').textContent = `${(100 / 3.6 / t.accel * 1.35).toFixed(1)}s`;
-  $('g-han').style.width = `${Math.min(100, (t.grip / 1.9) * 100)}%`; $('g-hanv').textContent = `${Math.round((t.grip / 1.4) * 100)}`;
+  $('g-han').style.width = `${Math.min(100, (t.grip / 1.9) * 100)}%`; $('g-hanv').textContent = `${Math.round((t.grip / 1.5) * 100)}`;
   $('g-brk').style.width = `${Math.min(100, (brk / 52) * 100)}%`; $('g-brkv').textContent = `${(Math.min(56, brk) / 9.81).toFixed(1)} g`;
-  $('g-tune').disabled = !owned;
   { const lv = tuneOf(save, c.id).reduce((a, v) => a + v, 0); $('g-tune').textContent = lv ? `Tune · ${lv}/${TUNE_PARTS.length * MAX_STAGE}${sportOf(save, c.id) === 2 ? ' · S' : ''}` : 'Tune'; }
-  $('g-sw').innerHTML = PAINT_SWATCHES.map((h) => `<button class="sw${h === gPaint ? ' on' : ''}" data-c="${h}" style="background:#${h.toString(16).padStart(6, '0')}" aria-label="paint"></button>`).join('');
+  $('g-sw').innerHTML = PAINT_SWATCHES.map((h) => `<button class="sw${h === gPaint ? ' on' : ''}" data-c="${h}" style="background:#${h.toString(16).padStart(6, '0')}" aria-label="Paint #${h.toString(16).padStart(6, '0')}" aria-pressed="${h === gPaint}" ></button>`).join('');
   const act = $('g-act');
-  act.disabled = false;
-  if (save.car === c.id) { act.textContent = 'Selected'; act.disabled = true; }
-  else if (owned) act.textContent = 'Drive this';
-  else if (save.cash >= c.price) act.textContent = `Buy · $${fmt(c.price)}`;
-  else { act.textContent = `Need $${fmt(c.price - save.cash)} more`; act.disabled = true; }
-  $('g-count').textContent = `Car ${gIdx + 1} of ${CARS.length} · you have $${fmt(save.cash)}`;
+  act.disabled = save.car === c.id;
+  act.textContent = act.disabled ? 'Selected' : 'Select car';
+  $('g-count').textContent = `0${gIdx + 1} / 0${CARS.length}    ·    ${c.trait}`;
 }
 $('g-prev').onclick = () => browse(-1);
 $('g-next').onclick = () => browse(1);
@@ -423,16 +418,11 @@ $('g-sw').onclick = (e) => {
   const b = e.target.closest('.sw'); if (!b) return;
   gPaint = +b.dataset.c;
   const c = CARS[gIdx];
-  if (save.owned.includes(c.id)) { save.paint[c.id] = gPaint; persist(); }
+  save.paint[c.id] = gPaint; persist();
   paintGarage(false);
 };
 $('g-act').onclick = () => {
   const c = CARS[gIdx];
-  if (!save.owned.includes(c.id)) {
-    if (save.cash < c.price) return;
-    save.cash -= c.price; save.owned.push(c.id); sound.buy();
-    save.paint[c.id] = gPaint;
-  }
   save.car = c.id; persist();
   spec = c; sim.setSpec(driveSpec());
   if (net) net.send({ t: 'car', car: c.id, color: paintOf(c.id) });
@@ -441,7 +431,7 @@ $('g-act').onclick = () => {
 
 // ---------------- tuning: buy a part, then fit it with a quick-time game ----------------
 const qte = new Qte($('qte'), sound);
-function openTune() { if (!save.owned.includes(CARS[gIdx].id)) return; show('tune'); $('tu-note').textContent = ''; paintTune(); }
+function openTune() { show('tune'); $('tu-note').textContent = ''; paintTune(); }
 function closeTune() { if (qte.active) return; show('garage'); paintGarage(false); }
 function paintTune() {
   const c = CARS[gIdx], lv = tuneOf(save, c.id), sp = sportOf(save, c.id);
@@ -449,7 +439,7 @@ function paintTune() {
   $('tu-list').innerHTML = TUNE_PARTS.map((p, i) => {
     const st = lv[i], max = st >= MAX_STAGE, cost = max ? 0 : stageCost(c, st + 1), can = !max && save.cash >= cost;
     return `<div class="tu-row"><div><b>${p.name}</b> <span class="tu-st">${max ? 'Stage 7 · maxed' : st ? `Stage ${st}` : 'Stock'}</span><small>${p.what}</small><div class="tu-pips">${Array.from({ length: MAX_STAGE }, (_, k) => `<i class="${k < st ? 'on' : ''}"></i>`).join('')}</div></div><button class="btn small${can ? ' primary' : ''}" data-part="${i}" ${can ? '' : 'disabled'}>${max ? 'Maxed' : `Stage ${st + 1} · $${fmt(cost)}`}</button></div>`;
-  }).join('') + `<div class="tu-row sport${sp === 2 ? ' on' : ''}"><div><b>Sport mode</b> <span class="tu-st">${sp === 2 ? 'ON' : sp === 1 ? 'off' : 'not fitted'}</span><small>A switch that makes the whole car a lot quicker. Costs four times the car.</small></div><button class="btn small${sp || save.cash >= sportCost(c) ? ' primary' : ''}" data-sport="1" ${sp || save.cash >= sportCost(c) ? '' : 'disabled'}>${sp === 2 ? 'Turn off' : sp === 1 ? 'Turn on' : `Buy · $${fmt(sportCost(c))}`}</button></div>`;
+  }).join('') + `<div class="tu-row sport${sp === 2 ? ' on' : ''}"><div><b>Sport mode</b> <span class="tu-st">${sp === 2 ? 'ON' : sp === 1 ? 'off' : 'not fitted'}</span><small>A switch that makes the whole car a lot quicker. Fit once and switch it on or off for free.</small></div><button class="btn small${sp || save.cash >= sportCost(c) ? ' primary' : ''}" data-sport="1" ${sp || save.cash >= sportCost(c) ? '' : 'disabled'}>${sp === 2 ? 'Turn off' : sp === 1 ? 'Turn on' : `Buy · $${fmt(sportCost(c))}`}</button></div>`;
   $('tu-cash').textContent = `You have $${fmt(save.cash)}`;
 }
 /** After any tuning change: the car you drive picks it up, and so does its sound. */
@@ -460,8 +450,8 @@ function tuneChanged(c) {
 }
 /** Tuned cars sound it: louder exhaust, more crackle, turbo whistle. */
 function applyTuneSound(c) {
-  const lv = tuneOf(save, c.id), own = save.owned.includes(c.id);
-  sound.setTune(own ? { turbo: lv[PART.turbo], engine: lv[PART.engine], ecu: lv[PART.ecu], exhaust: lv[PART.exhaust], sport: sportOf(save, c.id) === 2, stock: !!c.engine?.turbo, ev: singleSpeed(c) } : { turbo: 0, engine: 0, ecu: 0, exhaust: 0, sport: false, stock: !!c.engine?.turbo, ev: singleSpeed(c) });
+  const lv = tuneOf(save, c.id);
+  sound.setTune({ turbo: lv[PART.turbo], engine: lv[PART.engine], ecu: lv[PART.ecu], exhaust: lv[PART.exhaust], sport: sportOf(save, c.id) === 2, stock: !!c.engine?.turbo, ev: singleSpeed(c) });
 }
 $('g-tune').onclick = () => openTune();
 $('tu-back').onclick = () => closeTune();
@@ -498,21 +488,31 @@ $('tu-list').onclick = async (e) => {
 enterMenuWorld();
 
 // ---------------- starting, spawning, quitting ----------------
-function freeLane(s, t) {
-  const tmp = [], lanes = world.road.lanes;
-  for (const L of [1, 2, 0, 3].filter((l) => l < lanes)) {
-    const n = trafficNear(world.road, world.density, t, s - 20, s + 70, tmp);
-    let clear = true;
-    for (let i = 0; i < n; i++) if (tmp[i].lane === L) clear = false;
-    if (clear) return L;
-  }
-  return 1;
-}
 function spawn(s, v) {
-  sim.reset(s, world.road.laneCenter(freeLane(s, wt)), v);
+  // Look for a gap near the requested start. A car partway through a lane change occupies both lanes.
+  const traffic = [], road = world.road;
+  const n = trafficNear(road, world.density, wt, s-112, s+80, traffic);
+  let best = -Infinity, start = s, offset = road.laneCenter(1);
+  search: for (let back=0; back<=Math.min(84,s-25); back+=4) {
+    for (const lane of [1,2,0,3]) {
+      if (lane >= road.lanes) continue;
+      const d = road.laneCenter(lane), at = s-back;
+      let clearance = 45;
+      for (let i=0; i<n; i++) {
+        const car = traffic[i];
+        if (Math.abs(car.d-d) > car.hw+1.34) continue;
+        const ds = car.s-at, gap = Math.abs(ds)-car.hl-spec.body.L/2;
+        const closing = Math.max(0, Math.sign(ds)*(v-car.v));
+        clearance = Math.min(clearance, (gap-1.7*closing)*(ds < 0 ? 2.5 : 1));
+      }
+      if (clearance > best) { best = clearance; start = at; offset = d; }
+      if (best >= 45) break search;
+    }
+  }
+  sim.reset(start, offset, v);
   sim.ghost = 2;
   camD = sim.d;
-  prevS = s;
+  prevS = start;
 }
 /** The car as it drives: the owner's Turbo switch makes it quicker. */
 const driveSpec = () => { const t = tunedSpec(spec, tuneOf(save, spec.id), sportOf(save, spec.id) === 2); return cheat('turbo') ? { ...t, top: Math.round(t.top * 1.35), accel: t.accel * 1.4 } : t; };
@@ -596,7 +596,7 @@ async function joinMp(how, code) {
     net = n;
     if (w.name) me.name = w.name; // the server's version (a guest can't drive under the owner's name)
     wireNet();
-    world.setRoute({ map: w.map || 'city', lanes: w.lanes || 4, seed: w.seed, density: w.density });
+    world.setRoute({ map: w.map || 'keys', lanes: w.lanes || 4, seed: w.seed, density: w.density });
     applyWeather();
     mpStart = w.start;
     wt = (net.serverNow() - mpStart) / 1000;
@@ -857,6 +857,7 @@ const P = {}, P2 = {};
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), look = new THREE.Vector3();
 function updateCamera(dt) {
   const road = world.road;
+  if (camera.view?.enabled) camera.clearViewOffset();
   const kmh = sim.v * 3.6;
   road.toWorld(sim.s, sim.d, P);
   if (wreck) {
@@ -874,23 +875,33 @@ function updateCamera(dt) {
     right.crossVectors(fwd, UP).normalize();
     camera.lookAt(look.copy(wreckLook).addScaledVector(right, wreckOff));
     fov = damp(fov, 62, 2, dt);
-  } else if (mode === 'menu' || mode === 'garage' || mode === 'tune' || mode === 'mp' || mode === 'settings' || mode === 'account' || mode === 'admin') {
-    // swing back and forth along the car's left side, staying inside the left barrier
-    const g = mode === 'garage' || mode === 'tune';
-    menuAng += dt * (g ? 0.3 : 0.16);
-    const a = 1.5 + Math.sin(menuAng) * (g ? 1.1 : 0.9);
-    const r = g ? 6.4 : 9;
-    road.toWorld(sim.s + r * Math.cos(a), sim.d - Math.min(road.wall - 0.6 + sim.d, r * Math.sin(a)), P2);
-    camera.position.set(P2.x, P2.y + (g ? 1.6 : 2.4), P2.z);
-    look.set(P.x, P.y + (g ? 0.75 : 0.7), P.z);
-    // push the car to the right of the screen (menus and the garage card sit on the left)
-    fwd.subVectors(look, camera.position).normalize();
-    right.crossVectors(fwd, UP).normalize();
-    look.addScaledVector(right, g ? -2.1 : -3.4);
-    camera.lookAt(look);
-    fov = damp(fov, g ? 52 : 58, 4, dt);
+  } else if (mode === 'menu' || mode === 'route' || mode === 'garage' || mode === 'tune' || mode === 'mp' || mode === 'settings' || mode === 'account' || mode === 'admin') {
+    const garage = mode === 'garage', preview = garage || mode === 'tune';
+    if (garage && garageView === 'seat') {
+      cockpit.place(camera, carMesh, dt, sim, aLong);
+      fov = 73;
+    } else {
+      menuAng += dt * (preview ? 0.33 : 0.125);
+      const angle = garage && garageView !== 'auto' ? {front:0.39,side:Math.PI/2,rear:2.75}[garageView]
+        : preview ? 1.57 + Math.sin(menuAng)*1.18 : 2.31 + Math.sin(menuAng)*0.27;
+      // Keep the car centred in the unobstructed portion of the viewport, including short phones.
+      const portrait = camera.aspect < 0.98;
+      const width = preview ? 6.36 : 6.52;
+      const r = portrait ? 7.2 : 6.42;
+      road.toWorld(sim.s+r*Math.cos(angle),sim.d-Math.min(road.wall-0.55+sim.d,r*Math.sin(angle)),P2);
+      camera.position.set(P2.x,P2.y+(preview ? 1.32 : 1.18)+0.16*Math.sin(menuAng*1.7),P2.z);
+      look.set(P.x,P.y+(portrait ? 0.48 : 0.78),P.z);
+      const offset = portrait ? 0 : Math.min(0.25,(preview ? 212 : 173)/innerWidth + 0.019);
+      const span = width / (1 - 2*offset);
+      const length = camera.position.distanceTo(look);
+      fov = THREE.MathUtils.radToDeg(2*Math.atan(span/(2*length*camera.aspect)));
+      camera.lookAt(look);
+      // Shift the projection, keeping the car's proportions intact all the way around the orbit.
+      const dy = portrait ? (garage ? 0.194 : 0.02) : -0.058;
+      camera.setViewOffset(innerWidth,innerHeight,-offset*innerWidth,dy*innerHeight,innerWidth,innerHeight);
+    }
   } else if (camMode === 0 || camMode === 2) {
-    const far = camMode === 2, dist = (far ? 9.4 : 6.3) + kmh * (far ? 0.012 : 0.009), h = (far ? 3.3 : 1.95) + kmh * 0.0026;
+    const far = camMode === 2, dist = (far ? 9.4 : 5.98) + kmh * (far ? 0.012 : 0.007), h = (far ? 3.3 : 1.87) + kmh * 0.0026;
     camD = damp(camD, sim.d, 7, dt);
     road.toWorld(sim.s - dist, camD, P2);
     // rise over any vehicle parked where the camera wants to be (after a rear-end shunt)
@@ -1083,12 +1094,14 @@ function frame() {
   const rev = now < revUntil ? Math.sin(Math.PI * (1 - (revUntil - now) / 800)) : 0;
   sound.engine(playing ? sim.rpm : 1500 + rev * 5200, playing ? sim.load : rev > 0.05 ? 1 : 0, playing ? sim.v : 0, (mode === 'play' && !wreck) || rev > 0.05, sim.boosting);
   // the driver's seat view: cabin, dials, wheel and arms, drawn over the world
-  const seat = camMode === 3 && playing && !wreck;
+  const demo = mode === 'garage' && garageView === 'seat';
+  const seat = demo || (camMode === 3 && playing && !wreck);
   fill.intensity = seat ? FILL * 0.2 : FILL;
   cabPass.enabled = seat;
   if (seat !== seatWas) { seatWas = seat; document.body.classList.toggle('seat', seat); seatCar = null; }
   if (seatCar !== carMesh) { seatCar = carMesh; carMesh.userData.seat(seat); } // from the seat, the car's own roof and glass are not drawn
-  if (seat) cockpit.update(frozen ? 0 : dt, { sim, input: inputNow, world, camera, now: now / 1000, mph: save.settings.units === 'mph', spec: sim.spec, weather: weatherKind, flash: weather.flash, crash: shake });
+  if (seat) cockpit.update(frozen ? 0 : dt, { sim, input: inputNow, world, camera, now: now / 1000, mph: save.settings.units === 'mph', spec: demo ? CARS[gIdx] : sim.spec, weather: weatherKind, flash: weather.flash, crash: shake });
+  if (seat && !frozen) cockpit.rearView(renderer, scene, now);
   if (composer) composer.render(dt);
   else {
     renderer.render(scene, camera);
@@ -1251,19 +1264,10 @@ function paintAccount() {
   if (u) {
     $('ac-av').textContent = u.username.slice(0, 1).toUpperCase();
     $('ac-name').textContent = u.username;
-    $('ac-role').textContent = account.owner ? 'Owner · every car is yours, and the admin panel is on the menu' : account.gifted ? 'Every car is yours, a gift from the owner' : u.role === 'admin' ? 'Admin' : 'Free Period account';
+    $('ac-role').textContent = account.owner ? 'Owner · every car is yours, and the admin panel is on the menu' : u.role === 'admin' ? 'Admin' : 'Free Period account · all five cars included';
     $('ac-sync').textContent = { saved: 'Your cash, cars, paint and best scores are saved to this account.', pending: 'Saving to your account…', saving: 'Saving to your account…' }[account.sync] || 'Checking your account…';
   }
   $('b-admin').classList.toggle('hidden', !account.owner);
-}
-/** The owner (and the accounts the owner gifted them to) get every car. */
-function ownerPerks() {
-  if (!account.allCars) return;
-  const missing = CARS.filter((c) => !save.owned.includes(c.id));
-  if (!missing.length) return;
-  save.owned.push(...missing.map((c) => c.id));
-  persist(); refreshWallet();
-  if (mode === 'garage') paintGarage(false);
 }
 /** The account had a newer save than this device: swap it in (only ever on the menus). */
 function reloadSave() {
@@ -1276,7 +1280,8 @@ function reloadSave() {
   enterMenuWorld(); setCarModel(spec, paintOf(spec.id));
   refreshWallet();
   $('b-route').textContent = routeLabel();
-  ownerPerks();
+  if (mode === 'route') paintRoute();
+  if (mode === 'mp') paintMpRoute();
 }
 $('w-acct').onclick = () => { if (['menu', 'route', 'mp', 'settings', 'admin'].includes(mode)) { show('account'); paintAccount(); $('ac-msg').textContent = ''; } };
 $('ac-back').onclick = () => show('menu');
@@ -1318,8 +1323,14 @@ for (const b of document.querySelectorAll('[data-k]')) b.onclick = () => {
   save.admin[b.dataset.k] = !save.admin[b.dataset.k];
   persist(); paintAdmin();
 };
-account.on(() => { paintAccount(); ownerPerks(); });
-initAccount({ reload: reloadSave, pullOk: () => !['play', 'pause', 'garage', 'tune', 'over'].includes(mode) });
+account.on(paintAccount);
+// Grant the fleet after the initial account pull. Never push a stale save over a newer one.
+function saveFleet() {
+  const local = readStored();
+  if (local.keysEdition !== 1 || local.car !== save.car || local.route?.map !== 'keys' ||
+      !Array.isArray(local.owned) || local.owned.join() !== fleet.join()) persist();
+}
+initAccount({ reload: reloadSave, ready: saveFleet, pullOk: () => !['play', 'pause', 'garage', 'tune', 'over'].includes(mode) });
 
 function flash() { const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
 

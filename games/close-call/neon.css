@@ -1,0 +1,158 @@
+/* Neon Keys • the canvas remains interactive behind the screens. */
+:root {
+  --amber:#ffb576; --cyan:#50ffe0; --green:#60f7c5; --muted:#c4c5e0;
+  --panel:rgba(13,11,32,.92); --line:#d9dcff30; --pink:#ff488e;
+}
+.screen.menu-bg {
+  background:linear-gradient(90deg,#0e0921eb,#140b2bb5 26%,#17072d25 52%,transparent 73%),
+    linear-gradient(0deg,#080721d9,transparent 23%,transparent 88%,#1d113744);
+}
+#menu { padding-inline:5.5vw; }
+.edition {
+  color:var(--cyan); font-size:clamp(12px,1.15vw,18px); font-weight:800; letter-spacing:.36em; text-transform:uppercase;
+  display:flex; gap:13px; align-items:center; margin:0 0 1.8vh 8px;
+}
+.edition i {
+  width:2.7em; height:1.55em; border-radius:4em 4em 0 0;
+  background:linear-gradient(#ffeb95,#ff867b 50%,#ff3184);
+  mask-image:linear-gradient(#000 48%,transparent 48% 53%,#000 53% 65%,transparent 65% 72%,#000 72% 83%,transparent 83% 92%,#000 92%);
+}
+.logo {
+  font:400 clamp(52px,min(8.5vw,12.2vh),134px)/.89 Bungee, sans-serif;
+  transform:skew(-11deg); letter-spacing:-.052em; margin:0 0 0 .045em;
+  color:#fff7e9; text-shadow:0 .047em 0 #77488a, 0 .08em 0 #261137;
+}
+.logo span {
+  display:block; width:fit-content; color:var(--pink); margin-left:.34em;
+  background:linear-gradient(#ffce88,#ff5784 51%,#ff297b); background-clip:text;
+  -webkit-text-fill-color:transparent; text-shadow:none; filter:drop-shadow(0 .05em 0 #861750) drop-shadow(0 0 .17em #fc247640);
+}
+.tag { max-width:330px; margin:2.8vh 0; font-weight:500; line-height:1.35; font-size:clamp(14px,1.25vw,18px); color:#edeafe; }
+#menu .stack { gap:8px; width:clamp(300px,27vw,400px); }
+.btn,.pill,.panel,.arrow,.field { border-radius:7px; }
+.btn { background:#201a38e0; border-color:#a1b2ff35; }
+.btn.primary { background:linear-gradient(108deg,#71ffdd,#27e6df); color:#051d28; box-shadow:0 6px 25px #08f2d625; }
+.btn.primary small { color:#093640; }
+.btn:hover,.btn:focus-visible,.arrow:hover { border-color:var(--cyan); }
+.btn.primary:hover { background:#98ffeb; }
+#menu .btn { height:clamp(39px,6.8vh,60px); border-left:3px solid #ef7393; border-radius:2px; font-size:clamp(13px,1.22vw,18px); padding-inline:17px; }
+#menu .btn.primary { border-color:#f4fff2; }
+#menu .btn.small { height:clamp(34px,5.4vh,46px); border-color:transparent; background:#15132bbb; font:700 14px Outfit; }
+.btn small { white-space:nowrap; }
+#menu .online { font-size:12px; margin-top:1.8vh; }
+.wallet { gap:5px; }
+.wallet .pill { background:#0a0823cc; border:1px solid #eee5ff25; }
+.keys { left:5.5vw; bottom:3.3vh; text-shadow:0 1px 5px #000; }
+#show-car {
+  position:fixed; bottom:11vh; right:5vw; text-align:right; padding:6px 42px 6px 12px; border:0; border-right:3px solid var(--pink);
+  background:linear-gradient(90deg,transparent,#0b0928bd); text-shadow:0 2px 8px #0b0820;
+}
+#show-car small { display:block; text-transform:uppercase; font-weight:800; font-size:11px; color:var(--cyan); letter-spacing:.24em; }
+#show-car strong { font:400 clamp(18px,2vw,32px) Bungee; }
+#show-car span { position:absolute; top:26%; right:12px; font-size:22px; }
+#show-car:hover { color:var(--cyan); }
+.panel { background:linear-gradient(155deg,#231938ed,#0a0b21f5); box-shadow:0 18px 50px #1005194a; border-top:2px solid #b182d3; }
+.panel h2 { color:#fff5f6; }
+.run-summary { color:var(--cyan); font-size:14px; }
+#garage { padding-inline:3vw; justify-content:center; }
+.g-card { margin:0; width:min(415px,40vw); border-top-color:var(--cyan); }
+.g-card h2 { font-size:clamp(16px,1.7vw,23px); }
+.g-cls { color:var(--cyan); font-size:14px; }
+.bar i,#h-nitro i { background:linear-gradient(90deg,#7c71f5,#fa5894,#ffbd83); }
+#views { display:flex; position:fixed; right:4vw; bottom:6vh; background:#0d0b22de; padding:4px; border:1px solid var(--line); border-radius:7px; }
+#views button { background:transparent; border:0; border-radius:4px; padding:9px clamp(8px,1.2vw,20px); font-weight:700; font-size:14px; }
+#views button[aria-pressed=true] { color:#071a26; background:var(--cyan); }
+#views button:hover { box-shadow:inset 0 0 0 1px var(--cyan); }
+#garage.inside #views { top:12px; right:50%; transform:translateX(50%); bottom:auto; }
+#garage.inside .g-card { position:fixed; left:14px; bottom:14px; width:min(330px,40vw); padding:10px; }
+#garage.inside .g-card > :not(.g-top):not(.row), body:has(#garage.inside:not(.hidden)) .wallet { display:none; }
+#garage.inside .g-card .row { margin-top:6px; }
+#garage.inside .btn { padding-inline:10px; font-size:12px; }
+#garage.inside .arrow { width:32px; height:32px; }
+#garage.inside h2 { font-size:16px; }
+#hud .tl { padding:10px 16px; border-left:3px solid var(--pink); background:linear-gradient(90deg,#130e2dcc,transparent); }
+#h-route { font-size:11px; color:white; }
+#hud .score { font-style:italic; text-shadow:0 3px #742561,0 0 18px #e42f9b44; }
+@media (max-width:1000px) {
+  .stat { grid-template-columns:70px 1fr 62px; font-size:11px; }
+  .g-card { width:min(390px,46vw); padding:14px; }
+  .g-card .btn { padding-inline:10px; font-size:12px; }
+  .keys { display:none; }
+  .wallet .pill { font-size:12px; }
+  #menu .btn { padding-inline:12px; }
+}
+@media (max-height:660px) {
+  .keys { display:none; }
+  .tag { font-size:14px; margin:1.7vh 0; }
+  #menu .stack { gap:5px; }
+  .wallet { top:10px; right:12px; }
+}
+@media (max-height:480px) {
+  .edition { font-size:10px; }
+  .logo { font-size:11.5vh; }
+  #menu .btn,.g-card .btn { height:clamp(28px,9.4vh,42px); }
+  .tag,#menu .online,.g-card .lbl,.g-card .count,.wallet .pill:not(.acct) { display:none; }
+  #menu .stack { margin-top:5vh; width:min(290px,41vw); }
+  #menu .btn small { font-size:10px; }
+  #views { bottom:8px; right:2vw; }
+  #views button { font-size:12px; padding:7px; }
+  .g-card .arrow { width:32px;height:32px; }
+  .g-card .swatches { gap:5px;margin:9px 0; }
+  .g-card .sw { width:21px;height:21px; }
+  .g-cls { margin-bottom:7px; }
+  #show-car { bottom:5vh; }
+}
+@media (max-aspect-ratio: 49/50) {
+  #menu { justify-content:flex-start; padding-top:11vh; background:linear-gradient(#140e28d0,transparent 50%,#130b29d6); }
+  #menu .stack { position:absolute; bottom:5vh; left:6vw; width:88vw; }
+  #menu .tag,#menu .online,#show-car { display:none; }
+  #garage { justify-content:flex-end; padding-bottom:1vh; }
+  #views { bottom:auto; top:9vh; right:50%; transform:translateX(50%); }
+  .g-card { width:94vw; max-height:46vh; }
+  #garage.inside .g-card { width:90vw; }
+  .wallet { right:3vw; }
+}
+
+/* Keep the car and instrument cluster clear between the two thumb controls. */
+@media (orientation:landscape) {
+  body.touch .speedo { top:auto; bottom:9px; display:grid; grid-template-columns:auto auto; align-items:end; gap:2px 6px; }
+  body.touch .speedo .kmh { font-size:25px; }
+  body.touch .speedo .unit { font-size:10px; }
+  body.touch .speedo .gear { font-size:15px; margin-right:6px; }
+  body.touch .speedo .gbox { display:none; }
+  body.touch .speedo .nitro,body.touch .speedo .revs { grid-column:1/-1; margin:1px auto; width:108px; height:4px; }
+}
+@media (max-height:480px) {
+  #hud .tl { top:8px; left:8px; gap:3px; padding:6px 12px; max-width:30vw; }
+  #hud .sub { font-size:10px; }
+  #hud .score { font-size:23px; }
+  .g-card .swatches { display:grid; grid-template-columns:repeat(7,1fr); justify-items:center; }
+  .g-card .sw { width:25px; height:25px; }
+  .wallet .pill { padding:6px 10px; }
+}
+@media (max-width:730px) {
+  .wallet { top:10px; max-width:94vw; }
+  .wallet .pill { font-size:11px; padding:7px 9px; white-space:nowrap; }
+  .wallet .pill:last-child,#w-acct-sync { display:none; }
+  #w-acct-name { max-width:30vw; overflow:hidden; text-overflow:ellipsis; }
+  #touch .tz { width:min(14vw,70px); height:min(15vw,70px); border-radius:16px; bottom:12px; }
+  #t-left { left:2vw; } #t-right { left:18vw; }
+  #t-gas { right:2vw; height:min(24vw,101px)!important; }
+  #t-nitro { right:18vw; } #t-brake { right:34vw; }
+  #touch .tz.sh { bottom:min(20vw,94px); width:12vw; height:min(13vw,52px); }
+  #t-up { right:18vw; } #t-down { right:34vw; }
+}
+@media (orientation:portrait) {
+  #touch { height:29vh; }
+  body.touch .speedo { left:auto; right:12px; transform:none; bottom:auto; top:14px; text-align:right; }
+  body.touch .speedo .kmh { font-size:26px; }
+  body.touch .speedo .gbox { display:none; }
+  body.touch .nitro,body.touch .revs { width:85px; margin-inline:auto 0; }
+  #hud .tl { top:12px; left:9px; max-width:42vw; padding:4px 7px; }
+  #hud .sub { font-size:10px; }
+  #hud .combo { top:16vh; }
+  #hud .tr { top:25vh; }
+  #touch .tz.sm { top:auto; bottom:min(20vw,94px); width:min(14vw,64px); }
+  #t-gb { left:2vw; } #t-cam { left:18vw; }
+  #touch .tz { font-size:12px; }
+}

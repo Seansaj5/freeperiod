@@ -1,10 +1,10 @@
-// Everything you see except the player cars: sky, the road and its barriers, tunnels, speed traps,
-// street lights and traffic. Map-specific scenery (city, coast, canyon, alpine, keys) lives in scenery.js.
+// Everything you see except the player cars: sky, road, barriers, speed traps,
+// street lights and traffic. Neon Keys scenery lives in scenery.js.
 // The road is built in 160 m chunks ahead of the player and recycled behind.
 import * as THREE from 'three';
 import { Road } from './road.js';
 import { POLICE, trafficNear, KINDS } from './traffic.js';
-import { trafficGeometry, slotMaterials, lightMaterial, glowMaterial, setCarLook, PAINT } from './models.js';
+import { distantGeometry, trafficGeometry, slotMaterials, lightMaterial, glowMaterial, setCarLook, PAINT } from './models.js';
 import { rng } from './util.js';
 import { mapById } from './maps.js';
 import { Scenery } from './scenery.js';
@@ -35,6 +35,7 @@ export class World {
     this.buildLights();
     this.buildSky();
     this.buildCommon();
+    setCarLook(null, this.hi);
     this.buildTraffic();
   }
 
@@ -59,14 +60,14 @@ export class World {
     this.scene.add(this.hemi);
     this.dirLight = new THREE.DirectionalLight(0xa8bcff, 0.5);
     this.scene.add(this.dirLight);
-    // three warm lights that ride along the street lights (or tunnel lights) nearest the player, so
+    // three warm lights that ride along the street lights nearest the player, so
     // cars and road brighten as they pass under each one (high quality only: every light costs every pixel)
     this.lamps = [];
     if (this.hi) for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffc27a, 24, 30, 1.3); this.scene.add(l); this.lamps.push(l); }
   }
 
   buildSky() {
-    // gradient dome with a horizon glow, clouds, stars and (on the coast) the setting sun
+    // gradient dome with a horizon glow, clouds, stars and sunset
     const geo = new THREE.SphereGeometry(1500, 32, 16);
     const v3 = () => ({ value: new THREE.Vector3() });
     this.skyMat = new THREE.ShaderMaterial({
@@ -79,18 +80,27 @@ export class World {
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
         void main(){
-          float y = vP.y;
-          float toSun = uSun > 0.0 ? max(dot(vP, uSunDir), 0.0) : 0.0;
-          vec3 c = mix(uMid, uTop, smoothstep(0.02, 0.55, y));
-          c = mix(c, uGlow * (1.0 + toSun * toSun * 0.8 * uSun), smoothstep(0.2 + toSun * 0.15 * uSun, -0.02, y) * 0.85);
+          vec3 ray = normalize(vP);
+          float y = ray.y;
+          float toSun = uSun > 0.0 ? max(dot(ray, uSunDir), 0.0) : 0.0;
+          vec3 c = mix(uMid, uTop, smoothstep(0.0, 0.46, y));
+          c = mix(c, uGlow * (0.69 + toSun * toSun * 0.32), (1.0 - smoothstep(-0.02,0.14 + toSun * 0.09,y)) * 0.77);
           vec2 q = vP.xz / max(y + 0.08, 0.05) * 1.6 + vec2(uT * 0.004, 0.0);
           float cl = n2(q) * 0.55 + n2(q * 2.3) * 0.3 + n2(q * 5.1) * 0.15;
           cl = smoothstep(0.52, 0.85, cl) * smoothstep(0.0, 0.12, y) * (1.0 - smoothstep(0.35, 0.8, y));
-          c = mix(c, uCloud * (0.7 + toSun * 0.9 * uSun) + uGlow * 0.2, cl * 0.6);
+          c = mix(c, uCloud * (0.7 + toSun * 0.9 * uSun) + uGlow * 0.2, cl * 0.37);
           vec3 s = floor(vP * 420.0);
           float st = step(0.9975, h(s)) * smoothstep(0.14, 0.5, y) * (1.0 - cl) * uStars;
           c += st * vec3(0.8,0.85,1.0) * (0.5 + 0.5 * h(s + 3.0));
-          if (uSun > 0.0) { float d = dot(vP, uSunDir); c += uSunCol * (smoothstep(0.9982, 0.9988, d) * 2.2 + pow(max(d, 0.0), 48.0) * 0.6 + pow(max(d, 0.0), 6.0) * 0.12); }
+          // A sharp sunset disc with three horizontal cuts at its lower edge.
+          float d = distance(ray, uSunDir);
+          float v = (y-uSunDir.y)/0.086;
+          float cuts = smoothstep(-0.005,0.005,abs(v+0.51)-0.043)
+                     * smoothstep(-0.005,0.005,abs(v+0.25)-0.029)
+                     * smoothstep(-0.005,0.005,abs(v+0.04)-0.017);
+          vec3 disc = mix(vec3(1.55,0.124,0.11),vec3(1.9,1.19,0.39),smoothstep(-0.86,0.9,v));
+          c += uSunCol * (0.15 * exp(-d*5.0) + 0.085 * exp(-d*12.0));
+          c = mix(c,disc,(1.0-smoothstep(0.085,0.087,d))*cuts);
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -98,31 +108,15 @@ export class World {
     this.sky = new THREE.Mesh(geo, this.skyMat);
     this.sky.renderOrder = -2;
     this.scene.add(this.sky);
-    // moon with a soft halo (night maps)
-    const moon = new THREE.Group();
-    moon.add(new THREE.Mesh(new THREE.CircleGeometry(24, 32), new THREE.MeshBasicMaterial({ color: 0xe8ecff, fog: false })));
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(150,170,255,0.35)'), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
-    halo.position.z = -1;
-    moon.add(halo);
-    this.moon = moon;
-    this.scene.add(moon);
   }
 
   buildCommon() {
     this.aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    this.matConcrete = new THREE.MeshLambertMaterial({ color: 0x6b6f78, side: THREE.DoubleSide });
-    this.matDeck = new THREE.MeshLambertMaterial({ color: 0x2c3039 });
-    this.matRail = new THREE.MeshBasicMaterial({ color: this.hi ? new THREE.Color(1.15, 0.62, 0.22) : 0xffb347 });
     this.matGuard = this.hi ? new THREE.MeshStandardMaterial({ color: 0xa4aab4, metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ color: 0x9aa0aa, side: THREE.DoubleSide });
     this.matFrame = new THREE.MeshLambertMaterial({ color: 0x4a505c });
     this.trapTex = trapTexture();
     this.matTrap = new THREE.MeshBasicMaterial({ map: this.trapTex, color: this.hi ? new THREE.Color(1.25, 1.25, 1.25) : 0xffffff });
     this.matTrapLed = new THREE.MeshBasicMaterial({ color: this.hi ? new THREE.Color(3, 0.15, 0.1) : 0xff2a20 });
-    // tunnel: inside walls, outside shell, light strips
-    this.matTunnelIn = new THREE.MeshLambertMaterial({ color: 0x8c8f96, side: THREE.DoubleSide });
-    this.matTunnelOut = new THREE.MeshLambertMaterial({ color: 0x5c5248, side: THREE.DoubleSide });
-    this.matTunnelLight = new THREE.MeshBasicMaterial({ color: 0xfff4dc, side: THREE.DoubleSide });
-    this.matTunnelBand = new THREE.MeshBasicMaterial({ color: this.hi ? new THREE.Color(0.15, 0.85, 1.15) : 0x3de0ff, side: THREE.DoubleSide });
     // street lights: pole with an arm reaching over the road (+x), a glowing head, and a pool of light on the road
     const poleGeo = mergeGeos([
       new THREE.CylinderGeometry(0.11, 0.17, LAMP_Y + 0.4, 8).translate(0, (LAMP_Y + 0.4) / 2, 0),
@@ -138,7 +132,7 @@ export class World {
     this.pools = new Pool(g, new THREE.PlaneGeometry(13, 17).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,190,110,0.5)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), per);
     this.halos = new Pool(g, new THREE.PlaneGeometry(4.2, 4.2).rotateX(Math.PI / 2).translate(LAMP_IN, LAMP_Y - 0.08, 0),
       new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,200,130,0.55)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), per);
-    // guard rail posts (coast, canyon)
+    // guard rail posts
     this.posts = new Pool(g, new THREE.BoxGeometry(0.14, 0.95, 0.12).translate(0, 0.47, 0), new THREE.MeshLambertMaterial({ color: 0x7c828c }), 90);
   }
 
@@ -164,6 +158,26 @@ export class World {
       g.parts.forEach((geo, i) => { const m = add(geo, mats[i]); if (i === PAINT) { paint = m; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); } });
       add(g.head, head); add(g.tail, tail); add(g.headGlow, headGlow); add(g.tailGlow, tailGlow);
       return { list, paint, matrix, n };
+    });
+    // Only close traffic needs individual wheels, grilles, mirror housings and flares.
+    const farPaint = new THREE.MeshLambertMaterial({vertexColors:true});
+    const distant = profile => {
+      const geo = distantGeometry(profile), n=240;
+      const paint = new THREE.InstancedMesh(geo.body,farPaint,n);
+      const lamps = new THREE.InstancedMesh(geo.lights,tail,n);
+      const matrix = lamps.instanceMatrix = paint.instanceMatrix;
+      paint.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);
+      lamps.frustumCulled = paint.frustumCulled = false;
+      this.tGroup.add(paint,lamps);
+      return {list:[paint,lamps],matrix,paint,n};
+    };
+    const low = distant('low'), box = distant('box'), bike = distant('bike');
+    this.batches = [...this.tMeshes,low,box,bike];
+    const heights={sedan:1.44,taxi:1.5,hatch:1.47,suv:1.78,van:2.08,pickup:1.86,sport:1.2,police:1.52,moto:1.61,semi:4.05,truck:3.52,bus:3.05};
+    this.tMeshes.forEach((mesh,i) => {
+      const id = KINDS[i].id;
+      mesh.height = heights[id] || 1.5;
+      mesh.far = mesh.height > 2.5 ? box : id === 'moto' ? bike : low;
     });
     this.tShadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(0,0,0,0.85)'), transparent: true, depthWrite: false }), 240);
     this.tShadow.count = 0; this.tShadow.frustumCulled = false;
@@ -193,16 +207,12 @@ export class World {
     u.uTop.value.set(...sk.top); u.uMid.value.set(...sk.mid); u.uGlow.value.set(...sk.glow); u.uCloud.value.set(...sk.cloud); u.uStars.value = sk.stars;
     u.uSun.value = sk.sun ? 1 : 0;
     if (sk.sun) { u.uSunDir.value.set(...sk.sun.dir).normalize(); u.uSunCol.value.set(...sk.sun.col); }
-    this.moon.visible = !sk.sun && !m.noMoon;
     // reflections for paint and glass
     if (this.hi) {
       const env = this.envCache[m.id] || (this.envCache[m.id] = buildEnv(this.renderer, m));
       setCarLook(env, true);
       for (const mt of this.tMats) { mt.envMap = env; mt.needsUpdate = true; }
     } else setCarLook(null, false);
-    this.matTunnelIn.color.setHex(m.look === 'city' ? 0x5d6878 : 0x9a958c);
-    this.matTunnelOut.color.setHex(m.look === 'city' ? 0x262b35 : m.look === 'coast' ? 0x8c7c68 : m.look === 'alpine' ? 0x8a8e96 : 0x8e4a2c);
-    this.matTunnelLight.color.set(this.hi ? (m.look === 'city' ? new THREE.Color(1.15, 1.3, 1.45) : new THREE.Color(1.5, 1.05, 0.5)) : (m.look === 'city' ? 0xdfeeff : 0xffcf86));
     // street lights: warm white unless the map tints them (the pink lamps of Neon Keys)
     const tint = m.lamps?.tint, head = this.heads.m.material.color;
     if (tint) head.setRGB(tint[0], tint[1], tint[2]).multiplyScalar(this.hi ? 3 : 1);
@@ -224,8 +234,7 @@ export class World {
         ? new THREE.MeshStandardMaterial({ map: t.map, roughness: 0.62, metalness: 0, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 1.6 })
         : new THREE.MeshLambertMaterial({ map: t.map, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 1.2 });
     } else { this.matRoad.map = t.map; this.matRoad.emissiveMap = t.glow; this.matRoad.needsUpdate = true; }
-    // the daylight coast needs less glow from the studs and paint
-    this.matRoad.emissiveIntensity = this.map.roadGlow ?? (this.map.look === 'coast' ? 0.5 : this.hi ? 1.6 : 1.2);
+    this.matRoad.emissiveIntensity = this.map.roadGlow;
   }
 
   // ---------- chunks ----------
@@ -252,8 +261,7 @@ export class World {
     const rows = CHUNK / STEP + 1;
     const p = {};
     const W = road.wall;
-    const feats = road.featuresIn(s0 - 100, s1 + 100); // a little beyond, for hills rising round tunnel mouths
-    const tunnelAt = (s) => feats.some((f) => f.kind === 'tunnel' && s >= f.a - 4 && s <= f.b + 4);
+    const feats = road.featuresIn(s0 - 100, s1 + 100);
     const local = (s, d, dy = 0) => { road.toWorld(s, d, p); return [p.x - base.x, p.y + dy, p.z - base.z]; };
     // --- road surface ---
     {
@@ -278,36 +286,7 @@ export class World {
       meshes.push(new THREE.Mesh(g, this.matRoad));
     }
     // --- barriers ---
-    if (m.rail === 'jersey') {
-      // jersey barriers, deck edge and underside, amber rail lights (both sides)
-      const prof = [[0, 0], [0.18, 0.32], [0.26, 1.0], [0.55, 1.0], [0.6, -1.6]];
-      const bar = [], rail = [];
-      for (const side of [-1, 1]) {
-        const ring = [], rp = [];
-        for (let r = 0; r < rows; r++) {
-          const s = s0 + r * STEP;
-          ring.push(prof.map(([dd, y]) => local(s, side * (W + dd), y)));
-          rp.push(local(s, side * (W + 0.27), 1.02));
-        }
-        for (let r = 1; r < rows; r++) for (let k = 0; k < prof.length - 1; k++) {
-          const a = ring[r - 1][k], b = ring[r][k], c = ring[r][k + 1], d = ring[r - 1][k + 1];
-          if (side > 0) bar.push(a, b, c, a, c, d); else bar.push(a, c, b, a, d, c);
-        }
-        for (let r = 1; r < rp.length; r++) {
-          const a = rp[r - 1], b = rp[r], a2 = [a[0], a[1] + 0.06, a[2]], b2 = [b[0], b[1] + 0.06, b[2]];
-          rail.push(a, b, b2, a, b2, a2, a, b2, b, a, a2, b2);
-        }
-      }
-      meshes.push(triMesh(bar, this.matConcrete), triMesh(rail, this.matRail));
-      // deck underside
-      const under = [];
-      for (let r = 1; r < rows; r++) {
-        const sa = s0 + (r - 1) * STEP, sb = s0 + r * STEP;
-        const a = local(sa, -(W + 0.6), -1.6), b = local(sb, -(W + 0.6), -1.6), c = local(sb, W + 0.6, -1.6), d = local(sa, W + 0.6, -1.6);
-        under.push(a, b, c, a, c, d, a, c, b, a, d, c);
-      }
-      meshes.push(triMesh(under, this.matDeck));
-    } else {
+    {
       // steel guard rail on posts, both sides
       const rail = [];
       for (const side of [-1, 1]) {
@@ -321,8 +300,6 @@ export class World {
       }
       meshes.push(triMesh(rail, this.matGuard));
     }
-    // --- tunnels ---
-    for (const f of feats) if (f.kind === 'tunnel' && f.b > s0 && f.a < s1) this.buildTunnel(f, Math.max(s0, f.a), Math.min(s1, f.b), local, meshes);
     // --- speed traps ---
     for (const s of road.trapsIn(s0, s1)) this.buildTrap(s, base, meshes);
     // --- map scenery (terrain, buildings, signs...) ---
@@ -337,7 +314,6 @@ export class World {
       const gap = m.lamps.gap;
       for (let k = Math.ceil(s0 / gap); k * gap < s1; k++) {
         const s = k * gap;
-        if (tunnelAt(s)) continue;
         const side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
         road.toWorld(s, side * (W + 0.45), p);
         const rot = p.h + (side > 0 ? 0 : Math.PI);
@@ -346,55 +322,13 @@ export class World {
         this.pools.add(slot, p.x, p.y + 0.03, p.z, p.h);
       }
     }
-    if (m.rail !== 'jersey') for (let s = s0; s < s1; s += 4) for (const side of [-1, 1]) {
+    for (let s = s0; s < s1; s += 4) for (const side of [-1, 1]) {
       road.toWorld(s, side * (W + 0.45), p);
       this.posts.add(slot, p.x, p.y - 0.1, p.z, p.h);
     }
     return { meshes, slot };
   }
 
-  /** Tunnel shell between sa and sb (part of tunnel f): inner walls and arch, light strips, outer shell, portals. */
-  buildTunnel(f, sa, sb, local, meshes) {
-    const W = this.road.wall + 0.5, rock = this.map.tube === 'rock';
-    const inner = [[W, -0.1], [W, 4.6], [W * 0.82, 6.3], [W * 0.5, 7.1], [0, 7.35]];
-    const outer = rock ? [[W + 17, -3], [W + 17, 12], [W + 12, 15.5], [0, 16.5]] : [[W + 0.6, -0.1], [W + 0.6, 5.0], [W * 0.84, 6.9], [W * 0.5, 7.8], [0, 8.1]];
-    const full = (prof) => [...prof, ...prof.slice(0, -1).reverse().map(([d, y]) => [-d, y])];
-    const pin = full(inner), pout = full(outer);
-    const n = Math.max(1, Math.ceil((sb - sa) / STEP));
-    const sAt = (r) => sa + ((sb - sa) * r) / n;
-    const shell = (prof) => {
-      const tris = [];
-      for (let r = 0; r < n; r++) for (let k = 0; k < prof.length - 1; k++) {
-        const a = local(sAt(r), prof[k][0], prof[k][1]), b = local(sAt(r + 1), prof[k][0], prof[k][1]), c = local(sAt(r + 1), prof[k + 1][0], prof[k + 1][1]), d = local(sAt(r), prof[k + 1][0], prof[k + 1][1]);
-        tris.push(a, b, c, a, c, d);
-      }
-      return tris;
-    };
-    meshes.push(triMesh(shell(pin), this.matTunnelIn), triMesh(shell(pout), this.matTunnelOut));
-    // light strips along the ceiling, and a band along each wall
-    const quadStrip = (d0, y0, d1, y1, out, on = 1) => {
-      for (let r = 0; r < n; r++) {
-        const a0 = sAt(r), b0 = a0 + (sAt(r + 1) - a0) * on;
-        const a = local(a0, d0, y0), b = local(b0, d0, y0), c = local(b0, d1, y1), d = local(a0, d1, y1);
-        out.push(a, b, c, a, c, d);
-      }
-    };
-    const strips = [], band = [];
-    for (const sx of [-1, 1]) quadStrip(sx * W * 0.4, 7.1, sx * W * 0.34, 7.16, strips, 0.4); // a light fitting every 4 m
-    for (const sx of [-1, 1]) quadStrip(sx * (W - 0.03), 1.0, sx * (W - 0.03), 1.1, band);
-    meshes.push(triMesh(strips, this.matTunnelLight), triMesh(band, this.map.look === 'city' ? this.matTunnelBand : this.matTunnelLight));
-    // portals: a face joining the inner and outer profiles at each open end
-    const at = (prof, u) => { const x = u * (prof.length - 1), i = Math.min(prof.length - 2, Math.floor(x)), t = x - i; return [prof[i][0] + (prof[i + 1][0] - prof[i][0]) * t, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * t]; };
-    for (const s of [f.a, f.b]) {
-      if (s < sa - 0.01 || s > sb + 0.01) continue;
-      const tris = [], k = 24;
-      for (let j = 0; j < k; j++) {
-        const a = at(pin, j / k), b = at(pin, (j + 1) / k), c = at(pout, (j + 1) / k), d = at(pout, j / k);
-        tris.push(local(s, a[0], a[1]), local(s, b[0], b[1]), local(s, c[0], c[1]), local(s, a[0], a[1]), local(s, c[0], c[1]), local(s, d[0], d[1]));
-      }
-      meshes.push(triMesh(tris, this.matTunnelOut));
-    }
-  }
 
   /** Speed trap: a gantry with a camera and a sign over the road at s. */
   buildTrap(s, base, meshes) {
@@ -522,10 +456,10 @@ export class World {
   setWet(k) {
     this.wet = k;
     if (!this.matRoad || !this.hi) return;
-    this.matRoad.roughness = 0.62 - k * 0.5;
-    this.matRoad.metalness = k * 0.15;
-    this.matRoad.envMap = k > 0 ? this.envCache[this.mapId] || null : null;
-    this.matRoad.envMapIntensity = k * 1.1;
+    this.matRoad.roughness = 0.53 - k * 0.37;
+    this.matRoad.metalness = 0.065 + k * 0.12;
+    this.matRoad.envMap = this.envCache[this.mapId] || null;
+    this.matRoad.envMapIntensity = 0.29 + k * 0.54;
     this.matRoad.color.setScalar(1 - k * 0.25);
     this.matRoad.needsUpdate = true;
   }
@@ -543,22 +477,25 @@ export class World {
     const o = this.road.center(s, this._v);
     const ox = o.x, oy = o.y, oz = o.z;
     this.tGroup.position.set(ox, oy, oz);
-    for (const m of this.tMeshes) m.used = 0;
+    for (const m of this.batches) m.used = 0;
     const T = this._t || (this._t = { M: new THREE.Matrix4(), M2: new THREE.Matrix4(), Q: new THREE.Quaternion(), E: new THREE.Euler(0, 0, 0, 'YXZ'), V: new THREE.Vector3(), V2: new THREE.Vector3(), S1: new THREE.Vector3(1, 1, 1), S2: new THREE.Vector3(), C: new THREE.Color() });
     const { M, M2, Q, E, V, V2, S1, S2, C } = T;
     const p = this._p;
     let sh = 0, bl = 0, cop = 0;
     for (let i = 0; i < n; i++) {
       const c = this.traffic[i];
-      const m = this.tMeshes[c.kind];
+      const model = this.tMeshes[c.kind];
+      const far = Math.abs(c.s - s) > (this.hi ? 115 : 78);
+      const m = far ? model.far : model;
       if (m.used >= m.n) continue;
       this.road.toWorld(c.s, c.d, p);
       Q.setFromEuler(E.set(-Math.atan(this.road.grade(c.s)), p.h + (c.yaw || 0), 0));
       V.set(p.x - ox, p.y - oy, p.z - oz);
-      M.compose(V, Q, S1);
+      M.compose(V, Q, far ? S2.set(c.hw,model.height,c.hl) : S1);
       M.toArray(m.matrix.array, m.used * 16);
       m.paint.setColorAt(m.used, C.setHex(c.color));
       m.used++;
+      if (far) continue;
       if (sh < 240) { V.y += 0.02; M2.compose(V, Q, S2.set(c.hw * 2 + 0.7, 1, c.hl * 2 + 0.9)); this.tShadow.setMatrixAt(sh++, M2); }
       if (c.kind === POLICE && cop < 24) { // light bar lamps (the bar itself is in the model)
         const roofY = 1.51, zc = -0.29;
@@ -570,8 +507,9 @@ export class World {
         for (const z of [c.hl - 0.15, -(c.hl - 0.15)]) { V2.set(x, yb, z).applyMatrix4(M); M2.copy(M).setPosition(V2); this.blinkers.setMatrixAt(bl++, M2); }
       }
     }
-    for (const m of this.tMeshes) {
+    for (const m of this.batches) {
       for (const im of m.list) im.count = m.used;
+      if (!m.used) continue;
       m.matrix.needsUpdate = true;
       m.paint.instanceColor.needsUpdate = true;
     }
@@ -586,40 +524,29 @@ export class World {
     return this.traffic;
   }
 
-  /** Per frame: sky clouds, lights that follow the player, darker inside tunnels, scenery animation. */
+  /** Per frame: sky clouds, lights that follow the player, scenery animation. */
   tick(s, time, dt = 0.016) {
     this.skyMat.uniforms.uT.value = time;
     if (!this.road) return;
-    const f = this.road.featureAt(s), inT = !!f && f.kind === 'tunnel';
-    const deep = inT && s > f.a + 15 && s < f.b - 15;
-    this.tunnelK += ((deep ? 1 : 0) - this.tunnelK) * Math.min(1, dt * 2.5);
-    this.hemi.intensity = this.hemiBase * (1 - this.tunnelK * 0.45);
-    this.dirLight.intensity = this.map.light[1] * (1 - this.tunnelK * 0.8);
+    this.hemi.intensity = this.hemiBase;
+    this.dirLight.intensity = this.map.light[1];
     this.scenery.tick(time, s);
     if (!this.lamps.length) return;
     const p = this._v, m = this.map;
-    if (inT) {
-      // tunnel ceiling lights every 24 m
-      const k0 = Math.round(s / 24) - 1;
-      for (let i = 0; i < 3; i++) { this.road.toWorld((k0 + i) * 24, 0, p); this.lamps[i].position.set(p.x, p.y + 6.2, p.z); this.lamps[i].intensity = 20; this.lamps[i].color.setHex(m.look === 'city' ? 0xdff0ff : 0xffc27a); }
-      return;
-    }
     if (!m.lamps) { for (const l of this.lamps) l.intensity = 0; return; }
     const gap = m.lamps.gap, k0 = Math.round(s / gap) - 1;
     for (let i = 0; i < 3; i++) {
       const k = k0 + i, side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
       this.road.toWorld(k * gap, side * (this.road.wall + 0.45 - LAMP_IN), p);
       this.lamps[i].position.set(p.x, p.y + LAMP_Y - 0.6, p.z);
-      this.lamps[i].intensity = m.lamps.power ?? (m.look === 'coast' ? 12 : 24);
-      this.lamps[i].color.setHex(m.lamps.color);
+      this.lamps[i].intensity = m.lamps.power;
+      this.lamps[i].color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
     }
   }
 
   /** Keep sky and far scenery centred on the camera. */
   follow(cam) {
     this.sky.position.copy(cam.position);
-    this.moon.position.set(cam.position.x + 300, cam.position.y + 560, cam.position.z + 850);
-    this.moon.lookAt(cam.position);
     this.scenery.follow(cam);
   }
 }
@@ -671,6 +598,17 @@ function roadTextures(lanes, paint) {
     for (let i = 0; i < (w * h) / 14; i++) { x.fillStyle = 'rgba(40,42,46,0.5)'; x.fillRect(x0 + r() * w, y0 + r() * h, 1.5, 1.5); } // worn paint
     gx.fillStyle = col === WHITE ? 'rgb(46,44,40)' : 'rgb(52,40,10)'; gx.fillRect(x0, y0, w, h);
   };
+  // Reflected bands from the waterfront and the hotels, with broken edges in the aggregate.
+  for (const side of [-1,1]) {
+    const edge = px(side*half), width = 2.45 * mpx, inner = edge-side*width;
+    const g = gx.createLinearGradient(edge,0,inner,0);
+    g.addColorStop(0,side<0?'#075974':'#892252'); g.addColorStop(1,'#000');
+    gx.fillStyle=g; gx.fillRect(edge,0,inner-edge,H);
+    for (let i=0;i<650;i++) {
+      gx.fillStyle = 'rgba(1,3,9,0.32)';
+      gx.fillRect(edge-side*width*r(),r()*H,1+r()*5,1+r()*6);
+    }
+  }
   const ew = Math.max(5, 0.14 * mpx);
   line(px(-half) - ew / 2, ew, 0, H, paint === 'yellow' ? YELLOW : WHITE);
   line(px(half) - ew / 2, ew, 0, H, WHITE);
@@ -703,7 +641,7 @@ function buildEnv(renderer, m) {
   const col = (a) => new THREE.Vector3(...a);
   s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    uniforms: { uTop: { value: col(sk.top) }, uMid: { value: col(sk.mid) }, uGlow: { value: col(sk.glow) }, uGround: { value: col(m.look === 'coast' ? [0.05, 0.08, 0.14] : m.look === 'keys' ? [0.07, 0.05, 0.12] : [0.03, 0.03, 0.04]) } },
+    uniforms: { uTop: { value: col(sk.top) }, uMid: { value: col(sk.mid) }, uGlow: { value: col(sk.glow) }, uGround: { value: col([0.028, 0.018, 0.05]) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `varying vec3 vP; uniform vec3 uTop, uMid, uGlow, uGround; void main(){
       float y = vP.y;
@@ -716,17 +654,7 @@ function buildEnv(renderer, m) {
     const lamp = new THREE.MeshBasicMaterial({ color: m.lamps.tint ? new THREE.Color(2.6 * m.lamps.tint[0], 2.6 * m.lamps.tint[1], 2.6 * m.lamps.tint[2]) : new THREE.Color(2.6, 1.9, 1.15) });
     for (const x of m.lamps.both ? [-7, 7] : [7]) { const mm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 90), lamp); mm.position.set(x, 11, 0); s.add(mm); }
   }
-  if (m.look === 'city') { // city windows round the horizon
-    for (const z of [-30, 0, 30]) { const mm = new THREE.Mesh(new THREE.BoxGeometry(30, 0.15, 0.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.1, 1.2) })); mm.position.set(0, 14, z); s.add(mm); }
-    const r = rng(5);
-    const cols = [new THREE.Color(1.4, 1.0, 0.6), new THREE.Color(0.8, 1.1, 1.5), new THREE.Color(1.5, 0.8, 0.45)];
-    for (let i = 0; i < 220; i++) {
-      const a = r() * Math.PI * 2, d = 38 + r() * 8, h = -1 + r() * 9;
-      const mm = new THREE.Mesh(new THREE.PlaneGeometry(0.6 + r() * 1.4, 0.3 + r() * 0.5), new THREE.MeshBasicMaterial({ color: cols[i % 3], side: THREE.DoubleSide }));
-      mm.position.set(Math.cos(a) * d, h, Math.sin(a) * d); mm.lookAt(0, h, 0); s.add(mm);
-    }
-  }
-  if (m.look === 'keys') { // neon along the street: lines of pink, cyan and violet low round the horizon
+  { // neon along the street: lines of pink, cyan and violet low round the horizon
     const cols = [new THREE.Color(2.4, 0.4, 1.4), new THREE.Color(0.3, 1.9, 2.3), new THREE.Color(1.5, 0.7, 2.4), new THREE.Color(2.3, 1.7, 0.5)];
     const r = rng(11);
     for (let i = 0; i < 46; i++) {
@@ -735,8 +663,17 @@ function buildEnv(renderer, m) {
       mm.position.set(Math.cos(a) * d, h, Math.sin(a) * d); mm.lookAt(0, h, 0); s.add(mm);
     }
   }
+  // Softboxes and gaps between buildings break up the reflection along curved fenders.
+  for (const side of [-1,1]) for (let i=-2;i<=2;i++) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1,12,7.6),new THREE.MeshBasicMaterial({color:0x161634}));
+    panel.position.set(side*16,4,i*10); s.add(panel);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.2,1,7.8),new THREE.MeshBasicMaterial({
+      color:side<0 ? new THREE.Color(0.38,2.4,2.5) : new THREE.Color(2.7,0.55,1.3)
+    }));
+    strip.position.set(side*15,8.7,i*10); s.add(strip);
+  }
   if (sun) { // the low sun
-    const mm = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(sun.col[0] * 3, sun.col[1] * 3, sun.col[2] * 3) }));
+    const mm = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(sun.col[0] * 1.1, sun.col[1] * 1.1, sun.col[2] * 1.1) }));
     mm.position.set(...sun.dir.map((v) => v * 45)); s.add(mm);
   }
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: sun ? new THREE.Color(0.5, 0.45, 0.55) : new THREE.Color(0.16, 0.18, 0.3), side: THREE.DoubleSide }));

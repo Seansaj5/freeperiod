@@ -97,14 +97,14 @@ const GAMES = {
   },
 
   'close-call': {
-    // A solo run in the Spectre (orange) with nitro, an autopilot weaving through the traffic, and a low chase camera laid
+    // A solo run in the Marlin S6 (turquoise) with nitro, an autopilot weaving through the traffic, and a low chase camera laid
     // over the game's (World.follow runs after the game's camera, just before the frame is drawn). Each take is staged:
     // the car is put just behind two cars driving side by side and threads between them (traffic is a pure function of
     // the seed and the clock, js/traffic.js, so where they will be is known).
     url: (base) => `${base}/games/close-call/`,
     async prepare(page) {
       await page.evaluateOnNewDocument(() => {
-        localStorage.setItem('closecall.v1', JSON.stringify({ cash: 0, owned: ['pocket', 'spectre'], car: 'spectre', paint: { spectre: 0xff7a1a }, best: 0, total: 0, name: '', settings: { quality: 'high', vol: 0, units: 'kmh', density: 1.35 } }));
+        localStorage.setItem('closecall.v1', JSON.stringify({ cash: 0, owned: ['marlin'], car: 'marlin', paint: {}, best: 0, total: 0, name: '', settings: { quality: 'high', vol: 0, units: 'kmh', density: 1.35 } }));
       });
     },
     async ready(page) {
@@ -124,9 +124,9 @@ const GAMES = {
           if (cam && cc.mode === 'play') {
             camD = camD == null ? sim.d : camD + (sim.d - camD) * (1 - Math.exp(-dt * 4));
             w.road.toWorld(sim.s - cam.back, camD + cam.side, P);
-            c.position.set(P.x, cam.h, P.z);
+            c.position.set(P.x, P.y + cam.h, P.z);
             w.road.toWorld(sim.s + cam.ahead, camD + (cam.lookSide || 0), Q);
-            c.lookAt(Q.x, cam.lh, Q.z);
+            c.lookAt(Q.x, Q.y + cam.lh, Q.z);
             if (c.fov !== cam.fov) { c.fov = cam.fov; c.updateProjectionMatrix(); }
           }
           follow(c);
@@ -171,7 +171,7 @@ const GAMES = {
         // `inT` seconds from now), and put the car `inT` seconds behind them in that lane at 260 km/h
         const stage = (inT = 1.6) => {
           const v = 72, list = [], s0 = sim.s + 300, t1 = clock + inT;
-          const n = trafficNear(w.seed, w.density, t1, s0, s0 + 60000, list);
+          const n = trafficNear(w.road, w.density, t1, s0, s0 + 60000, list);
           const lanes = [[], [], [], []];
           for (let i = 0; i < n; i++) lanes[list[i].lane].push(list[i]);
           for (const l of lanes) l.sort((a, b) => a.s - b.s);
@@ -217,7 +217,7 @@ const GAMES = {
       { at: 4.2, run: (p) => p.evaluate(() => { window.__poster.take({ back: 5.8, side: 0, h: 0.5, ahead: 12, lh: 0.85, fov: 52, lookSide: 0.9 }); window.__poster.stage(1.8); }) },
     ],
     poster: {
-      title: ['CLOSE', '~CALL'], tag: 'Midnight traffic · near misses', accent: '#ffb020', accent2: '#3de0ff',
+      title: ['CLOSE', '~CALL'], tag: 'Neon Keys · near misses', accent: '#ff458d', accent2: '#4fffe2',
     },
   },
 
@@ -487,8 +487,8 @@ const LOOK = {
       light: [{ color: 'rgba(61, 224, 255, 0.3)', at: 'subject', r: 0.22 }] },
   },
   'close-call': {
-    // card + hero: hero-c0a-030.jpg (threading between a sedan and a box truck on nitro)
-    card: { ...COPY, grade: 'contrast(1.12) saturate(1.2) brightness(1.04) hue-rotate(-8deg)', zoom: 1.12, focus: [0.6, 0.35], subject: [0.64, 0.5],
+    // Neon Keys, Marlin S6 on nitro. Card c1b-023, hero c1b-029.
+    card: { ...COPY, grade: 'contrast(1.12) saturate(1.2) brightness(1.04) hue-rotate(-8deg)', zoom: 1.05, focus: [0.8, 0.55], subject: [0.746, 0.55],
       speed: { amount: 0.035, keep: 0.34 }, vignette: 0.62, scrim: { side: 'left', a: 0.7, reach: 0.6 },
       shade: [{ color: 'rgba(0, 70, 110, 0.6)', at: 'all' }],
       light: [{ color: 'rgba(255, 176, 32, 0.25)', at: 'subject', r: 0.28 }, { color: 'rgba(61, 224, 255, 0.16)', at: [0.62, 0.85], r: 0.25 }] },

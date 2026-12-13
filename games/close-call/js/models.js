@@ -10,7 +10,7 @@ import * as THREE from 'three';
 export const PAINT = 0, GLASS = 1, TRIM = 2, METAL = 3;
 const NSLOT = 4;
 
-const WHITE = 0xffffff, GLASSC = 0x26344a, DARK = 0x111317, RUBBER = 0x0c0c0e, PLASTIC = 0x1c1f25;
+const WHITE = 0xffffff, GLASSC = 0x1a2433, DARK = 0x111317, RUBBER = 0x0c0c0e, PLASTIC = 0x1c1f25;
 const HEAD = 0xfff4dc, TAIL = 0xff1830, AMBER = 0xffa020;
 
 // ---------------------------------------------------------------- mesh builder
@@ -194,7 +194,16 @@ export function bodyShape(b) {
     return baseW * f;
   };
   const base = (t) => curve(b.top, t);
-  const top = (t) => { const z = -hl + t * L; return base(t) + (fh[0] ? fh[0] * bump(z, zF, 2.2) : 0) + (fh[1] ? fh[1] * bump(z, zR, 2.4) : 0); };
+  const top = (t) => {
+    const z = -hl + t * L;
+    let y = base(t) + fh[0] * bump(z, zF, 2.2) + fh[1] * bump(z, zR, 2.4);
+    // Reserve metal above the tyres even on the wedge with the very low bonnet.
+    if (b.design) for (const az of axZ) {
+      const d = Math.abs(z - az);
+      if (d < R) y = Math.max(y, wr + Math.sqrt(R * R - d * d) + 0.095);
+    }
+    return y;
+  };
   const chin = b.chin ?? 0.1, lift = b.lift ?? 0.14;
   const bottom = (t) => {
     const z = -hl + t * L;
@@ -230,10 +239,13 @@ export function bodyShape(b) {
     const tum = b.tumble ?? 0.035;
     const [yr, rx, k, cr] = roof(t, w);
     const gy = Math.max(yt + 0.02, Math.min(yr, base(t) + 0.05));
+    // Let the centre of the bonnet dip between the two haunches.
+    const centre = b.design ? Math.max(yr, base(t) + 0.028) : Math.max(yr, gy);
+    const edge = b.design ? Math.max(gy + 0.005, yr) - Math.max(0,gy - yr) * 0.63 : Math.max(yr, gy + 0.005);
     return {
       w, yt, yb, k, pts: [
         [0, yb], [w * 0.9, yb], [w * 0.985, y2], [w, y3], [w * (1 - tum), y4], [w * (0.92 - tum), yt],
-        [w * gwF, gy], [rx, Math.max(yr, gy + 0.005)], [0, Math.max(yr, gy) + cr],
+        [w * gwF, gy], [rx, edge], [0, centre + cr],
       ],
     };
   };
@@ -261,9 +273,19 @@ function loftBody(B, b) {
   const ts = new Set();
   const n = Math.ceil(L / (b.step ?? 0.1));
   for (let i = 0; i <= n; i++) ts.add(i / n);
-  for (const az of axZ) for (let i = 0; i <= 12; i++) ts.add((az + R * Math.cos((i / 12) * Math.PI) + hl) / L);
+  const steps = b.design ? 24 : 12;
+  for (const az of axZ) for (let i = 0; i <= steps; i++) ts.add((az + R * Math.cos((i / steps) * Math.PI) + hl) / L);
   for (const t of [0.004, 0.012, 0.025, 0.975, 0.988, 0.996]) ts.add(t);
   if (cab) for (const t of [cab.r0, cab.r1, cab.f1, cab.f0, cab.b != null ? cab.b - 0.018 : -1, cab.b != null ? cab.b + 0.018 : -1]) ts.add(t);
+  if (b.design) for (const t of [cab.r0 + 0.034, cab.r1 + 0.012, cab.f0 - 0.014, cab.f1 - 0.012]) ts.add(t);
+  // Window height rises diagonally from the rear haunch into the roof.
+  const base = b.design ? Math.max(cab.r0 + 0.043, cab.r1 - (b.design === 'r' ? 0.056 : 0.119)) : 0;
+  if (b.design) { ts.add(base); ts.add(base+0.01); }
+  const framing = t => {
+    const fraction = Math.max(0, Math.min(1, (t-base)/(cab.r1+0.012-base)));
+    const h = 0.049 + 0.897 * Math.pow(fraction,0.76);
+    return [0,0.049, (Math.max(0.049,h-0.044)+0.049)*0.5, Math.max(0.049,h-0.044),h,1];
+  };
   const list = [...ts].filter((t) => t >= 0 && t <= 1).sort((a, c) => a - c).filter((t, i, a) => !i || t - a[i - 1] > 1e-4);
   const secs = list.map((t) => ({ t, z: -hl + t * L, ...sh.section(t) }));
   const paint = new THREE.Color(WHITE), glass = new THREE.Color(GLASSC), dark = new THREE.Color(DARK), plastic = new THREE.Color(PLASTIC);
@@ -271,6 +293,18 @@ function loftBody(B, b) {
   const pillar = b.pillar != null ? new THREE.Color(b.pillar) : null;
   const roofCol = b.roofCol != null ? new THREE.Color(b.roofCol) : null;
   const tone = b.twoTone ? new THREE.Color(b.twoTone.color) : null;
+  // Extra radii at the rocker, shoulder and canopy. Keep the same stations on both sides
+  // of a material boundary so the paint, seals and glass meet without cracks.
+  const point = (s, k, u, sign) => {
+    const a = s.pts[k], d = s.pts[k + 1], v = 4 * u * (1 - u);
+    let x = a[0] + (d[0] - a[0]) * u, y = a[1] + (d[1] - a[1]) * u;
+    if (k === 2) x -= v * Math.min(0.022, (d[1] - a[1]) * 0.13);
+    if (k === 3 || k === 4) x += v * (k === 3 ? 0.008 : 0.011);
+    if (k === 5) y += v * 0.004;
+    if (k === 6) x += v * s.k * 0.014;
+    if (k === 7) y += v * (s.k * 0.011 + 0.002);
+    return [x * sign, y, s.z];
+  };
   for (let i = 1; i < secs.length; i++) {
     const A = secs[i - 1], C = secs[i];
     const tm = (A.t + C.t) / 2;
@@ -282,7 +316,7 @@ function loftBody(B, b) {
       if (k === 0) { col = dark; slot = TRIM; }
       else if (k === 1 && sill) { col = sill; slot = TRIM; }
       else if (k === 6 && inCab) {
-        if (rearRamp && cab.rearGlass === false) { /* painted buttress over the engine */ }
+        if (!b.design && rearRamp && cab.rearGlass === false) { /* painted buttress over the engine */ }
         else if (bPillar) { if (pillar) { col = pillar; slot = TRIM; } }
         else { col = glass; slot = GLASS; }
       } else if (k === 7 && inCab) {
@@ -292,9 +326,21 @@ function loftBody(B, b) {
       }
       if (tone && slot === PAINT && tm > b.twoTone.t + (k >= 5 ? 0.04 : 0)) col = tone;
       const ctr = [0, (A.yb + A.yt) / 2, (A.z + C.z) / 2];
-      B.shell = !!inCab && k >= 6; // windows, pillars and roof: the cabin shell
-      for (const sx of [1, -1]) {
-        B.quad([A.pts[k][0] * sx, A.pts[k][1], A.z], [A.pts[k + 1][0] * sx, A.pts[k + 1][1], A.z], [C.pts[k + 1][0] * sx, C.pts[k + 1][1], C.z], [C.pts[k][0] * sx, C.pts[k][1], C.z], col, ctr, slot);
+      B.shell = !!inCab && k >= 6;
+      const cuts = !b.design || k < 2 ? [0,1] : k === 7 ? [0,0.075,0.1,0.34,0.67,1]
+        : k === 6 ? [0,0.049,0.49,0.946,1] : [0,0.45,1];
+      const quarter = b.design && k === 6 && inCab && slot === GLASS;
+      const left = quarter ? framing(A.t) : cuts, right = quarter ? framing(C.t) : cuts;
+      for (const sx of [1,-1]) for (let j = 1; j < left.length; ++j) {
+        const u = left[j-1], v = left[j], w = right[j], z = right[j-1];
+        if (u === v && w === z) continue;
+        let face = col, mat = slot;
+        if (b.design && inCab && slot === GLASS) {
+          const pillar = k === 6 && (tm <= base || tm > cab.f0 - 0.017 || (j === 5 && tm < cab.r1+0.012));
+          if (pillar || (k === 7 && j === 1)) { face = paint; mat = PAINT; }
+          else if ((k === 7 && j === 2) || (k === 6 && (j === 1 || j === 4))) { face = dark; mat = TRIM; }
+        }
+        B.quad(point(A,k,u,sx), point(A,k,v,sx), point(C,k,w,sx), point(C,k,z,sx), face, ctr, mat);
       }
       B.shell = false;
     }
@@ -364,7 +410,7 @@ const quadMid = (q) => [q.reduce((a, p) => a + p[0], 0) / 4, q.reduce((a, p) => 
 function sideStrip(B, sh, path, w, hex, slot, out = 0.01) {
   const col = new THREE.Color(hex);
   for (const sx of [1, -1]) {
-    const P = (t, y) => [sx * (sh.halfAt(t, y) + out), y, -sh.hl + t * sh.L];
+    const P = (t, y) => [sx * (sh.halfAt(t, y) + out + 0.008), y, -sh.hl + t * sh.L];
     for (let i = 0; i < path.length - 1; i++) {
       const [ta, ya] = path[i], [tb, yb] = path[i + 1];
       const dz = (tb - ta) * sh.L, dy = yb - ya, l = Math.hypot(dz, dy) || 1, nz = (-dy / l) * w / 2, ny = (dz / l) * w / 2;
@@ -394,10 +440,100 @@ function sidePatch(B, sh, t0, t1, y0, y1, hex, slot, out = 0.008, taper = 0) {
 
 // ---------------------------------------------------------------- wheels
 
+// Integrated with the body slots so vents, rocker panels and lamp housings batch with the car.
+function coachwork(B, head, tail, sh, b, plateY, detail) {
+  const { hl, L, W, topAt } = sh;
+  const half = W / 2, y = b.clear, design = b.design, dark = 0x090b13;
+  const cut = (dir, quad, color = dark, slot = TRIM, out = 0.015) =>
+    endQuad(B, sh, dir, quad, color, slot, out);
+  const slit = (dir,x0,x1,a,h,col,slot = TRIM,d = 0.018) =>
+    endStrip(B, sh, dir, x0,x1,a,a+h,col,slot,d);
+  // The lower openings have their own rake, intake vanes, splitter and corner markers.
+  const mouth = design === 'r' ? 0.258 : design === 'arc' ? 0.52 : b.grille[0] + 0.04;
+  const outer = half * 0.826, low = y + 0.083, high = design === 'r' ? 0.316 : design === 'eight' ? 0.456 : 0.398;
+  cut(1, [[mouth,low],[outer,low+0.021],[outer-0.043,high+0.026],[mouth+0.047,high-0.018]]);
+  for (let i=1; i<4; i++) {
+    const h = low+(high-low)*i/4;
+    cut(1, [[mouth+0.05,h],[outer-0.04,h+0.018],[outer-0.04,h+0.028],[mouth+0.05,h+0.01]],0x3b404b,TRIM,0.022);
+  }
+  if (b.grille) for (let i=1; i<=4; i++) {
+    const [x,a,c] = b.grille;
+    slit(1,0,x-0.01,a+(c-a)*i/5,0.009,0x373946);
+  }
+  if (design === 'eight') slit(1,0,0.476,0.485,0.177,dark);
+  if (design === 'arc' || design === 'r') cut(1,[[0,low],[mouth-0.034,low],[mouth-0.115,low+0.081],[0,low+0.081]]);
+  endStrip(head,sh,1,outer-0.043,outer,high+0.055,high+0.071,AMBER,0,0.023);
+  // Shadow line around the rear, brake reflectors and functional looking diffuser tunnels.
+  if (design === 'six') {
+    slit(-1,0,0.846,0.54,0.244,dark,TRIM,0.005);
+    slit(-1,0,0.362,0.634,0.018,0x491120,GLASS,0.011);
+  }
+  for (const dir of [-1,1]) {
+    const z=dir*(hl+0.026), cy=dir===1 ? sh.top(1)-0.043 : b.tly[1]-0.072;
+    B.lathe(0,cy,z,'z',[[0.038,0],[0.034,dir*0.009],[0.022,dir*0.009]],6,0xf8eeee,METAL);
+    B.lathe(0,cy,z,'z',[[0.023,dir*0.008],[0,dir*0.008]],6,0x1e202d,TRIM);
+  }
+  if (design === 'r') {
+    slit(-1,0,0.834,0.295,0.22,dark,TRIM,0.006);
+    for (let i=0; i<6; ++i) slit(-1,0.268,0.81,0.317+0.033*i,0.008,0x373645,TRIM,0.01);
+  }
+  cut(-1,[[0,y+0.069],[half*0.884,y+0.1],[half*0.826,y+0.2],[0,y+0.164]],0x171925,TRIM,0.015);
+  endStrip(tail,sh,-1,half*0.686,half*0.83,y+0.21,y+0.227,0xb40a21,0,0.021);
+  // A recessed black enamel KEYS plate, made from small stamped bars in the same buffers.
+  B.box(0,plateY,-hl-0.019,0.467,0.142,0.028,0xa5afc4,METAL);
+  B.box(0,plateY,-hl-0.035,0.443,0.123,0.009,dark,TRIM);
+  const letters = [[17,18,28,18,17],[31,16,30,16,31],[17,10,4,4,4],[31,16,31,1,31]];
+  letters.forEach((rows,j) => rows.forEach((row,k) => {
+    for (let i=0;i<5;i++) if (row & (16 >> i)) {
+      const x = (11-j*6-i)*0.014, h = plateY+(2-k)*0.015;
+      B.quad([x-0.007,h-0.0075,-hl-0.041],[x+0.007,h-0.0075,-hl-0.041],
+        [x+0.007,h+0.0075,-hl-0.041],[x-0.007,h+0.0075,-hl-0.041],new THREE.Color(0xebebff),[0,h,0],TRIM);
+    }
+  }));
+  // Curved engine cover louvers, tapering hood blades or a body-colour power bulge.
+  function deck(t0,t1,x0,x1,w0,w1,lift,color,slot) {
+    const N = Math.max(2, Math.ceil((t1-t0)*55)), col = new THREE.Color(color);
+    for (const side of [-1,1]) {
+      const pt = (i,j) => {
+        const u = i/N, t = t0+(t1-t0)*u, x = x0+(x1-x0)*u+(w0+(w1-w0)*u)*j;
+        return [x*side,topAt(t,x)+0.009+lift*(1-j),t*L-hl];
+      };
+      for (let i=0; i<N; i++) {
+        B.quad(pt(i,0),pt(i,1),pt(i+1,1),pt(i+1,0),col,[0,0,t0*L-hl],slot);
+      }
+    }
+  }
+  if (design === 'r') {
+    B.shell = true;
+    for (let j=0; j<8; j++) {
+      const t = 0.157+j*0.032;
+      deck(t,t+0.02,0,0,0.478-j*0.012,0.468-j*0.012,0.018,0x292b38,TRIM);
+    }
+    B.shell = false;
+    sidePatch(B,sh,0.299,0.437,0.248,0.735,dark,TRIM,0.021,0.55);
+    sideStrip(B,sh,[[0.31,0.27],[0.387,0.46],[0.452,0.74]],0.045,WHITE,PAINT,0.038);
+  } else if (design === 'eight') {
+    deck(0.662,0.945,0,0,0.32,0.249,0.01,0x18181e,TRIM);
+    deck(0.662,0.945,0.344,0.273,0.022,0.018,0,0x18181e,TRIM);
+  } else if (design === 'six') {
+    for (let j=0;j<5;j++) deck(0.746+0.018*j,0.755+0.018*j,0.302,0.306,0.194,0.18,0.002,0x191b21,TRIM);
+  }
+  if (detail) deck(b.cab.f0+0.016,0.941,half*0.64,half*0.452,0.009,0.006,0,0x171721,TRIM);
+  const start=b.axle[0]+(sh.R+0.028)/L, end=b.axle[1]-(sh.R+0.028)/L;
+  sideStrip(B,sh,[[start,y+0.169],[start+0.031,y+0.084],[0.53,y+0.075],[end,y+0.082]],
+    0.028,design === 'arc' ? 0x93cbeb : 0x2d2f3a, METAL,0.022);
+  for (const side of [-1,1]) {
+    const z0=L*start-hl, z1=L*end-hl, x=side*sh.planW(0.5);
+    B.hexa([[x*0.888,y,z0],[x*1.044,y,z0],[x*1.03,y,z1],[x*0.89,y,z1],
+      [x*0.888,y+0.058,z0],[x*1.046,y+0.041,z0],[x*1.03,y+0.024,z1],[x*0.89,y+0.05,z1]],dark,TRIM);
+  }
+}
+
+
 /** A wheel for the right side (outer face +x), centred on the origin. */
 function wheelBuilder(r, w, style, detail) {
   const B = new Builder();
-  const n = detail ? 26 : 12;
+  const n = detail ? 40 : (style.sweep || style.fork || style.deep) ? 24 : 12;
   const rimR = r * (style.size ?? 0.66), rc = style.color ?? 0xc9ced8;
   // tyre with rounded shoulders
   B.lathe(0, 0, 0, 'x', [[rimR * 0.98, -w / 2], [r * 0.9, -w / 2], [r * 0.985, -w / 2 + 0.035], [r, -w / 2 + 0.07], [r, w / 2 - 0.07], [r * 0.985, w / 2 - 0.035], [r * 0.9, w / 2], [rimR * 0.98, w / 2]], n, RUBBER, TRIM);
@@ -405,7 +541,30 @@ function wheelBuilder(r, w, style, detail) {
   B.lathe(0, 0, 0, 'x', [[rimR, w / 2 - 0.004], [rimR * 0.9, w / 2 - 0.03]], n, rc, METAL);
   B.lathe(0, 0, 0, 'x', [[rimR * 0.92, w / 2 - 0.09], [0, w / 2 - 0.09]], n, 0x202329, TRIM);
   if (style.disc) B.lathe(0, 0, 0, 'x', [[rimR * 0.9, w / 2 - 0.035], [rimR * 0.3, w / 2 - 0.012], [rimR * 0.24, w / 2]], n, rc, METAL);
-  else {
+  else if (style.fork || style.deep || style.sweep) {
+    const face = w / 2, dish = style.deep ? 0.033 : 0.011;
+    const count = style.spokes, outer = rimR * 0.94;
+    B.lathe(0,0,0,'x',[[rimR,face-0.01],[rimR*0.982,face+0.001],[outer,face+0.001],[outer*0.975,face-dish]],n,0xe1dece,METAL);
+    B.lathe(0,0,0,'x',[[rimR*0.42,face-0.048],[rimR*0.354,face-0.011],[0,face-0.011]],n,rc,METAL);
+    // Concave forged spokes: a thick root branches into swept fingers, with thin machined faces.
+    for (let i = 0; i < count; i++) {
+      const theta = 2*Math.PI*i/count, width = style.sw ?? 0.051;
+      function beam(r0,r1,a0,a1,x0,x1,w0,w1) {
+        const cross = (r,a,x,d) => {
+          const c = Math.cos(theta+a), s = Math.sin(theta+a);
+          return [[x,c*r-s*d,s*r+c*d],[x,c*r+s*d,s*r-c*d]];
+        };
+        const [a,b]=cross(r0,a0,x0,w0), [c,d]=cross(r1,a1,x1,w1);
+        const back = ([x,y,z]) => [x-0.027,y,z];
+        B.hexa([a,b,d,c,back(a),back(b),back(d),back(c)],rc,METAL);
+        if (detail) B.quad(a,c,cross(r1,a1,x1+0.001,w1*0.66)[0],cross(r0,a0,x0+0.001,w0*0.66)[0],new THREE.Color(0xf0eadb),[0,0,0],METAL);
+      }
+      const sweep = style.sweep || 0;
+      beam(rimR*0.22,rimR*0.57,0,sweep*0.26,face-0.011,face-0.022,width*0.56,width*0.44);
+      for (const a of style.fork ? [-style.fork,style.fork] : [0])
+        beam(rimR*0.56,outer,sweep*0.26,sweep+a,face-0.022,face-dish,width*0.43,width*(style.fork ? 0.19 : 0.46));
+    }
+  } else {
     const spokes = style.spokes ?? 5, sw = style.sw ?? 0.075;
     for (let i = 0; i < spokes; i++) {
       const a = (i / spokes) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
@@ -425,8 +584,8 @@ function wheelBuilder(r, w, style, detail) {
     }
     // Five exposed wheel bolts make the forged faces read at garage and chase-camera distance.
     for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2, bolt = rimR * 0.42;
-      B.lathe(0, Math.cos(a) * bolt, Math.sin(a) * bolt, 'x', [[0.008, w / 2 - 0.024], [0.008, w / 2 - 0.01]], 8, 0xb4bac4, METAL, true);
+      const a = (i / 5) * Math.PI * 2, bolt = rimR * 0.31;
+      B.lathe(0, Math.cos(a) * bolt, Math.sin(a) * bolt, 'x', [[0.008, w / 2 - 0.024], [0.009, w / 2 - 0.005]], 6, 0xb4bac4, METAL, true);
     }
   }
   return B;
@@ -497,7 +656,18 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
     for (const sx of [-1, 1]) endQuad(B, sh, 1, [[sx * w, y0], [sx * (w + 0.028), y0], [sx * (w + 0.028), y1 - 0.09], [sx * w, y1 - 0.09]], C, METAL, 0.016, false);
   }
   if (b.intakeF) endStrip(B, sh, 1, b.intakeF[0], b.intakeF[1], b.clear + 0.07, b.clear + b.intakeF[2], PLASTIC, TRIM, 0.008);
-  if (b.splitter) B.box(0, b.clear + 0.015, hl - 0.08, sh.planW(0.97) * 2 - 0.08, 0.03, 0.34, b.splitter === true ? PLASTIC : b.splitter, TRIM);
+  if (b.design) {
+    // A chamfered valance which hugs the nose and rises around the corners.
+    for (const side of [-1,1]) {
+      const p = (x,z,h) => [side*x*hw,b.clear+h,hl+z];
+      const edge = [[0,0.064],[0.48,0.052],[0.74,0.028],[0.855,-0.016],[0.949,-0.165],[0.954,-0.33]];
+      for (let i=1;i<edge.length;i++) {
+        const [x,z]=edge[i-1], [u,v]=edge[i];
+        const row = h => [p(x,z,h),p(u,v,h),p(u*0.88,v-0.067,h),p(x*0.88,z-0.067,h)];
+        B.hexa([...row(0.012),...row(0.048)],0x121621,TRIM);
+      }
+    }
+  } else if (b.splitter) B.box(0, b.clear + 0.015, hl - 0.08, sh.planW(0.97) * 2 - 0.08, 0.03, 0.34, b.splitter === true ? PLASTIC : b.splitter, TRIM);
 
   // ---- rear: tail lights, plate, diffuser, exhausts
   const tlx = b.tlx ?? [hw * 0.5, hw * 0.9], tly = b.tly ?? [yR - 0.16, yR - 0.06];
@@ -509,7 +679,9 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
     for (const x of xs) for (const sx of [-1, 1]) {
       const z = surfZ(sh, -1, x, y);
       B.lathe(sx * x, y, z, 'z', [[r * 1.3, 0.02], [r * 1.25, -0.02], [r * 1.02, -0.022]], detail ? 16 : 10, DARK, TRIM);
-      tail.lathe(sx * x, y, z, 'z', [[r, -0.012], [r * 0.4, -0.024], [0, -0.026]], detail ? 16 : 10, TAIL, 0);
+      tail.lathe(sx*x,y,z,'z',[[r,-0.024],[r*0.92,-0.03],[r*0.68,-0.03],[r*0.66,-0.024]],detail ? 28 : 14,TAIL,0);
+      B.lathe(sx*x,y,z,'z',[[r*0.68,-0.024],[0,-0.024]],18,0x490818,GLASS);
+      tail.lathe(sx*x,y,z,'z',[[r*0.27,-0.025],[0,-0.027]],14,0xff5732,0);
     }
   } else {
     endStrip(B, sh, -1, b.tailBar ? 0 : Math.max(0, tlx[0] - 0.03), tlx[1] + 0.015, tly[0] - 0.03, tly[1] + 0.025, DARK, TRIM, 0.006);
@@ -518,10 +690,39 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
   if (b.tailBar) endStrip(tail, sh, -1, 0, b.tails || b.roundTails ? tlx[1] : tlx[0], tly[1] - 0.04, tly[1] - 0.01, TAIL, 0, 0.012);
   if (b.rearVent) endStrip(B, sh, -1, 0, tlx[0] - 0.04, tly[0] - b.rearVent, tly[0] - 0.03, PLASTIC, TRIM, 0.008);
   const plateY = b.plateY ?? Math.max(b.clear + 0.24, tly[0] - 0.2);
-  endStrip(B, sh, -1, 0, 0.25, plateY - 0.055, plateY + 0.055, 0xd9dde4, TRIM, 0.01);
+  if (b.design) coachwork(B, head, tail, sh, b, plateY, detail);
+  else endStrip(B, sh, -1, 0, 0.25, plateY - 0.055, plateY + 0.055, 0xd9dde4, TRIM, 0.01);
+  if (bakeWheels && b.cab) {
+    // Trim the fleet in the same paint, metal and lighting batches as the base vehicle.
+    const belt = yR - 0.025;
+    endStrip(B,sh,-1,0,hw*0.798,b.clear+0.082,b.clear+0.157,0x191b25,TRIM);
+    endStrip(B,sh,-1,0,0.244,plateY-0.044,plateY+0.044,0x272c3c,TRIM,0.017);
+    endStrip(B,sh,-1,0,hw*0.66,belt-0.016,belt,0xb7becd,METAL);
+    endStrip(tail,sh,-1,0,0.144,belt-0.018,belt+0.006,TAIL,0,0.021);
+    if (!b.bed) sideStrip(B,sh,[[0.295,sh.top(0.295)-0.02],[0.49,sh.top(0.49)-0.025],[0.68,sh.top(0.68)-0.02]],0.021,0x151925,TRIM);
+    for (const t of b.cab.b ? [0.324,b.cab.b+0.034] : [0.405]) {
+      const h = sh.top(t)-0.123;
+      sidePatch(B,sh,t,t+0.036,h,h+0.028,0x262939,TRIM,0.021);
+    }
+    if (b.roofSign) for (let i=0;i<14;i++) sidePatch(B,sh,0.326+i*0.024,0.35+i*0.024,0.55+(i%2)*0.085,0.635+(i%2)*0.085,0x1f1f29,TRIM,0.022);
+    if (b.bed || b.cab.h>1.65) {
+      const start = Math.max(b.cab.r1+0.017,0.22), end=b.cab.f1-0.012;
+      for (const sx of [-1,1]) {
+        const x=sx*b.cab.w*hw*0.88;
+        B.box(x,b.cab.h+0.05,tZ((start+end)/2),0.048,0.038,L*(end-start),0x283041,TRIM);
+        for (const t of [start,end]) B.box(x,b.cab.h+0.009,tZ(t),0.05,0.07,0.082,PLASTIC,TRIM);
+      }
+    }
+  }
   if (b.diffuser) {
-    endStrip(B, sh, -1, 0, hw * 0.78, b.clear + 0.01, b.clear + 0.15, PLASTIC, TRIM, 0.01);
-    for (const x of [-0.5, -0.17, 0.17, 0.5]) B.box(x * hw * 1.3, b.clear + 0.07, -hl + 0.06, 0.025, 0.13, 0.36, PLASTIC, TRIM);
+    const width = hw * 0.786, z = -hl-0.024, y = b.clear;
+    B.hexa([[-width,y+0.039,z],[width,y+0.039,z],[width,y,z+0.38],[-width,y,z+0.38],
+      [-width,y+0.124,z],[width,y+0.124,z],[width,y+0.137,z+0.38],[-width,y+0.137,z+0.38]],0x0e1018,TRIM);
+    for (const f of [-0.74,-0.27,0.27,0.74]) {
+      const x = width*f, r = 0.012;
+      B.hexa([[x-r,y,z],[x+r,y,z],[x+r,y,z+0.31],[x-r,y,z+0.31],
+        [x-r,y+0.092,z-0.028],[x+r,y+0.092,z-0.028],[x+r,y+0.139,z+0.31],[x-r,y+0.139,z+0.31]],0x313442,TRIM);
+    }
   }
   const exX = { dual: [-0.6, 0.6], quad: [-0.68, -0.5, 0.5, 0.68], center: [-0.07, 0.07], single: [0.55], twin: [0.42, 0.56], quadc: [-0.2, -0.07, 0.07, 0.2], hex: [0], none: [] }[b.exhaust ?? 'single'];
   const exN = b.exSides ?? (detail ? 12 : 8);
@@ -538,14 +739,26 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
     const t = b.cab.f0 - 0.04, z = tZ(t), y = sh.top(t) + 0.08, x = sh.halfAt(t, sh.top(t)) - 0.04;
     for (const sx of [-1, 1]) {
       // a small stalk-mounted housing, rounded at the front, with the mirror glass facing back
-      B.box(sx * (x + 0.03), y - 0.03, z, 0.06, 0.025, 0.04, PLASTIC, TRIM);
+      B.box(sx * (x + 0.018), y - 0.034, z, 0.126, 0.032, 0.063, PLASTIC, TRIM);
+      if (b.design) {
+        B.box(sx*(x+0.137),y-0.03,z,0.173,0.032,0.105,PLASTIC,TRIM);
+        B.box(sx*(x+0.14),y+0.004,z-0.053,0.149,0.069,0.006,0x6889aa,GLASS);
+        B.hexa([[sx*(x+0.049),y-0.019,z-0.055],[sx*(x+0.234),y-0.016,z-0.055],
+          [sx*(x+0.221),y-0.018,z+0.044],[sx*(x+0.045),y-0.029,z+0.058],
+          [sx*(x+0.073),y+0.047,z-0.047],[sx*(x+0.221),y+0.063,z-0.047],
+          [sx*(x+0.218),y+0.035,z+0.015],[sx*(x+0.06),y+0.033,z+0.052]],WHITE,PAINT);
+        head.box(sx*(x+0.19),y-0.008,z+0.048,0.063,0.009,0.01,AMBER,0);
+        continue;
+      }
       B.hexa([[sx * (x + 0.05), y - 0.035, z - 0.045], [sx * (x + 0.17), y - 0.03, z - 0.045], [sx * (x + 0.165), y - 0.025, z + 0.02], [sx * (x + 0.05), y - 0.03, z + 0.035],
         [sx * (x + 0.05), y + 0.045, z - 0.045], [sx * (x + 0.17), y + 0.045, z - 0.045], [sx * (x + 0.165), y + 0.04, z + 0.02], [sx * (x + 0.05), y + 0.04, z + 0.035]], WHITE, PAINT);
       B.box(sx * (x + 0.11), y + 0.005, z - 0.047, 0.1, 0.06, 0.004, 0x8fa3bd, GLASS);
     }
   }
   if (b.roofSpoiler) {
-    const z = tZ(b.cab.r1 + 0.015), y = b.cab.h - 0.03, rx = hw * b.cab.w * 0.95;
+    const z = tZ(b.cab.r1), y = b.cab.h - 0.003, rx = hw * b.cab.w * 0.968;
+    tail.box(0,y+0.008,z-0.245,rx*0.98,0.023,0.03,TAIL,0);
+    for (const side of [-1,1]) B.box(rx*side*0.959,y-0.035,z-0.087,0.053,0.102,0.226,PLASTIC,TRIM);
     B.hexa([[-rx, y, z - 0.2], [rx, y, z - 0.2], [rx, y, z + 0.05], [-rx, y, z + 0.05], [-rx, y + 0.045, z - 0.25], [rx, y + 0.045, z - 0.25], [rx, y + 0.045, z + 0.05], [-rx, y + 0.045, z + 0.05]], WHITE, PAINT);
   }
   if (b.ducktail) { // a kicked-up lip on the rear deck
@@ -572,16 +785,19 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
   }
   if (b.intakes) sidePatch(B, sh, b.intakes[0], b.intakes[1], b.clear + 0.2, sh.top((b.intakes[0] + b.intakes[1]) / 2) - 0.1, PLASTIC, TRIM, 0.008, 0.6);
   if (b.blade && b.intakes) sidePatch(B, sh, b.intakes[1], b.intakes[1] + 0.05, b.clear + 0.12, sh.top(b.intakes[1]) - 0.08, b.blade, TRIM, 0.01); // side blade
-  if (detail && b.cab && !b.noDoors) {
+  if ((detail || b.design) && b.cab && !b.noDoors) {
     // door shut lines, handles, and a trim line along the bottom of the side windows
     const cab = b.cab, R = (b.wheel * 1.12 + 0.06) / L, tf = Math.min(cab.f0 - 0.006, b.axle[1] - R);
     const doors = cab.b != null ? [[cab.b + 0.008, tf], [Math.max(b.axle[0] + R, cab.b - 0.24), cab.b - 0.008]] : [[Math.max(b.axle[0] + R, tf - 1.22 / L), tf]];
-    const seam = 0x0b0d11, y0 = b.clear + 0.2;
+    const seam = 0x181822, y0 = b.clear + 0.137;
     for (const [t0, t1] of doors) {
-      for (const t of [t0, t1]) sideStrip(B, sh, [[t, y0], [t, sh.top(t) - 0.025]], 0.008, seam, TRIM, 0.004);
-      sideStrip(B, sh, [[t0, y0], [t1, y0]], 0.008, seam, TRIM, 0.004);
+      for (const t of [t0,t1]) {
+        const path = Array.from({length:10}, (_,j) => [t + (t===t0 ? 0.013 : -0.01)*Math.max(0,1-j/2)**2, y0+(sh.top(t)-0.01-y0)*j/9]);
+        sideStrip(B,sh,path,0.007,seam,TRIM,0.005);
+      }
+      sideStrip(B, sh, [[t0+0.013, y0], [t1-0.01, y0]], 0.008, seam, TRIM, 0.004);
       const th = t0 + 0.03, yh = sh.top(th) - 0.12;
-      sidePatch(B, sh, th, th + 0.045, yh, yh + 0.028, b.chromeHandles ? 0xc8ccd4 : 0x1a1d22, b.chromeHandles ? METAL : TRIM, 0.012);
+      sidePatch(B, sh, th, th + 0.045, yh, yh + 0.028, b.chromeHandles ? 0xc8ccd4 : 0x1a1d22, b.chromeHandles ? METAL : TRIM, 0.021);
     }
     const tb0 = Math.max(cab.r0, doors[doors.length - 1][0]), tb1 = cab.f0 - 0.004;
     if (tb1 > tb0) sideStrip(B, sh, [[tb0, sh.top(tb0) - 0.006], [(tb0 + tb1) / 2, sh.top((tb0 + tb1) / 2) - 0.006], [tb1, sh.top(tb1) - 0.006]], 0.016, b.beltChrome ? 0xc8ccd4 : 0x15171b, b.beltChrome ? METAL : TRIM, 0.006);
@@ -623,7 +839,7 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
     B.hexa([[-half, y - 0.02, z - ch / 2], [half, y - 0.02, z - ch / 2], [half, y - 0.035, z + ch / 2], [-half, y - 0.035, z + ch / 2],
       [-half, y + 0.05, z - ch / 2 - 0.02], [half, y + 0.05, z - ch / 2 - 0.02], [half, y + 0.005, z + ch / 2], [-half, y + 0.005, z + ch / 2]], wc, slot);
     for (const sx of [-1, 1]) {
-      B.box(sx * (half + 0.012), y + 0.01, z, 0.024, 0.2, ch + 0.08, PLASTIC, TRIM); // end plates
+      B.box(sx * (half + 0.012), y + 0.01, z, 0.018, 0.125, ch + 0.04, PLASTIC, TRIM); // end plates
       const ux = sx * half * 0.6;
       B.hexa([[ux - 0.02, yb0 - 0.03, z - 0.03], [ux + 0.02, yb0 - 0.03, z - 0.03], [ux + 0.02, yb0 - 0.03, z + 0.12], [ux - 0.02, yb0 - 0.03, z + 0.12],
         [ux - 0.02, y, z - 0.08], [ux + 0.02, y, z - 0.08], [ux + 0.02, y, z + 0.03], [ux - 0.02, y, z + 0.03]], PLASTIC, TRIM);
@@ -645,9 +861,18 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
   // ---- wheels (+ brake calipers, which stay put while the wheels spin)
   const tw = b.tyre ?? Math.min(0.32, 0.17 + wr * 0.32);
   const wx = b.track ?? Math.min(sh.planW(b.axle[0]), sh.planW(b.axle[1])) - tw / 2 - 0.02;
-  if (b.caliper) for (const az of axZ) for (const sx of [-1, 1]) B.box(sx * (wx + tw / 2 - 0.115), wr * 1.36, az - wr * 0.26, 0.05, wr * 0.42, wr * 0.34, b.caliper, TRIM);
-  if (detail) for (const az of axZ) for (const sx of [-1, 1]) B.lathe(sx * (wx + tw / 2 - 0.14), wr, az, 'x', [[wr * 0.5, -0.012], [wr * 0.5, 0.012]], 18, 0x8a8f99, METAL, true); // brake discs
+  if (b.caliper && !b.design) for (const az of axZ) for (const sx of [-1, 1]) B.box(sx * (wx + tw / 2 - 0.115), wr * 1.36, az - wr * 0.26, 0.05, wr * 0.42, wr * 0.34, b.caliper, TRIM);
+  if (detail && !b.design) for (const az of axZ) for (const sx of [-1, 1]) B.lathe(sx * (wx + tw / 2 - 0.14), wr, az, 'x', [[wr * 0.5, -0.012], [wr * 0.5, 0.012]], 18, 0x8a8f99, METAL, true); // brake discs
   const wb = wheelBuilder(wr, tw, b.rim ?? {}, detail);
+  if (b.design) for (const az of axZ) for (const sx of [-1,1]) {
+    const disc = wr * b.rim.size * 0.8, x = wx + tw/2 - 0.078;
+    B.lathe(sx*x,wr,az,'x',[[disc,-0.009*sx],[disc,0.009*sx],[0.42*disc,0.009*sx]],detail?32:16,0x98979b,METAL);
+    B.box(sx*(x+0.014),wr,az-disc*0.855,0.028,disc*0.93,disc*0.29,b.caliper,TRIM);
+    if (detail) for (let i=0; i<20; ++i) {
+      const a=i*Math.PI/10, y=wr+Math.cos(a)*disc*0.86,z=az+Math.sin(a)*disc*0.86;
+      B.lathe(sx*x,y,z,'x',[[0.005,0.01*sx],[0,0.01*sx]],5,DARK,TRIM);
+    }
+  }
   const at = [];
   axZ.forEach((az, i) => { for (const sx of [-1, 1]) at.push([sx * wx, wr, az, i === axZ.length - 1]); });
   if (bakeWheels) for (const [x, y, z] of at) bake(B, wb, x, y, z);
@@ -694,11 +919,37 @@ const TRAFFIC = {
 };
 
 /** Traffic vehicles, keyed by kind id (see traffic.js KINDS). Wheels are baked in. */
+// At a hundred metres group traffic by silhouette. The same matrices place body and lights.
+export function distantGeometry(profile) {
+  const body = new Builder(), lights = new Builder();
+  const box = profile === 'box', bike = profile === 'bike';
+  const belt = box ? 0.86 : bike ? 0.58 : 0.59;
+  body.box(0,belt/2+0.07,0,2,belt-0.14,2,WHITE,PAINT);
+  if (box) body.box(0,0.93,0,1.97,0.14,1.96,0xabb0cc,PAINT);
+  else {
+    const w = bike ? 0.57 : 0.87;
+    body.hexa([[-w,belt,-0.88],[w,belt,-0.88],[w,belt,0.56],[-w,belt,0.56],
+      [-w*0.8,1,-0.47],[w*0.8,1,-0.47],[w*0.8,1,0.19],[-w*0.8,1,0.19]],0x444464,PAINT);
+  }
+  for (const side of [-1,1]) lights.box(0.721*side,box?0.29:belt-0.095,-1.002,0.42,box?0.055:0.078,0.008,TAIL,0);
+  return {body:body.geometry(), lights:lights.geometry()};
+}
+
 export function trafficGeometry(kind) {
   if (TRAFFIC[kind]) return carGeometry(TRAFFIC[kind], { detail: false, bakeWheels: true });
   const B = new Builder(), head = new Builder(), tail = new Builder();
   let hl, hw, tailX, tailY;
   if (kind === 'moto') return motoGeometry();
+  if (kind === 'truck' || kind === 'semi') {
+    const semi = kind === 'semi', back = semi ? -7.94 : -4.49, top = semi ? 4.03 : 3.48;
+    for (const sx of [-1,1]) {
+      B.box(sx*0.594,(1.13+top)/2,back,1.151,top-1.16,0.066,0xcac8da,TRIM);
+      B.box(sx*0.602,(1.18+top)/2,back-0.055,0.046,top-1.25,0.056,0x78788e,METAL);
+      for (let j=0;j<3;j++) B.box(sx*1.086,1.32+j*(top-1.52)/2,back-0.051,0.165,0.07,0.063,PLASTIC,TRIM);
+      B.box(sx*0.68,1.6,back-0.085,0.26,0.047,0.034,0x373542,TRIM);
+    }
+    B.box(0,1.22,back-0.067,2.22,0.075,0.015,0xc74961,TRIM);
+  }
   if (kind === 'semi') {
     // tractor unit up front pulling a long box trailer
     hl = 8.3; hw = 1.27;
@@ -751,6 +1002,9 @@ export function trafficGeometry(kind) {
     const bus = { L: 11.6, W: 2.48, clear: 0.32, wheel: 0.5, axle: [0.22, 0.83], top: [[0, 1.3], [1, 1.3]], nose: 0.08, tail: 0.06, noseLen: 0.025, tailLen: 0.02, chin: 0.02, lift: 0.02, side: 0.4, tumble: 0.01,
       cab: { r0: 0.006, r1: 0.016, f1: 0.975, f0: 0.997, h: 3.05, w: 0.97, gw: 0.985 }, crown: 0.06, step: 0.5 };
     const sh = loftBody(B, bus);
+    sidePatch(B,sh,0.03,0.97,0.98,1.14,0x0b8d94,TRIM,0.024);
+    endStrip(B,sh,-1,0,1.07,0.51,1.19,0x191e2b,TRIM);
+    for (let j=0;j<6;j++) endStrip(B,sh,-1,0,0.72,0.65+j*0.068,0.674+j*0.068,0x727482,METAL,0.024);
     sidePatch(B, sh, 0.012, 0.975, 2.5, 3.0, WHITE, PAINT, 0.01); // painted band above the windows
     for (const sx of [-1, 1]) for (let z = -5.0; z < 4.6; z += 1.2) head.box(sx * 1.235, 2.0, z + 0.5, 0.01, 0.6, 1.0, 0x6b5a3c, 0); // lit cabin
     endStrip(head, sh, 1, 0.62, 1.0, 0.72, 0.86, HEAD, 0, 0.012);
@@ -784,6 +1038,11 @@ function motoGeometry() {
   B.box(0.1, 0.55, -0.62, 0.08, 0.08, 0.5, 0xb8bcc6, METAL); // exhaust
   B.box(0, 0.62, 0.62, 0.05, 0.6, 0.06, 0x8a8f99, METAL); B.box(0, 0.5, -0.45, 0.06, 0.06, 0.6, 0x2a2e36, TRIM); // fork, swingarm
   B.box(0, 1.16, 0.62, 0.26, 0.12, 0.04, 0x26344a, GLASS); // screen
+  for (const side of [-1,1]) {
+    B.lathe(0.093*side,0.31,0.72,'x',[[0.185,side*0.003],[0.072,side*0.003]],14,0xaaaaad,METAL);
+    B.box(0.132*side,0.39,0.67,0.035,0.12,0.086,0xd45e36,TRIM);
+    B.box(0.15*side,0.848,-0.44,0.044,0.064,0.37,WHITE,PAINT);
+  }
   // rider: legs, torso leaning over the tank, arms to the bars, helmet
   const L = 0x1a1b20;
   for (const sx of [-1, 1]) {
@@ -815,7 +1074,8 @@ export const carLookEnv = () => ENV;
 export function slotMaterials(paint, traffic = false) {
   if (!HI) {
     return [
-      new THREE.MeshLambertMaterial({ color: paint ?? 0xffffff, vertexColors: true }),
+      traffic ? new THREE.MeshLambertMaterial({ vertexColors: true })
+        : new THREE.MeshPhongMaterial({ color: paint, vertexColors:true, shininess:39, specular:0x676879 }),
       new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x121a26 }),
       new THREE.MeshLambertMaterial({ vertexColors: true }),
       new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1a1c20 }),
@@ -825,8 +1085,8 @@ export function slotMaterials(paint, traffic = false) {
   return [
     traffic
       ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.3, roughness: 0.45, envMap, envMapIntensity: 1 })
-      : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.24, roughness: 0.31, clearcoat: 1, clearcoatRoughness: 0.09, envMap, envMapIntensity: 1.45 }),
-    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.12, envMap, envMapIntensity: 1.7 }),
+      : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.44, roughness: 0.305, clearcoat: 0.78, clearcoatRoughness: 0.165, envMap, envMapIntensity: 1.06 }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.48, roughness: 0.215, envMap, envMapIntensity: 1.04 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.15, roughness: 0.6, envMap, envMapIntensity: 0.6 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.2, envMap, envMapIntensity: 1.2 }),
   ];

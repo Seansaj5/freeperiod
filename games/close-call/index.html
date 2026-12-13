@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Close Call</title>
+  <title>Close Call · Neon Keys</title>
   <meta name="theme-color" content="#0b1224" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <style>
@@ -21,9 +21,6 @@
     .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 5vh 6vw; pointer-events: none; }
     .screen > * { pointer-events: auto; }
     .screen.menu-bg { background: linear-gradient(90deg, rgba(5, 8, 18, 0.88) 0%, rgba(5, 8, 18, 0.55) 40%, rgba(5, 8, 18, 0) 70%); }
-    .logo { font-family: 'Bungee', sans-serif; font-size: clamp(44px, 7.4vw, 96px); line-height: 0.88; margin: 0 0 6px; letter-spacing: 0.01em; }
-    .logo span { display: block; color: var(--amber); text-shadow: 0 0 28px rgba(255, 176, 32, 0.55); }
-    .tag { color: var(--muted); font-size: 17px; margin: 6px 0 26px; max-width: 420px; line-height: 1.4; }
     .stack { display: flex; flex-direction: column; gap: 10px; width: min(360px, 100%); }
     .btn {
       height: 54px; border-radius: 12px; border: 1px solid var(--line); background: rgba(16, 22, 40, 0.85); font-family: 'Bungee', sans-serif; font-size: 17px;
@@ -126,49 +123,20 @@
     body.seat:not(.touch) .speedo { right: auto; left: 22px; text-align: left; transform: scale(0.82); transform-origin: left bottom; } body.seat:not(.touch) .nitro, body.seat:not(.touch) .revs { margin-left: 0; }
     .count { text-align: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
 
-    /* route picker */
-    .maps { display: flex; flex-direction: column; gap: 10px; }
-    .mapc { position: relative; text-align: left; border-radius: 14px; border: 1px solid var(--line); background: rgba(16, 22, 40, 0.85); padding: 12px 14px 12px 86px; min-height: 76px; transition: border-color 0.12s, transform 0.12s; }
-    .mapc:hover { transform: translateX(3px); border-color: rgba(255, 176, 32, 0.45); }
-    .mapc.on { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 10px 30px -14px rgba(255, 160, 30, 0.8); }
-    .mapc::before { content: ''; position: absolute; left: 10px; top: 10px; bottom: 10px; width: 64px; border-radius: 10px; }
-    .mapc[data-m='city']::before { background: linear-gradient(160deg, #0b1440 0%, #1c2a66 45%, #ffb347 46%, #20160c 60%, #080a12 100%); }
-    .mapc[data-m='coast']::before { background: linear-gradient(170deg, #2c4d8c 0%, #e0884a 42%, #ffd27a 50%, #164a63 52%, #0b2433 100%); }
-    .mapc[data-m='canyon']::before { background: linear-gradient(170deg, #060a1c 0%, #1b2140 40%, #a8461f 41%, #5a2412 70%, #1a0e0a 100%); }
-    .mapc[data-m='alpine']::before { background: linear-gradient(170deg, #22324f 0%, #5d6e8c 38%, #eef3fb 39%, #a9b6c9 60%, #183626 61%, #0d1a14 100%); }
-    .mapc[data-m='storm']::before { background: linear-gradient(165deg, #06090f 0%, #232c3b 36%, #b8c8e0 37%, #1a2230 39%, #ffd49a 55%, #0c1119 68%, #05070b 100%); }
-    .mapc[data-m='keys']::before { background: linear-gradient(172deg, #1d1250 0%, #b03a8c 34%, #ff8a5a 50%, #ffd27a 53%, #1fb8b0 55%, #0e5a6a 74%, #2a1640 100%); }
-    @media (max-height: 860px) { .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .maps .mapc { padding-left: 62px; } .maps .mapc::before { width: 42px; } .maps .mapc b { font-size: 14px; } .maps .mapc small { font-size: 11px; } }
-    .mapc b { display: block; font-family: 'Bungee', sans-serif; font-weight: 400; font-size: 17px; }
-    .mapc span { display: block; font-size: 13px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
-    .mapc small { display: block; font-size: 12px; font-weight: 700; color: var(--green); margin-top: 5px; }
+    /* run settings */
     .lanes .btn { flex: 1; justify-content: center; padding: 0 8px; }
-    /* laptop-height screens: drop the map blurbs so Lanes, Mode and Drive all fit */
-    @media (max-height: 860px) { .mapc span { display: none; } .mapc { min-height: 0; padding-top: 10px; padding-bottom: 10px; } .mapc small { margin-top: 3px; } }
     .lanes .btn small { margin-left: 6px; }
     .seg { display: flex; gap: 6px; }
-    #mp-maps { flex-wrap: wrap; } #mp-maps .btn { flex: 1 1 30%; }
     .seg .btn { flex: 1; justify-content: center; padding: 0 6px; height: 38px; font-size: 12px; }
     #route .panel { width: min(470px, 100%); }
     .panel { max-height: calc(100vh - 24px); overflow-y: auto; }
     @media (max-height: 560px) {
       .screen { padding: 12px 4vw; }
       .panel { padding: 16px; }
-      .mapc span { display: none; }
-      .mapc { min-height: 0; padding: 9px 12px 9px 74px; }
-      .mapc::before { width: 54px; top: 7px; bottom: 7px; }
       .panel h2 { font-size: 19px; margin-bottom: 8px; }
-      .maps { gap: 6px; }
-      .mapc { padding-top: 6px; padding-bottom: 6px; }
-      .mapc b { font-size: 15px; }
       #route .lbl { margin: 8px 0 4px; }
       #r-note { display: none; }
       #route .btn.small, #route .btn { height: 38px; }
-      /* phones sideways: the maps side by side, compact results, a slimmer top bar */
-      .maps { flex-direction: row; grid-template-columns: repeat(6, 1fr); gap: 5px; }
-      .maps .mapc, .mapc { flex: 1; padding: 8px 5px; text-align: center; }
-      .mapc::before, .mapc small { display: none; }
-      .mapc b { font-size: 11.5px; }
       .wallet .pill:not(.acct):last-child { display: none; }
       .ac-note, .o-sub, .tog small { display: none; }
       .ostats { grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -255,21 +223,34 @@
       .nitro { width: 120px; }
     }
   </style>
+  <link rel="stylesheet" href="neon.css?v=keys1">
   <script type="importmap">
     { "imports": {
       "three": "../../lib/three.module.min.js",
       "three/addons/": "../../lib/addons/",
-      "./js/models.js": "./js/models.js?v=20261213",
-      "./js/cabin-kit.js": "./js/cabin-kit.js?v=20261213",
-      "./js/cockpit.js": "./js/cockpit.js?v=20261213"
+      "./js/maps.js": "./js/maps.js?v=keys1",
+      "./js/fx.js": "./js/fx.js?v=keys1",
+      "./js/cars.js": "./js/cars.js?v=keys1",
+      "./js/garage.js": "./js/garage.js?v=keys1",
+      "./js/models.js": "./js/models.js?v=keys1",
+      "./js/interiors.js": "./js/interiors.js?v=keys1",
+      "./js/cabin-kit.js": "./js/cabin-kit.js?v=keys1",
+      "./js/cockpit.js": "./js/cockpit.js?v=keys1",
+      "./js/gauges.js": "./js/gauges.js?v=keys1",
+      "./js/account.js": "./js/account.js?v=keys1",
+      "./js/world.js": "./js/world.js?v=keys1",
+      "./js/scenery.js": "./js/scenery.js?v=keys1",
+      "./js/tuning.js": "./js/tuning.js?v=keys1"
     } }
   </script>
 </head>
 <body>
   <!-- main menu -->
   <section id="menu" class="screen menu-bg">
+    <div class="edition"><i></i> Neon Keys</div>
     <h1 class="logo">CLOSE<span>CALL</span></h1>
-    <p class="tag">Weave through traffic in the city, on the coast and through the canyon. Every near miss builds your combo. Bank it for cash, crash and it's gone.</p>
+    <p class="tag">Thread the gaps. Bank your combo before you crash.</p>
+    <button id="show-car" title="View in garage"><small>Current car</small><strong id="current-name"></strong><span aria-hidden="true">↗</span></button>
     <div class="stack">
       <button class="btn primary" id="b-solo">Drive solo <small id="b-route"></small></button>
       <button class="btn" id="b-mp">Multiplayer <small>up to 8 drivers</small></button>
@@ -281,6 +262,13 @@
 
   <!-- garage -->
   <section id="garage" class="screen hidden">
+    <div id="views" role="group" aria-label="Garage camera">
+      <button data-view="auto" aria-pressed="true">Orbit</button>
+      <button data-view="front">Front</button>
+      <button data-view="side">Side</button>
+      <button data-view="rear">Rear</button>
+      <button data-view="seat">Cockpit</button>
+    </div>
     <div class="panel g-card">
       <div class="g-top">
         <button class="arrow" id="g-prev" aria-label="Previous car">‹</button>
@@ -315,11 +303,11 @@
   </section>
   <div id="qte" class="hidden"></div>
 
-  <!-- route: map + lanes -->
+  <!-- Neon Keys run settings -->
   <section id="route" class="screen menu-bg hidden">
     <div class="panel">
-      <h2>Pick a route</h2>
-      <div class="maps" id="r-maps"></div>
+      <h2>Neon Keys</h2>
+      <div class="run-summary" id="r-best"></div>
       <span class="lbl">Lanes</span>
       <div class="row lanes"><button class="btn small" data-l="2">2 <small>x1.5 cash</small></button><button class="btn small" data-l="3">3 <small>x1.25</small></button><button class="btn small" data-l="4">4 <small>x1</small></button></div>
       <span class="lbl">Mode</span>
@@ -338,8 +326,7 @@
       <h2>Multiplayer</h2>
       <span class="lbl" style="margin-top:0">Your name</span>
       <input class="field" id="mp-name" maxlength="16" spellcheck="false" autocomplete="off" />
-      <span class="lbl">Map and lanes <span style="text-transform:none;letter-spacing:0;font-weight:600">(for quick play and new rooms)</span></span>
-      <div class="seg" id="mp-maps"><button class="btn small" data-mm="city">Night City</button><button class="btn small" data-mm="coast">Sunset Coast</button><button class="btn small" data-mm="canyon">Red Canyon</button><button class="btn small" data-mm="alpine">Alpine Pass</button><button class="btn small" data-mm="storm">Storm City</button><button class="btn small" data-mm="keys">Neon Keys</button></div>
+      <span class="lbl">Neon Keys · lanes <span style="text-transform:none;letter-spacing:0;font-weight:600">(for quick play and new rooms)</span></span>
       <div class="seg" style="margin-top:6px" id="mp-lanes"><button class="btn small" data-ml="2">2 lanes</button><button class="btn small" data-ml="3">3 lanes</button><button class="btn small" data-ml="4">4 lanes</button></div>
       <div class="seg" style="margin-top:6px" id="mp-modes"><button class="btn small" data-mlv="0">Free drive</button><button class="btn small" data-mlv="1">Two lives · x1.5 cash</button></div>
       <div class="stack" style="width:100%;margin-top:16px">
@@ -497,6 +484,6 @@
     <div class="tz sh" id="t-down">−</div><div class="tz sh" id="t-up">+</div><div class="tz sm" id="t-gb">AUTO</div><div class="tz sm" id="t-cam">CAM</div>
   </div>
 
-  <script type="module" src="js/main.js?v=20261213"></script>
+  <script type="module" src="js/main.js?v=keys1"></script>
 </body>
 </html>

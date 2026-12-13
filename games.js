@@ -52,7 +52,7 @@ window.GAMES = [
   {
     id: 'close-call',
     title: 'Close Call',
-    tagline: 'Weave through traffic in a neon city, along a sunset coast and through a red canyon. Near misses build combos, combos buy supercars.',
+    tagline: 'Thread the traffic on Neon Keys. All five cars are yours to drive, paint and tune.',
     url: 'games/close-call/',
     thumb: 'assets/close-call.jpg',
     hero: 'assets/close-call-hero.jpg',
@@ -60,8 +60,8 @@ window.GAMES = [
     previewMp4: 'assets/close-call.mp4',
     tags: ['3D', 'Multiplayer', 'Racing'],
     controls: 'W/S gas & brake · A/D steer · Shift nitro · C camera · H manual (Q/E shift) · Esc pause',
-    accent: '#ffb020',
-    orientation: 'landscape',      // upright, the touch pedals overlap (steer / brake / nitro)
+    accent: '#ff458d',
+    orientation: 'landscape',
     beta: true,
     saveKey: 'closecall.v1',
     joins: true,

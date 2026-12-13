@@ -45,13 +45,38 @@ export class Cockpit {
 
   /** Which car to sit in. The cabin is only built when the view is first used. */
   setCar(spec, paint) { this.pending = { spec, paint }; }
+  // A single small render target follows the selected car. Stop rendering it outside cockpit view.
+  rearView(renderer, scene, now) {
+    if (!this.rear) {
+      this.rear = new THREE.PerspectiveCamera(18, 4.6, 0.4, 2200);
+      this.reflection = new THREE.WebGLRenderTarget(this.hi ? 368 : 184, this.hi ? 80 : 40);
+      this.reflection.texture.repeat.x = -1;
+      this.reflection.texture.offset.x = 1;
+    }
+    const glass = this.cab.mirror.material;
+    if (!glass.map) {
+      glass.map = this.reflection.texture;
+      glass.needsUpdate = true;
+      this.nextRear = 0;
+    }
+    if (now < this.nextRear) return;
+    this.nextRear = now + (this.hi ? 80 : 150);
+    const car = this.car, camera = this.rear;
+    camera.position.set(0, car.userData.roofH - 0.055, -car.userData.hl - 0.15).applyMatrix4(car.matrixWorld);
+    camera.quaternion.copy(car.quaternion);
+    camera.rotateX(-0.035);
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.reflection);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(target);
+  }
   resize() { /* the cabin camera copies the world camera every frame */ }
 
   build() {
     const { spec, paint } = this.pending; this.pending = null;
     if (this.cab) {
       this.scene.remove(this.cab.group);
-      this.cab.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map && o.userData.own) o.material.map.dispose(); if (o.userData.own) o.material.dispose(); } });
+      this.cab.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map && o.userData.own && !o.material.map.isRenderTargetTexture) o.material.map.dispose(); if (o.userData.own) o.material.dispose(); } });
       disposeMaterials(this.cab.mats);
     }
     this.cab = buildCabin(spec, paint, this.hi);
@@ -180,20 +205,19 @@ export class Cockpit {
 
     // --- light: the sky and sun (or moon) as the world has them, street lamps sweeping over, the dials' own glow
     const m = world.map, wh = world.hemi, wd = world.dirLight;
-    this.hemi.color.copy(wh.color); this.hemi.groundColor.copy(wh.groundColor); this.hemi.intensity = wh.intensity * 0.42 + 0.1;
-    this.dir.color.copy(wd.color); this.dir.intensity = wd.intensity * 0.5;
+    this.hemi.color.copy(wh.color); this.hemi.groundColor.copy(wh.groundColor); this.hemi.intensity = wh.intensity * 0.55 + 0.12;
+    this.dir.color.copy(wd.color); this.dir.intensity = wd.intensity * 0.31;
     Q2.copy(car.quaternion).invert();
     this.dir.position.copy(wd.position).normalize().applyQuaternion(Q2).multiplyScalar(8);
-    const tun = world.tunnelK > 0.5, has = tun || !!m.lamps;
+
     for (let i = 0; i < 2; i++) {
       const L = this.lamps[i];
-      if (!has) { L.intensity = 0; continue; }
-      const gap = tun ? 24 : m.lamps.gap, k = Math.ceil((sim.s - 1.5) / gap) + i, dz = k * gap - sim.s;
-      const side = tun ? 0 : m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
-      L.position.set(sim.d - side * (world.road.wall - 2.6), tun ? 5.6 : 11, dz);
+      const gap = m.lamps.gap, k = Math.ceil((sim.s - 1.5) / gap) + i, dz = k * gap - sim.s;
+      const side = k % 2 === 0 ? -1 : 1;
+      L.position.set(sim.d - side * (world.road.wall - 2.6), 11, dz);
       // a lamp lights the cabin through the windscreen as it comes, and the roof cuts it off as it passes overhead
       L.intensity = (this.hi ? 46 : 70) * smooth(-0.6, 3.5, dz) * (1 - smooth(24, 44, dz));
-      L.color.setHex(tun ? (m.look === 'city' ? 0xdff0ff : 0xffc27a) : m.lamps.color);
+      L.color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
     }
     this.glow.intensity = this.hi ? 0.035 : 0.06; // the dials' light on the hands: faint, it sits close to them
   }
@@ -282,15 +306,25 @@ function buildCabin(spec, paint, hi) {
     G.quad([sx * (xB + 0.03), yB, zB - 0.03], [sx * (top2[0]), top2[1], zB - 0.03], [sx * (top2[0]), top2[1], zRear], [sx * (xB + 0.03), yB, zRear], shade(pillar, -0.3), [sx * (hw + 2), yB, zB], 'soft');
   }
   // rear-view mirror
+  const mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.183,0.04), new THREE.MeshBasicMaterial({color:0xe6efff}));
   { const mz = tZ(cab.f1) + 0.07, my = yr - 0.07;
     G.rbox(0, my + 0.03, mz + 0.01, 0.02, 0.04, 0.02, 0.006, dark, 'trim');
     G.rbox(0, my, mz, 0.2, 0.052, 0.02, 0.012, dark, 'trim', 'x');
-    G.quad([-0.092, my - 0.02, mz - 0.0105], [0.092, my - 0.02, mz - 0.0105], [0.092, my + 0.02, mz - 0.0105], [-0.092, my + 0.02, mz - 0.0105], 0x0c1018, [0, my, mz + 1], 'trim'); }
+    mirror.rotation.y = PI;
+    mirror.position.set(0,my,mz-0.011);
+    mirror.userData.own = true;
+    group.add(mirror);
+  }
 
   // ---- the dash: one section from door to door
   const dashP = [[zb + 0.04, yb - 0.004], [zd + 0.09, yd + 0.004], [zd, yd], [zd - 0.012, yd - 0.022], [zd + 0.02, yd - 0.05], [zd + 0.036, yd - 0.18], [zd + 0.02, yd - 0.245], [zd + 0.07, yd - 0.3], [Math.min(zb, zd + 0.3), floorY + 0.22], [zb + 0.04, floorY]];
   const dashCols = [R.dash, R.dash, R.dash, R.panel, R.panel, R.panel, shade(R.panel, -0.2), dark, dark, dark];
   G.slab(dashP, -X, X, (i) => dashCols[i] ?? dark, 'soft');
+  // Piped leather dash edge with interrupted contrast stitching, baked into the interior mesh.
+  G.tube([[-X+0.02,yd-0.018,zd-0.012],[X-0.02,yd-0.018,zd-0.012]],0.003,6,shade(R.dash,0.12),'leather');
+  if (hi) for (let x=-X+0.035; x<X-0.03; x+=0.016) {
+    G.box(x,yd-0.024,zd-0.0125,0.009,0.0015,0.0018,R.accent,'soft');
+  }
   // a trim strip across the passenger side, and a line of light under the brow
   G.rbox(-(X + 0.19) / 2, yd - 0.115, zd + 0.024, X - 0.23, 0.036, 0.012, 0.004, trimCol, trimSlot, 'x');
   if (R.extras.strip) G.box(0, yd - 0.047, zd + 0.006, X * 2 - 0.06, 0.004, 0.004, R.glow, 'glow');
@@ -472,7 +506,7 @@ function buildCabin(spec, paint, hi) {
   const shoulders = [new THREE.Vector3(ex + 0.19, ey - 0.2, ez - 0.07), new THREE.Vector3(ex - 0.19, ey - 0.2, ez - 0.07)];
 
   group.traverse((o) => { o.frustumCulled = false; });
-  return { group, mats, R, eye, clusterAt, cluster, spin: wheel.spin, rimAt: wheel.rimAt, leds: wheel.leds, paddles: wheel.paddles, lever, leverLen, driver, shoulders };
+  return { group, mats, mirror, R, eye, clusterAt, cluster, spin: wheel.spin, rimAt: wheel.rimAt, leds: wheel.leds, paddles: wheel.paddles, lever, leverLen, driver, shoulders };
 }
 
 const PIANO = 0x0b0b0d;
@@ -529,7 +563,15 @@ function buildWheel(R, mats, trimSlot, trimCol, dark, hi) {
   for (const [a0, a1, slot, hex, thick] of arcs) {
     const pts = []; const n = Math.max(2, Math.ceil((a1 - a0) / 4));
     for (let i = 0; i <= n; i++) pts.push(out((a0 + ((a1 - a0) * i) / n) * D));
-    W.tube(pts, tr * thick, 10, hex, slot, { caps: yoke, up: [0, 0, 1] });
+    W.tube(pts, tr * thick, hi ? 14 : 8, hex, slot === 'soft' && thick > 1.05 ? 'leather' : slot, { caps: yoke, up: [0, 0, 1] });
+  }
+  // The seam follows the inner radius, including the flat bottom.
+  if (hi) for (const sign of [-1,1]) for (let deg=52;deg<126;deg+=4) {
+    const stitch = [deg,deg+2.4].map(v => {
+      const [x,y] = out(v*D*sign);
+      return [x*0.953,y*0.953,tr*1.005];
+    });
+    W.tube(stitch,0.0012,4,R.accent,'soft',{caps:false});
   }
   // spokes and hub
   const rh = w.hub === 'trap' ? 0.075 : w.hub === 'sq' ? 0.06 : 0.058, yB = out(PI)[1];
@@ -543,9 +585,13 @@ function buildWheel(R, mats, trimSlot, trimCol, dark, hi) {
   if (w.hub === 'trap') W.rbox(0, -0.012, -0.004, 0.155, 0.105, 0.036, 0.03, R.panel, 'soft');
   else if (w.hub === 'sq') W.rbox(0, -0.01, -0.004, 0.122, 0.118, 0.036, 0.04, R.panel, 'soft');
   else W.at(0, -0.008, -0.012, 0, 0, w.hub === 'hex' ? PI / 6 : 0, () => W.lathe([[0, 0.03], [rh * 0.72, 0.03], [rh * 0.96, 0.02], [rh, 0.004], [rh * 0.9, -0.03], [0, -0.03]], w.hub === 'hex' ? 6 : w.hub === 'tri' ? 3 : 22, R.panel, 'soft'));
-  // the badge in the middle: a plain ring, or the Claude Car's spark
-  if (w.emblem === 'spark') for (let i = 0; i < 12; i++) W.at(0, -0.008, 0.019, 0, 0, (i / 12) * PI * 2 + 0.26, () => W.box(0, i % 2 ? 0.012 : 0.015, 0, 0.004, i % 2 ? 0.012 : 0.018, 0.002, R.accent, 'glow'));
-  else W.at(0, -0.008, 0.016, 0, 0, 0, () => { W.lathe([[0.018, 0], [0.018, 0.005], [0.013, 0.005], [0.013, 0.003]], 16, 0xc8ccd4, 'metal'); W.lathe([[0.013, 0.003], [0, 0.003]], 16, R.accent, 'trim'); });
+  // Enamel medallion with the same hexagonal chrome bezel as the exterior.
+  W.at(0,-0.008,0.016,0,0,0,() => {
+    W.lathe([[0.025,0],[0.023,0.006],[0.019,0.006],[0.019,0.004]],6,0xe1e7f1,'metal');
+    W.lathe([[0.019,0.004],[0,0.004]],6,0x11131a,'trim');
+    for (let j=-1;j<=1;j++) W.at(j*0.007,0,0.005,0,0,-0.35,() =>
+      W.box(0,0,0,0.003,0.018-j*0.004,0.0015,R.accent,'glow'));
+  });
   for (const [x, y, hex, slot, r] of w.buttons || []) W.at(x, y - 0.014, -0.002, 0, 0, 0, () => { W.lathe([[r * 1.25, 0], [r * 1.25, 0.004], [r, 0.004]], 12, 0x2a2d33, 'trim'); W.lathe([[r, 0], [r, 0.007], [r * 0.8, 0.009], [0, 0.009]], 12, hex, slot); });
   const spin = new THREE.Group();
   for (const m of W.meshes(mats)) spin.add(m);

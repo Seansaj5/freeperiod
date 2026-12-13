@@ -16,18 +16,20 @@ A game can be anything with a URL that allows being shown in a frame: a GitHub P
   `games/close-call/server/`, deployed to Render by `render.yaml` (service `freeperiod-closecall`).
   Test locally: `node games/close-call/server/index.js` (port 8787) and open
   `games/close-call/?server=ws://localhost:8787`.
-  Maps (Night City, Sunset Coast, Red Canyon) and lane modes are defined in `js/maps.js`; map scenery is
-  `js/scenery.js`. Sounds are real CC0 recordings from Freesound in `games/close-call/sfx/`
+  Neon Keys is the only route. Its two, three and four lane variants share the scenery in `js/scenery.js`.
+  Everyone starts with Mango RS, Marlin S6, Barracuda 8, Current GT and Solstice R. The migration in
+  `js/garage.js` keeps previous records, maps each old car to a successor and carries over the best stage
+  for each part. The garage supports an orbit camera, three fixed angles and each car’s cockpit.
+  Sounds are real CC0 recordings from Freesound in `games/close-call/sfx/`
   (credits in `sfx/CREDITS.md`; `sfx.json` lists the engine loops by RPM, the loops and the one-shots).
   Two lives mode (`js/wreck.js`): crash twice and the car blows up and flies; x1.5 cash, best run per route.
   Game modes (main.js GAME_MODES): free drive, two lives, hardcore (one life, x2), time attack (checkpoints add time),
-  zen cruise (crashes keep the combo). Five maps (`js/maps.js`, `look` picks the scenery family; Alpine Pass and Storm
-  City are the newest) with weather (`js/weather.js`: rain, snow, fog, lightning; rain makes the road wet and both
-  cut grip) and road works on the shoulder (cones you can knock flying). Hitboxes are exact turned boxes
+  zen cruise (crashes keep the combo). Weather options include rain, snow and fog. Rain and snow
+  reduce grip. Road works add cones you can knock flying. Hitboxes are exact turned boxes
   (`physics.js` boxGap, also used for near misses); traffic leans into lane changes and its box turns with it.
   Settings can show the hitboxes, pick the weather and the camera.
   Accounts (`js/account.js`): the menu shows your Free Period sign-in and saves to it (on its own page the game
-  syncs itself; inside `play.html` the hub does). The owner account gets every car and the Admin panel; online,
+  syncs itself; inside `play.html` the hub does). Only the owner gets the Admin panel. Online,
   the server checks the token with the account server before showing OWNER, and guests can't use the owner's names.
 
 - **horror.exe** lives in `games/horror-exe/`: survivors vs EXE across five zones in two worlds (normal and corrupted,

@@ -34,8 +34,10 @@ function makeCode() {
   }
 }
 
-const MAPS = ['city', 'coast', 'canyon', 'alpine', 'storm', 'keys'];
-const cleanMap = (m) => (MAPS.includes(m) ? m : 'city');
+const MAPS = ['keys'];
+const cleanMap = () => MAPS[0];
+const fleet = new Set(['mango', 'marlin', 'barracuda', 'current', 'solstice']);
+const cleanCar = (id) => fleet.has(id) ? id : 'marlin';
 const cleanLanes = (l) => ([2, 3, 4].includes(l) ? l : 4);
 
 function makeRoom(isPublic, map, lanes) {
@@ -98,7 +100,7 @@ wss.on('connection', (ws) => {
         const map = cleanMap(m.map), lanes = cleanLanes(m.lanes);
         room = [...rooms.values()].filter((r) => r.public && r.map === map && r.lanes === lanes && r.players.size < MAX_PLAYERS).sort((a, b) => b.players.size - a.players.size)[0] || makeRoom(true, map, lanes);
       }
-      me = { id: nextId++, ws, name: guestName(m.name), car: String(m.car || 'pocket').slice(0, 20), color: num(m.color, 0, 0xffffff) | 0, st: null, own: false };
+      me = { id: nextId++, ws, name: guestName(m.name), car: cleanCar(m.car), color: num(m.color, 0, 0xffffff) | 0, st: null, own: false };
       if (m.token) {
         // signed in: drive under the account's name, and the owner gets the OWNER badge (once the account server agrees)
         const p = me, r = room;
@@ -126,7 +128,7 @@ wss.on('connection', (ws) => {
         if (['bank', 'lost', 'crash', 'split', 'boom'].includes(m.k)) broadcast(room, { t: 'ev', id: me.id, k: m.k, p: num(m.p, 0, 1e9) | 0 }, me);
         break;
       case 'car':
-        me.car = String(m.car || me.car).slice(0, 20); me.color = num(m.color, 0, 0xffffff) | 0;
+        me.car = cleanCar(m.car || me.car); me.color = num(m.color, 0, 0xffffff) | 0;
         broadcast(room, { t: 'join', p: info(me) }, me);
         break;
     }

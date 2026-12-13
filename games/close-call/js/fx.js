@@ -4,6 +4,19 @@ import { flareTexture } from './models.js';
 
 const SPARKS = 320, STREAKS = 70;
 
+// Reuse the same tapered plume for all tailpipes. Its blue edges dissipate faster than the core.
+function jet(radius, length) {
+  const g = new THREE.CylinderGeometry(1,1,1,14,9,true);
+  const pos = g.getAttribute('position'), rgba = [];
+  for (let i=0; i<pos.count; ++i) {
+    const t = pos.getY(i)+0.5, r = radius * (0.59+0.48*Math.sin(t*5.5)) * (1-0.46*t);
+    pos.setXYZ(i, pos.getX(i)*r, pos.getZ(i)*r, -t*length);
+    rgba.push(1-0.83*t,1-0.36*t,1,(1-t)**1.5);
+  }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(rgba,4));
+  return g;
+}
+
 export class Fx {
   constructor(scene, camera, hi) {
     this.hi = hi;
@@ -33,8 +46,13 @@ export class Fx {
     this.streaks = new THREE.LineSegments(sg, this.streakMat);
     this.streaks.frustumCulled = false;
     camera.add(this.streaks);
-    this.flameMat = new THREE.MeshBasicMaterial({ color: hi ? new THREE.Color(0.35, 1.0, 2.0) : 0x4fd8ff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.coreMat = new THREE.MeshBasicMaterial({ color: hi ? new THREE.Color(1.6, 1.8, 2.2) : 0xe8fbff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.plume = jet(0.083,0.95);
+    this.core = jet(0.05,0.46);
+    this.halo = new THREE.PlaneGeometry(0.79,0.79);
+    this.flash = new THREE.SphereGeometry(0.09,8,6);
+    const jetMat = { vertexColors:true, transparent:true, side:THREE.DoubleSide, forceSinglePass:true, blending:THREE.AdditiveBlending, depthWrite:false };
+    this.flameMat = new THREE.MeshBasicMaterial({ ...jetMat, color:hi ? new THREE.Color(0.14,0.68,2.1) : 0x36beff, opacity:0.6 });
+    this.coreMat = new THREE.MeshBasicMaterial({ ...jetMat, color:hi ? new THREE.Color(1.8,2.3,2.7) : 0xe8fbff });
     this.popMat = new THREE.MeshBasicMaterial({ color: hi ? new THREE.Color(3, 1.3, 0.4) : 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     this.flareMat = new THREE.MeshBasicMaterial({ map: flareTexture(), color: 0x7fd8ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     this.boostLight = hi ? new THREE.PointLight(0x55c8ff, 0, 9, 1.6) : null;
@@ -47,18 +65,17 @@ export class Fx {
     for (const [x, y, z] of car.userData.exhausts) {
       const f = new THREE.Group();
       f.position.set(x, y, z);
-      // cones with the wide end at the pipe and the tip pointing out of the back (-z)
-      const outer = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1.0, 10).translate(0, 0.5, 0).rotateX(-Math.PI / 2), this.flameMat);
-      const core = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.45, 8).translate(0, 0.225, 0).rotateX(-Math.PI / 2), this.coreMat);
-      const flare = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), this.flareMat);
+      const outer = new THREE.Mesh(this.plume, this.flameMat);
+      const core = new THREE.Mesh(this.core, this.coreMat);
+      const flare = new THREE.Mesh(this.halo, this.flareMat);
       flare.rotation.y = Math.PI;
-      const pop = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), this.popMat);
+      const pop = new THREE.Mesh(this.flash, this.popMat);
       pop.visible = false;
       f.add(outer, core, flare, pop);
       f.userData = { outer, core, flare, pop };
       g.add(f);
     }
-    if (this.boostLight) { this.boostLight.position.set(0, 0.5, -car.userData.hl - 1); g.add(this.boostLight); }
+    if (this.boostLight) { this.boostLight.position.set(0, 0.19, -car.userData.hl - 0.85); g.add(this.boostLight); }
     car.add(g);
     this.flames = g;
     return g;
@@ -151,7 +168,7 @@ export class Fx {
         pop.visible = this.popT > 0;
         if (pop.visible) pop.scale.setScalar(0.6 + Math.random() * 1.2);
       }
-      if (this.boostLight) this.boostLight.intensity = show ? 4 + Math.random() * 3 : (this.popT > 0 ? 4 : 0);
+      if (this.boostLight) this.boostLight.intensity = show ? 2.1 + Math.random() * 0.75 : (this.popT > 0 ? 4 : 0);
     }
   }
 
