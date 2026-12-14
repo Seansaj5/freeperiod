@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { GRAPHICS } from './graphics.js';
 import { pavement } from './pavement.js';
-import { feeder } from './miami.js';
+import { viaduct } from './viaduct.js';
+import { skyOpening, skyClearance, feeder } from './miami.js';
 import { Road } from './road.js';
-import { POLICE, trafficNear, KINDS } from './traffic.js';
+import { POLICE, trafficNear, splitTraffic, KINDS } from './traffic.js';
 import { distantGeometry, trafficGeometry, slotMaterials, lightMaterial, glowMaterial, setCarLook, PAINT } from './models.js';
 import { lerp, rng, smooth } from './util.js';
 import { mapById, solarAngle, sunlight } from './maps.js';
@@ -29,7 +30,10 @@ export class World {
     this.scene.background = new THREE.Color(0x0b1224);
     this.road = null;
     this.chunks = new Map();
-    this.traffic = [];
+    this.stream = [];
+    this.lowerTraffic = [];
+    this.upperTraffic = [];
+    this.traffic = this.lowerTraffic;
     this.trafficCount = 0;
     this.tunnelK = 0;
     this._v = {}; this._p = {};
@@ -326,6 +330,7 @@ export class World {
       asphalt.receiveShadow = this.dirLight.castShadow;
       meshes.push(asphalt);
     }
+    viaduct(this,s0,s1,base,meshes);
     meshes.push(pavement(road, s0, s1, STEP, local, this.matPaint));
     // Only the bay crossings have guardrails. City blocks have a raised kerb.
     if (feats.length) {
@@ -335,6 +340,7 @@ export class World {
         let prev = null;
         for (let r = 0; r < rows; r++) {
           const s = s0 + r * STEP;
+          if (side>0 && skyOpening(road.station(s))) { prev=null; continue; }
           if (!feats.some(f => s >= f.a - 40 && s <= f.b + 40)) { prev = null; continue; }
           const W = road.wallAt(s);
           const cur = [local(s, side * (W + 0.32), 0.48), local(s, side * (W + 0.37), 0.64), local(s, side * (W + 0.32), 0.8), local(s, side * (W + 0.4), 0.83)];
@@ -360,7 +366,7 @@ export class World {
         const s = k * gap;
         const side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
         const W = road.wallAt(s);
-        if (side > 0 && feeder(road.station(s))) continue;
+        if (side > 0 && (feeder(road.station(s)) || skyOpening(road.station(s)) || skyClearance(road.station(s)))) continue;
         road.toWorld(s, side * (W + 0.45), p);
         const rot = p.h + (side > 0 ? 0 : Math.PI);
         for (const pl of [this.poles, this.heads, this.halos]) pl.add(slot, p.x, p.y, p.z, rot);
@@ -369,6 +375,7 @@ export class World {
       }
     }
     for (let s = s0; s < s1; s += 4) for (const side of [-1, 1]) {
+      if (side>0 && skyOpening(road.station(s))) continue;
       if (!feats.some(f => s >= f.a - 40 && s <= f.b + 40)) continue;
       road.toWorld(s, side * (road.wallAt(s) + 0.45), p);
       this.posts.add(slot, p.x, p.y - 0.1, p.z, p.h);
@@ -486,11 +493,12 @@ export class World {
       const E2 = this.checkpointEvery, travelled = s - this.checkpointOffset;
       for (let k = Math.max(1, Math.floor(travelled / E2)); k <= Math.floor((travelled + 500) / E2) && ng < 2; k++) {
         const cs = k * E2 + this.checkpointOffset; if (cs < s - 30) continue;
-        const W = road.wallAt(cs) + 0.6;
-        road.toWorld(cs, 0, p); const base = V.set(p.x - ox, p.y - oy, p.z - oz).clone();
+        const cp = this.activeRoad===road.skyway && road.skyway.contains(cs,road.skyway.offset(cs)) ? road.skyway : road;
+        const W = cp.wallAt(cs) + 0.6;
+        cp.toWorld(cs, 0, p); const base = V.set(p.x - ox, p.y - oy, p.z - oz).clone();
         Q.setFromEuler(E.set(0, p.h + Math.PI, 0)); // facing the driver
         M.compose(V.copy(base).add(new THREE.Vector3(0, 6.6, 0)), Q, S.set(W * 2, 1.4, 1)); this.cpBanner.setMatrixAt(ng, M);
-        for (const sd of [-1, 1]) { if (sd > 0 && feeder(road.station(cs))) continue; road.toWorld(cs, sd * W, p); M.compose(V.set(p.x - ox, p.y - oy + 3.6, p.z - oz), Q, S.set(0.5, 7.2, 0.5)); this.cpFrame.setMatrixAt(nfr++, M); }
+        for (const sd of [-1, 1]) { if (sd > 0 && (feeder(road.station(cs)) || skyOpening(road.station(cs)))) continue; cp.toWorld(cs, sd * W, p); M.compose(V.set(p.x - ox, p.y - oy + 3.6, p.z - oz), Q, S.set(0.5, 7.2, 0.5)); this.cpFrame.setMatrixAt(nfr++, M); }
         M.compose(V.copy(base).add(new THREE.Vector3(0, 7.45, 0)), Q, S.set(W * 2 + 0.6, 0.3, 0.5)); this.cpFrame.setMatrixAt(nfr++, M);
         ng++;
       }
@@ -526,10 +534,17 @@ export class World {
 
   // ---------- traffic ----------
 
-  /** Draw traffic near s at time t. Returns the list (also kept on this.traffic / this.trafficCount). */
-  updateTraffic(t, s, skipMask = 0, rampCar = null) {
-    const n = trafficNear(this.road, this.density, t, s - 120, s + 560, this.traffic, skipMask);
-    this.trafficCount = n;
+  selectTraffic(upper) {
+    this.activeRoad = upper ? this.road.skyway : this.road;
+    this.traffic = upper ? this.upperTraffic : this.lowerTraffic;
+    this.trafficCount = this.traffic.length;
+    return this.traffic;
+  }
+
+  updateTraffic(t, s, skipMask = 0, rampCar = null, upper = false) {
+    const n = trafficNear(this.road, this.density, t, s - 120, s + 560, this.stream, skipMask);
+    splitTraffic(this.road,this.stream,n,this.lowerTraffic,this.upperTraffic);
+    this.selectTraffic(upper);
     // place instances relative to a local origin so far-away coordinates do not jitter
     const o = this.road.center(s, this._v);
     const ox = o.x, oy = o.y, oz = o.z;
@@ -543,18 +558,22 @@ export class World {
     const p = this._p;
     let sh = 0, bl = 0, cop = 0;
     for (let i = 0; i < n; i++) {
-      const c = this.traffic[i];
+      const c = this.stream[i];
       // The destination stream is a different lane of traffic. During
       // assisted travel, never draw another vehicle through the camera
       // or the player's cabin. Keep its slot for the merge clearance test.
-      if (rampCar && Math.abs(c.d-rampCar.d)<rampCar.hw+c.hw+0.15 &&
-          c.s>s-c.hl-14 && c.s<s+c.hl+rampCar.hl+1) continue;
+      if (rampCar && c.s>s-c.hl-14 && c.s<s+c.hl+rampCar.hl+1) {
+        const lateral=c.d+(c.upper ? this.road.skyway.offset(c.s) : 0);
+        const playerD=rampCar.d+(rampCar.skyway ? rampCar.skyway.offset(s) : 0);
+        if(Math.abs(lateral-playerD)<rampCar.hw+c.hw+0.15) continue;
+      }
       const model = this.tMeshes[c.kind];
       const far = Math.abs(c.s - s) > this.graphics.trafficDistance;
       const m = far ? model.far : model;
       if (m.used >= m.n) continue;
-      this.road.toWorld(c.s, c.d, p);
-      Q.setFromEuler(E.set(-Math.atan(this.road.grade(c.s)), p.h + (c.yaw || 0), c.roll));
+      const deck=c.upper ? this.road.skyway : this.road;
+      deck.toWorld(c.s, c.d, p);
+      Q.setFromEuler(E.set(-Math.atan(deck.grade(c.s)), p.h + (c.yaw || 0), c.roll));
       V.set(p.x - ox, p.y - oy, p.z - oz);
       M.compose(V, Q, far ? S2.set(c.hw,model.height,c.hl) : S1);
       M.toArray(m.matrix.array, m.used * 16);
@@ -642,7 +661,7 @@ export class World {
     this.updateLighting(cycleSeconds);
     // Follow the road with a small shadow camera, centered just ahead of the car.
     if (this.dirLight.castShadow) {
-      const p = this.road.center(s + 20, this._v);
+      const p = (this.activeRoad || this.road).center(s + 20, this._v);
       this.dirLight.target.position.set(p.x, p.y, p.z);
     }
     this.dirLight.position.copy(this.dirLight.target.position).addScaledVector(this.lightDirection, 120);
@@ -653,7 +672,8 @@ export class World {
     const gap = m.lamps.gap, k0 = Math.round(s / gap) - Math.floor((this.lamps.length - 1) / 2);
     for (let i = 0; i < this.lamps.length; i++) {
       const k = k0 + i, side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
-      this.road.toWorld(k * gap, side * (this.road.wallAt(k * gap) + 0.45 - LAMP_IN), p);
+      const deck=this.activeRoad || this.road;
+      deck.toWorld(k * gap, side * (deck.wallAt(k * gap) + 0.45 - LAMP_IN), p);
       this.lamps[i].position.set(p.x, p.y + LAMP_Y - 0.6, p.z);
       this.lamps[i].intensity = side > 0 && feeder(this.road.station(k * gap)) ? 0 : m.lamps.power * this.lampStrength;
       this.lamps[i].color.setHex(side < 0 ? 0x56dcff : m.lamps.color);

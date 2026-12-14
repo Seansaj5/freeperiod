@@ -18,7 +18,7 @@ export function loadGarage(save) {
   if (save.keysEdition !== 1) {
     // When several cars map to one, keep the best stage of each part and prefer the selected paint.
     for (const id of fleet) {
-      const ids = [...previous[id]].sort((a,b) => Number(b === save.car) - Number(a === save.car));
+      const ids = [...(previous[id] || [])].sort((a,b) => Number(b === save.car) - Number(a === save.car));
       const paint = ids.map(old => save.paint[old]).find(Number.isInteger);
       if (paint != null) save.paint[id] ??= paint;
       const levels = tuneOf(save, id);
@@ -32,6 +32,6 @@ export function loadGarage(save) {
     }
     save.keysEdition = 1;
   }
-  if (!fleet.includes(save.car)) save.car = fleet.find(id => previous[id].includes(save.car)) || DEFAULT_CAR;
+  if (!fleet.includes(save.car)) save.car = fleet.find(id => previous[id]?.includes(save.car)) || DEFAULT_CAR;
   save.owned = [...fleet];
 }

@@ -11,6 +11,9 @@ const themes={
   eight:{pin:0.019,hip:0.039,waist:0.043,roll:0.044,lip:0.044,trim:0xffb55c,front:0.258,back:0.232},
   arc:  {pin:0.034,hip:0.027,waist:0.044,roll:0.058,lip:0.027,trim:0x6fe2ff,front:0.363,back:0.278},
   r:    {pin:0.076,hip:0.061,waist:0.066,roll:0.064,lip:0.036,trim:0xff6836,front:0.409,back:0.285},
+  wedge:  {pin:0.022,hip:0.024,waist:0.029,roll:0.03,lip:0.039,trim:0xff924a,front:0.261,back:0.201},
+  utility:{pin:0.017,hip:0.035,waist:0.027,roll:0.046,lip:0.057,trim:0xc1c6cf,front:0.25,back:0.19},
+  aero:   {pin:0.091,hip:0.078,waist:0.083,roll:0.053,lip:0.041,trim:0xc5ff35,front:0.418,back:0.337},
 };
 const bell=(t,center,w)=>Math.exp(-(((t-center)/w)**2));
 const levels=[0,0.036,0.085,0.122,0.16,0.24,0.37,0.51,0.62,0.71,0.773,0.804,0.842,0.902,0.955,0.983,1];
@@ -117,8 +120,8 @@ function body(B,C) {
 function flanks(B,C) {
   const {id,L,hl,side,hw,style,axZ,R}=C;
   const a=(axZ[0]+hl+R+0.009)/L, e=(axZ[1]+hl-R-0.009)/L;
-  const fast=id==='r', classic=id==='eight',ev=id==='arc';
-  const split=ev?0.444:0, end=e-(fast||ev?0.025:classic?0.069:0.057), start=fast?0.441:Math.max(a+0.023,end-(classic?1.45:1.38)/L);
+  const fast=id==='r'||id==='aero', classic=id==='eight',ev=id==='arc';
+  const split=ev||id==='utility'?0.444:0, end=e-(fast||ev?0.025:classic?0.069:0.057), start=fast?0.441:Math.max(a+0.023,end-(classic?1.45:1.38)/L);
   for (const s of sides) {
     const S=(t,v,d=0.0075)=>side(t,v,s,d);
     const ctr=[-s*4,0.4,0];
@@ -173,7 +176,7 @@ function flanks(B,C) {
 // has a separate rising lower edge, quarter lights and rubber window channels.
 function greenhouse(B,windows,C) {
   const {id,b,z,hw,deck,side,start,hi}=C,c=b.cab;
-  const wagon=id==='arc', hatch=id==='rally', exotic=id==='r', coupe=id==='six';
+  const wagon=id==='arc'||id==='utility', hatch=id==='rally', exotic=id==='r'||id==='aero', coupe=id==='six';
   const rear=Math.max(start,c.r0), front=c.f0;
   const r1=c.r1+(hatch?0.016:0),f1=c.f1;
   const mid=(r1+f1)/2, span=(f1-r1)/2;
@@ -272,6 +275,36 @@ function greenhouse(B,windows,C) {
     pod(B,TRIM,graphite,roof(rear+0.012,0,1,0.019),[0.032,0.024,0.021],10);
   }
   if(!exotic) pod(B,TRIM,graphite,roof(r1+0.037,0,1,0.023),[0.026,0.058,0.098],12,0.82,-0.035);
+  // Stamped rear sun shades, a raised luggage rack, and a ram-air duct
+  // follow the roof curvature. All three disappear with the cabin in seat view.
+  if(id==='wedge') {
+    for(let i=0;i<7;i++){
+      const t=mix(rear+0.016,r1-0.033,i/6);
+      const slat=(u,v)=>roof(t+0.024*v,u*0.854,1,0.012+0.048*(1-v));
+      grid(B,TRIM,ink,[0,-2,z(t)],seq(16,-1,1),1,slat);
+      rail(B,TRIM,graphite,seq(16,-1,1).map(u=>slat(u,0)),0.008,4);
+    }
+    for(const s of sides) rail(B,TRIM,ink,seq(14,rear+0.01,r1).map(t=>roof(t,0.81,s,0.024)),0.016);
+  }
+  if(id==='utility'){
+    for(const t of [r1+0.062,f1-0.069]){
+      for(const s of sides) pod(B,TRIM,graphite,roof(t,0.918,s,0.043),[0.052,0.058,0.093],10,0.61);
+      rail(B,METAL,0x89939f,seq(16,-1,1).map(u=>roof(t,u,1,0.085)),0.033,8,0.68);
+    }
+  }
+  if(id==='aero'){
+    const inlet=(u,v)=>roof(0.25+v*0.25,Math.sin(u)*(0.134+0.167*v),1,
+      -0.012+(0.041+0.099*v)*Math.cos(u));
+    const arc=seq(20,-Math.PI/2,Math.PI/2);
+    grid(B,PAINT,white,[0,0,0],arc,16,inlet);
+    grid(B,TRIM,ink,[0,1,-1],arc,1,(u,v)=>blend(inlet(u,1),roof(0.5,0,1,0.004),v));
+    rail(B,TRIM,graphite,arc.map(u=>inlet(u,1)),0.012);
+    for(const side of sides) {
+      const fin=(t,v)=>roof(t,0.835+v*0.035,side,0.133*(1-ease((t-0.13)/0.289))*v+0.006);
+      grid(B,TRIM,graphite,[0,0,0],seq(12,0.143,0.412),1,fin);
+      rail(B,TRIM,C.style.trim,seq(12,0.143,0.412).map(t=>fin(t,1)),0.007);
+    }
+  }
   if(exotic){
     for(let i=0;i<8;i++) {
       const t=rear+0.012+i*0.033;
@@ -285,7 +318,7 @@ function greenhouse(B,windows,C) {
 
 function aero(B,tail,C) {
   const {b,id,hw,deck,z,end,start,hi}=C;
-  const isR=id==='r', eight=id==='eight', hatch=id==='rally', wagon=id==='arc';
+  const isR=id==='r'||id==='aero', eight=id==='eight', hatch=id==='rally', wagon=id==='arc'||id==='utility';
   for(const s of sides){
     const a=b.cab.f0+0.007;
     const ridge=(t,v)=>deck(t,mix(isR?0.78:0.711,isR?0.42:0.546,(t-a)/(end-a))+v*0.038,s,
@@ -307,11 +340,38 @@ function aero(B,tail,C) {
       }
     }
   }
+  for(const s of sides) {
+    if(id==='utility'){
+      const {axZ,wr,R,L,hl,side,foot,belt}=C;
+      for(const center of axZ){
+        const flare=(u,v)=>{
+          const r=R+v*0.052, t=(center+hl+r*Math.cos(u))/L;
+          return side(t,(wr+r*Math.sin(u)-foot(t))/(belt(t)-foot(t)),s,0.015+0.018*(1-v));
+        };
+        grid(B,TRIM,graphite,[-s,0,0],38,3,(u,v)=>flare(u*Math.PI,v));
+        rail(B,TRIM,ink,seq(30,0,Math.PI).map(u=>flare(u,1)),0.008,4);
+      }
+      const step=axZ[1]-axZ[0]-2*R;
+      pod(B,TRIM,ink,[s*hw,0.21,0],[0.094,0.046,step/2],16,0.39);
+      for(const j of [0,1,2]) B.box((hw+0.02*j)*s,0.254,0,0.012,0.009,step*0.9,silver,METAL);
+    }
+    if(id==='wedge'){
+      // Recessed headlamp covers and two-tone rocker trim.
+      const cover=(u,v)=>deck(0.818+v*0.102,0.49+u*0.34,s,0.009);
+      grid(B,PAINT,white,[0,-1,0],9,6,cover);
+      for(const v of [0,1]){
+        rail(B,TRIM,ink,seq(12).map(u=>cover(u,v)),0.004);
+        rail(B,TRIM,ink,seq(9).map(u=>cover(v,u)),0.004);
+      }
+      for(const v of [0.58,0.615]) rail(B,TRIM,v===0.58?graphite:ink,
+        seq(24,0.273,0.697).map(t=>C.side(t,v,s,0.009)),0.009);
+    }
+  }
   // Airfoil sections with a curved trailing edge and a brake strip let into the lip.
   const high=hatch||wagon, wing=b.wing;
   const t=wing?0.082:high?b.cab.r1+0.02:start+0.028;
-  const Z=z(t), W=hw*(high?b.cab.w*1.012:wing?0.875:0.879);
-  const Y=high?b.cab.h+0.032:deck(t,0)[1]+(wing?0.177:eight?0.061:0.049);
+  const Z=z(t), W=hw*(id==='aero'?0.971:high?b.cab.w*1.012:wing?0.875:0.879);
+  const Y=high?b.cab.h+0.032:deck(t,0)[1]+(id==='aero'?0.296:wing?0.177:eight?0.061:0.049);
   const depth=high?0.251:wing?0.214:0.153;
   const profile=[[0,0],[0.29,-0.026],[0.87,-0.04],[1,-0.033],[0.96,-0.021],[0.68,-0.011],[0.05,0.021],[0,0.015],[0,0]];
   const P=(u,v,h)=>[W*u,Y+h+u*u*(wing?0.034:high?-0.056:-0.011),Z+depth*(v-(high?0.94:0.53))+0.072*u*u];

@@ -3,6 +3,8 @@
 // existing 2/3/4 room setting picks a start, so old saves and room codes work.
 import { smooth } from './util.js';
 
+export const LANE_W = 3.75;
+export const SHOULDER = 1.1;
 export const CIRCUIT = 5760;
 export const ENTRY = { 2: 0, 3: 1280, 4: 2400 };
 export const DISTRICTS = [
@@ -17,7 +19,7 @@ export const DISTRICTS = [
 export const SIGNALS = [732, 1004, 1304, 2756, 3164, 5624];
 export const MOVERS = [2978, 3278];
 // Leave room for the player to pull away before the first sign.
-export const districtSign = d => d.at + ({ocean:398, port:242, downtown:240}[d.id] ?? 44);
+export const districtSign = d => d.at + ({ocean:398, port:110, downtown:240}[d.id] ?? 44);
 export const BRIDGES = [
   { a: 1504, b: 2192, rise: 10 },
   { a: 4560, b: 5024, rise: 2.6 },
@@ -34,9 +36,16 @@ export const TAPERS = [
 // All other exits share the same split as the departing traffic stream.
 export const RAMPS = [{ a: 640, from: 2, to: 1, bypass: true, dest: 2544, name: 'Downtown' }, ...TAPERS];
 export const EXITS = RAMPS.filter(t => t.dest);
-const overhead = [...SIGNALS, ...MOVERS, ...DISTRICTS.map(districtSign),
+// This junction is continuous. Both levels use the same stations, so
+// changing levels never jumps time, mileage or a scoring gate.
+export const SKY = { a:1728, b:2320, fork:56, rise:10.8, name:'Biscayne Skyway' };
+export const skyDistance = x => Math.min(x-SKY.a,SKY.b-x);
+export const skyOpening = x => skyDistance(x)>=0 && skyDistance(x)<SKY.fork;
+export const skyApproach = x => x>=SKY.a-240 && x<=SKY.a+44;
+export const skyClearance = x => x>=SKY.b-152 && x<=SKY.b+12;
+const overhead = [SKY.a-64, SKY.b, ...SIGNALS, ...MOVERS, ...DISTRICTS.map(districtSign),
   ...EXITS.map(t=>t.a-128), ...EXITS.filter(t=>!t.bypass).map(t=>t.a+16)];
-export const clearForGantry = x => !feeder(x) && overhead.every(at => Math.abs(x-at) > 35);
+export const clearForGantry = x => !feeder(x) && skyDistance(x)<-12 && overhead.every(at => Math.abs(x-at) > 35);
 
 export const station = s => s - CIRCUIT * Math.floor(s / CIRCUIT);
 export function district(x) {

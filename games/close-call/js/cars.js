@@ -24,6 +24,19 @@ export const CARS = [
     },
   },
   {
+    id:'cove',name:'Cove 92',cls:'Retro coupe',motor:'2.0 L turbo four',trait:'Light and agile',
+    price:32500,top:281,accel:11.1,brake:22.5,grip:1.39,color:0xff4676,
+    engine:{voice:'i4',pitch:1.27,turbo:true},
+    body:{
+      ...road,design:'wedge',L:4.32,W:1.829,clear:0.113,wheel:0.316,axle:[0.181,0.787],
+      nose:0.183,tail:0.103,flare:[0.059,0.067],fender:[0.052,0.06],tumble:0.028,
+      top:[[0,0.822],[0.118,0.878],[0.304,0.866],[0.608,0.797],[0.803,0.714],[1,0.538]],
+      cab:{r0:0.101,r1:0.336,f1:0.526,f0:0.724,h:1.274,w:0.709,gw:0.858,b:0.381,fast:0.16},
+      grille:[0.39,0.188,0.444],tly:[0.544,0.799],tlx:[0.397,0.803],plateY:0.44,
+      rim:{spokes:14,size:0.676,sweep:0.28,color:0xcac9bf,cap:black},caliper:0xe83044,exhaust:'dual',exR:0.053,exY:0.224,
+    },
+  },
+  {
     id:'marlin', name:'Marlin S6', cls:'Street coupe', motor:'3.2 L turbo six', trait:'Balanced grip',
     price:42000, top:302, accel:11.4, brake:24, grip:1.27, color:0x12d2c5,
     engine:{voice:'i6', pitch:1.07, turbo:true},
@@ -72,7 +85,21 @@ export const CARS = [
     },
   },
   {
-    id:'solstice',name:'Solstice R',cls:'Mid-engine exotic',motor:'4.0 L twin turbo V8',trait:'Highest top speed',
+    id:'atlas',name:'Atlas XR',cls:'Sport SUV',motor:'4.4 L turbo V8',trait:'Stable at speed',
+    price:81000,top:313,accel:12.6,brake:25,grip:1.115,color:0x507af7,
+    engine:{voice:'v8',pitch:0.91,turbo:true},
+    body:{
+      ...road,design:'utility',L:4.918,W:2.011,clear:0.194,wheel:0.397,axle:[0.19,0.805],
+      nose:0.148,tail:0.102,flare:[0.078,0.071],fender:[0.041,0.051],tumble:0.027,
+      top:[[0,1.061],[0.111,1.118],[0.371,1.07],[0.692,1.033],[0.924,0.979],[1,0.918]],
+      cab:{r0:0.036,r1:0.152,f1:0.579,f0:0.781,h:1.709,w:0.803,gw:0.899,b:0.428,fast:0.26},
+      roofCol:black,roofSpoiler:true,beltChrome:true,grille:[0.41,0.273,0.71],
+      tly:[0.676,0.962],tlx:[0.37,0.894],plateY:0.548,
+      rim:{spokes:6,fork:0.183,size:0.693,color:0x5b6274,cap:black},caliper:0xffac2d,exhaust:'dual',exR:0.071,exY:0.316,
+    },
+  },
+  {
+    id:'solstice',name:'Solstice R',cls:'Mid-engine exotic',motor:'4.0 L twin turbo V8',trait:'Mid-engine balance',
     price:98000,top:367,accel:13.3,brake:29.5,grip:1.233,color:0xff5422,
     engine:{voice:'v8',pitch:1.29,turbo:true},
     body:{
@@ -85,6 +112,19 @@ export const CARS = [
       tails:{lens:[blade(0.179,0.568,0.876,0.602,0.139)],lit:[blade(0.213,0.674,0.86,0.708,0.025),blade(0.484,0.607,0.861,0.692,0.018),blade(0.387,0.595,0.487,0.607,0.018)]},
       tly:[0.567,0.728], tlx:[0.24,0.875],plateY:0.4,
       rim:{spokes:7, fork:0.102, sweep:0.09, size:0.765,color:0xb79c71,cap:black},caliper:0xff4f19,exhaust:'dual',exR:0.072,exY:0.418,
+    },
+  },
+  {
+    id:'vela',name:'Vela LM',cls:'Track hypercar',motor:'3.8 L twin turbo V8',trait:'Highest top speed',
+    price:146000,top:386,accel:13.8,brake:30.8,grip:1.168,color:0x91f344,
+    engine:{voice:'v8',pitch:1.46,turbo:true},
+    body:{
+      ...road,design:'aero',L:4.771,W:2.047,clear:0.081,wheel:0.362,axle:[0.212,0.793],
+      nose:0.267,noseLen:0.193,tail:0.161,flare:[0.094,0.128],fender:[0.139,0.137],hoodCrown:0.004,tumble:0.047,
+      top:[[0,0.729],[0.117,0.819],[0.228,0.793],[0.483,0.713],[0.777,0.641],[0.9,0.555],[1,0.437]],
+      cab:{r0:0.103,r1:0.391,f1:0.544,f0:0.804,h:1.145,w:0.585,gw:0.754,fast:0.09,rearGlass:false},
+      roofCol:black,grille:false,wing:true,tly:[0.539,0.69],tlx:[0.137,0.917],plateY:0.37,
+      rim:{spokes:9,sweep:0.13,size:0.786,color:0x444854,cap:black},caliper:0xdbfc20,exhaust:'dual',exR:0.068,exY:0.412,
     },
   },
 ];

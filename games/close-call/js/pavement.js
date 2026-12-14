@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LANE_W } from './road.js';
-import { feeder, slipOffset, SIGNALS, TAPERS, EXITS, SLIP } from './miami.js';
+import { skyOpening, feeder, slipOffset, SIGNALS, TAPERS, EXITS, SLIP } from './miami.js';
 import { triMesh } from './gfx.js';
 
 const white = [0.69, 0.67, 0.66], amber = [1, 0.48, 0.044], stud = [1.15, 1.24, 1.39];
@@ -22,9 +22,11 @@ export function pavement(road, s0, s1, step, local, material) {
     const x = road.station(s), ramp = feeder(x + step/2);
     for (const sign of [-1, 1]) {
       const d = sign * a, f = sign * b;
-      if (sign < 0 || !ramp || s%8 === 0) stripe(s, e, d, f, 0.145, sign < 0 ? amber : white);
+      const opening=sign>0 && skyOpening(x+step/2);
+      if (sign < 0 || (!ramp && !opening) || s%8 === 0) stripe(s, e, d, f, 0.145, sign < 0 ? amber : white);
       if (s % 8 === 0) stripe(s, s+0.21, d+0.26*sign, d+0.26*sign, 0.115, amber, 0.026);
       const l = sign * road.wallAt(s), r = sign * road.wallAt(e);
+      if (opening) continue;
       if (ramp && sign > 0) {
         const p = a - LANE_W / 2 + slipOffset(x, ramp);
         const q = b - LANE_W / 2 + slipOffset(x + step, ramp);

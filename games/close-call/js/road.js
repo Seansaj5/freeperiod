@@ -2,11 +2,11 @@
 //   s = metres along the road, d = metres sideways from the centre line (+ is right).
 // Bends, width and bridges depend on the route, so every player in a
 // multiplayer room gets exactly the same road.
+import { Skyway } from './skyway.js';
 import { hash, smooth } from './util.js';
-import { BRIDGES, CIRCUIT, ENTRY, TAPERS, RAMPS, SLIP, clearForGantry, curvature, district, laneWidthCount, station } from './miami.js';
+import { LANE_W, SHOULDER, BRIDGES, CIRCUIT, ENTRY, TAPERS, RAMPS, SLIP, clearForGantry, curvature, district, laneWidthCount, station } from './miami.js';
 
-export const LANE_W = 3.75;
-export const SHOULDER = 1.1;
+export { LANE_W, SHOULDER };
 
 export class Road {
   /** map: a MAPS entry (maps.js); lanes: 2..4 */
@@ -15,6 +15,7 @@ export class Road {
     this.map = map;
     this.lanes = lanes;
     this.offset = ENTRY[lanes];
+    this.skyway = new Skyway(this);
     // samples every metre: centre line x, z, heading and height
     this.cap = 1 << 16;
     for (const k of ['X', 'Z', 'H', 'Y']) this[k] = new Float64Array(this.cap);

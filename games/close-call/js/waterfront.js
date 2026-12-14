@@ -2,7 +2,7 @@
 // fog, daylight and camera origin, including the opposite shore of the bay.
 import * as THREE from 'three';
 import { mergeGeos } from './gfx.js';
-import { feeder, slipOffset, RAMPS, SLIP, SLIP_WIDTH } from './miami.js';
+import { feeder, slipOffset, skyClearance, RAMPS, SLIP, SLIP_WIDTH } from './miami.js';
 import { LANE_W, SHOULDER } from './road.js';
 import { hash } from './util.js';
 
@@ -210,6 +210,19 @@ export class Waterfront {
         this.garden.add(slot,p.x,p.y-0.08,p.z,p.h,1.5,1.52,2.42);
         if (!near && !ramp && island && j%2===0)
           block(s,edge+65,p.y-0.75,0.25+random(s,11)*0.39,0.72,j%3);
+      }
+      if (skyClearance(station)) {
+        // Follow the taper instead of planting a straight row across the landing.
+        const off=Math.max(8,road.skyway.offset(s)+11-edge);
+        const p=at(s,edge+off);
+        sc.palms.add(slot,p.x,p.y-0.32,p.z,0.79*j,0.92,0.97+random(s,21)*0.36,0.92);
+        this.garden.add(slot,p.x,p.y-0.11,p.z,p.h+road.skyway.heading(s),1.15,1.26,1.84);
+        shade(s,1,off,2,8);
+        if(j%2 && off<23) {
+          const q=at(s,edge+off+10);
+          this.kiosk.add(slot,q.x,q.y-0.2,q.z,q.h+Math.PI/2);
+          shade(s,1,off+10,5.2,9);
+        }
       }
       if (ramp && !near && j%2===0) {
         const offset=gap+10;

@@ -5,7 +5,8 @@
 // stay clear for the whole move, which is worked out from the same formula.
 import { hash } from './util.js';
 import { LANE_W } from './road.js';
-import { feeder, SLIP, slipOffset } from './miami.js';
+import { skyWidth } from './skyway.js';
+import { SKY, skyDistance, feeder, SLIP, slipOffset } from './miami.js';
 
 // Four continuous slot streams. A stream only appears where its lane is
 // present, joining and exiting at the same stations for every player.
@@ -125,10 +126,15 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
       const r2 = hash(seed + 11, L, k);
       const kind = pickKind(L, hash(seed + 23, L, k));
       let man = 0, blink = 0, dman = 0;
+      const upper=L===2 && hash(seed+287,L,k)<0.64;
+      const x=road.station(s);
       // overtaking: pull out into the faster lane on the left, then back
       if (L > 0 && KINDS[kind].ot && !(skipMask & (1 << (L - 1)))) {
         const ph = hash(seed + 51, L, k) * MAN_P, w = Math.floor((t + ph) / MAN_P), t0 = w * MAN_P - ph, tau = t - t0;
-        if (tau < MAN_T && hash(seed + 53, L * 977 + k, w) < MAN_Q &&
+        // Commit before the turn so a passing car cannot jump levels
+        // midway through a lane change.
+        const crossing=upper && x-v*tau-8<SKY.b && x+v*(MAN_T-tau)+8>SKY.a;
+        if (!crossing && tau < MAN_T && hash(seed + 53, L * 977 + k, w) < MAN_Q &&
             road.lanesAt(s - v * tau - SLIP) > L && road.lanesAt(s + v * (MAN_T - tau) + SLIP) > L &&
             clearFor(seed, set, density, L, k, L - 1, t0, t0 + MAN_T)) {
           man = smooth01(1.5, 3.5, tau) - smooth01(7.6, 9.6, tau);
@@ -140,6 +146,7 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
       }
       const o = out[n] || (out[n] = {});
       o.id = k * 4 + L;
+      o.upper = upper && skyDistance(x)>=0;
       o.lane = L;
       o.s = s;
       const rhythm=phase(seed,L,k,t);
@@ -161,6 +168,10 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
       const next=feeder(road.station(s+22));
       if (next?.dest && !next.bypass && L===next.from-1 && Math.floor(t*2.7)%2===0) blink=1;
       if (Math.abs(slope) > 0.05 && Math.floor(t * 2.7) % 2 === 0) blink = Math.sign(slope);
+      if (upper && Math.floor(t*2.7)%2===0) {
+        if (x>=SKY.a-44 && x<SKY.a+65) blink=1;
+        if (x>SKY.b-100 && x<SKY.b) blink=-1;
+      }
       o.blink = blink;
       o.kind = kind;
       o.hl = KINDS[kind].hl;
@@ -171,4 +182,19 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
     }
   }
   return n;
+}
+
+// Render both decks, but only hand vehicles on the player's deck to the
+// collision, drafting and scoring systems. Slots stay intact at each end.
+export function splitTraffic(road,cars,count,lower,higher) {
+  lower.length=higher.length=0;
+  for (let i=0;i<count;i++) {
+    const c=cars[i];
+    if (!c.upper) { lower.push(c); continue; }
+    const x=road.station(c.s), side=c.id & 4 ? 1 : -1;
+    c.d-=road.halfAt(c.s)-LANE_W/2;
+    c.d+=side*(skyWidth(x)-LANE_W/2);
+    c.yaw=-Math.atan(side*(skyWidth(x+0.5)-skyWidth(x-0.5)));
+    higher.push(c);
+  }
 }

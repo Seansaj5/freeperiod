@@ -36,7 +36,7 @@ function makeCode() {
 
 const MAPS = ['keys'];
 const cleanMap = () => MAPS[0];
-const fleet = new Set(['mango', 'marlin', 'barracuda', 'current', 'solstice']);
+const fleet = new Set(['mango', 'marlin', 'barracuda', 'current', 'solstice', 'cove', 'atlas', 'vela']);
 const cleanCar = (id) => fleet.has(id) ? id : 'marlin';
 const cleanLanes = (l) => ([2, 3, 4].includes(l) ? l : 4);
 

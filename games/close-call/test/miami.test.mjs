@@ -72,7 +72,7 @@ test('traffic has the same slot paths in different client windows, including fee
   assert.ok(portals>0);
 });
 
-test('all five cars fit past traffic on the one-lane crossing and follow narrowing barriers', () => {
+test('all cars fit past traffic on the one-lane crossing and follow narrowing barriers', () => {
   const road = make(), cars = [];
   const n = trafficNear(road,2.4,51,4450,5110,cars);
   assert.ok(n>0);

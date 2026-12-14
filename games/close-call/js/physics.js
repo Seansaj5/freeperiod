@@ -1,6 +1,6 @@
 // Arcade car handling in road space, plus collisions with walls and traffic.
 // yaw = the car's heading relative to the road (0 = straight down the lane, + = pointing left).
-import { CIRCUIT, SLIP, SLIP_WIDTH, upcomingExit } from './miami.js';
+import { SKY, skyDistance, CIRCUIT, SLIP, SLIP_WIDTH, upcomingExit } from './miami.js';
 import { LANE_W } from './road.js';
 import { clamp, damp } from './util.js';
 
@@ -55,6 +55,7 @@ export class CarSim {
   reset(s, d, v) {
     this.s = s; this.d = d; this.v = v;
     this.link = null;
+    this.skyway = null;
     this.merging = false;
     this.yaw = 0; this.steer = 0;
     this.ghost = 0; this.nitro = 0.35; this.boosting = false;
@@ -114,6 +115,34 @@ export class CarSim {
     return true;
   }
 
+  // Only steer onto the fork when the player actively crosses the outside
+  // lane. Keep world position continuous while swapping road coordinates.
+  followFork(dt,input,road,events) {
+    const x=road.station(this.s);
+    if (!this.skyway && x>=SKY.a && x<=SKY.a+44 && input.steer>0.12 &&
+        this.v>1 && this.d>=road.halfAt(this.s)-1.06) {
+      this.skyway=road.skyway;
+      this.d-=this.skyway.offset(this.s);
+      events.push({type:'deck',upper:true});
+      this.merging=true;
+    }
+    if (!this.skyway || skyDistance(x)>=SKY.fork) return false;
+    // The short shared apron guides the split. The climb, upper lanes and
+    // descent use the same steering, brakes and collisions as the highway.
+    const ds=this.v*dt;
+    this.s+=ds;
+    this.d=damp(this.d,0,0.16,ds);
+    this.steer=0;
+    this.yaw=0;
+    if (this.skyway.station(this.s)>=SKY.b) {
+      this.d+=this.skyway.offset(this.s);
+      this.skyway=null;
+      this.merging=true;
+      events.push({type:'deck',upper:false});
+    }
+    return true;
+  }
+
   /** Manual gearbox: one gear up. False when there is nothing to change (top gear, or an electric car). */
   shiftUp() {
     if (singleSpeed(this.spec) || this.gear >= GEAR_TOPS.length - 1) return false;
@@ -138,6 +167,7 @@ export class CarSim {
    */
   step(dt, input, road, traffic, nTraffic) {
     const ev = [];
+    road=this.skyway || road;
     const sp = this.spec;
     const boost = input.nitro && this.nitro > 0.02 && this.v > 5;
     this.boosting = boost;
@@ -192,7 +222,8 @@ export class CarSim {
     this.ghost = Math.max(0, this.ghost - dt);
     this.wallCool = Math.max(0, this.wallCool - dt);
     this.scrape = 0;
-    if (this.driveRamp(dt, input, road, ev)) return ev;
+    if ((this.skyway || road.skyway) && this.followFork(dt,input,road,ev)) return ev;
+    if (!this.skyway && this.driveRamp(dt, input, road, ev)) return ev;
     const rate = -this.steer * 1.75 * sp.grip * (this.gripK ?? 1) / (1 + v / 34) * Math.min(1, v / 5); // gripK: rain and snow
     const kap = road.kappa(this.s);
     // the car mostly follows the road's bends by itself (arcade assist); the rest pushes you wide

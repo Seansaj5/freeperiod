@@ -190,46 +190,50 @@
   </style>
   <link rel="stylesheet" href="neon.css?v=graphics2">
   <link rel="stylesheet" href="hud.css?v=hud1">
+  <link rel="stylesheet" href="showroom.css?v=sky2">
   <script type="importmap">
     { "imports": {
       "three": "../../lib/three.module.min.js",
       "three/addons/": "../../lib/addons/",
-      "./js/prop-library.js": "./js/prop-library.js?v=graphics2",
-      "./js/architecture.js": "./js/architecture.js?v=graphics2",
-      "./js/graphics.js": "./js/graphics.js?v=graphics2",
-      "./js/gfx.js": "./js/gfx.js?v=props1",
-      "./js/miami.js": "./js/miami.js?v=marina1",
-      "./js/landmarks.js": "./js/landmarks.js?v=marina1",
-      "./js/pavement.js": "./js/pavement.js?v=marina1",
-      "./js/road.js": "./js/road.js?v=marina1",
-      "./js/traffic.js": "./js/traffic.js?v=marina1",
-      "./js/hud.js": "./js/hud.js?v=hud1",
-      "./js/score.js": "./js/score.js?v=hud1",
-      "./js/net.js": "./js/net.js?v=marina1",
-      "./js/physics.js": "./js/physics.js?v=marina1",
-      "./js/wreck.js": "./js/wreck.js?v=miami1",
-      "./js/maps.js": "./js/maps.js?v=graphics2",
-      "./js/fx.js": "./js/fx.js?v=keys1",
-      "./js/cars.js": "./js/cars.js?v=keys1",
-      "./js/garage.js": "./js/garage.js?v=keys1",
-      "./js/occupants.js": "./js/occupants.js?v=marina1",
-      "./js/models.js": "./js/models.js?v=marina1",
-      "./js/coachwork.js": "./js/coachwork.js?v=marina1",
-      "./js/surfaces.js": "./js/surfaces.js?v=body1",
-      "./js/fascia.js": "./js/fascia.js?v=marina1",
-      "./js/wheels.js": "./js/wheels.js?v=body1",
-      "./js/interiors.js": "./js/interiors.js?v=cabin1",
-      "./js/cabin-kit.js": "./js/cabin-kit.js?v=cabin1",
-      "./js/dashboard.js": "./js/dashboard.js?v=cabin1",
-      "./js/driver.js": "./js/driver.js?v=cabin1",
-      "./js/glove.js": "./js/glove.js?v=cabin1",
-      "./js/cockpit.js": "./js/cockpit.js?v=graphics2",
-      "./js/gauges.js": "./js/gauges.js?v=hud1",
-      "./js/account.js": "./js/account.js?v=keys1",
-      "./js/world.js": "./js/world.js?v=marina1",
-      "./js/waterfront.js": "./js/waterfront.js?v=marina1",
-      "./js/scenery.js": "./js/scenery.js?v=marina1",
-      "./js/tuning.js": "./js/tuning.js?v=keys1"
+      "./js/prop-library.js": "./js/prop-library.js?v=sky2",
+      "./js/architecture.js": "./js/architecture.js?v=sky2",
+      "./js/graphics.js": "./js/graphics.js?v=sky2",
+      "./js/gfx.js": "./js/gfx.js?v=sky2",
+      "./js/showroom.js": "./js/showroom.js?v=sky2",
+      "./js/skyway.js": "./js/skyway.js?v=sky2",
+      "./js/viaduct.js": "./js/viaduct.js?v=sky2",
+      "./js/miami.js": "./js/miami.js?v=sky2",
+      "./js/landmarks.js": "./js/landmarks.js?v=sky2",
+      "./js/pavement.js": "./js/pavement.js?v=sky2",
+      "./js/road.js": "./js/road.js?v=sky2",
+      "./js/traffic.js": "./js/traffic.js?v=sky2",
+      "./js/hud.js": "./js/hud.js?v=sky2",
+      "./js/score.js": "./js/score.js?v=sky2",
+      "./js/net.js": "./js/net.js?v=sky2",
+      "./js/physics.js": "./js/physics.js?v=sky2",
+      "./js/wreck.js": "./js/wreck.js?v=sky2",
+      "./js/maps.js": "./js/maps.js?v=sky2",
+      "./js/fx.js": "./js/fx.js?v=sky2",
+      "./js/cars.js": "./js/cars.js?v=sky2",
+      "./js/garage.js": "./js/garage.js?v=sky2",
+      "./js/occupants.js": "./js/occupants.js?v=sky2",
+      "./js/models.js": "./js/models.js?v=sky2",
+      "./js/coachwork.js": "./js/coachwork.js?v=sky2",
+      "./js/surfaces.js": "./js/surfaces.js?v=sky2",
+      "./js/fascia.js": "./js/fascia.js?v=sky2",
+      "./js/wheels.js": "./js/wheels.js?v=sky2",
+      "./js/interiors.js": "./js/interiors.js?v=sky2",
+      "./js/cabin-kit.js": "./js/cabin-kit.js?v=sky2",
+      "./js/dashboard.js": "./js/dashboard.js?v=sky2",
+      "./js/driver.js": "./js/driver.js?v=sky2",
+      "./js/glove.js": "./js/glove.js?v=sky2",
+      "./js/cockpit.js": "./js/cockpit.js?v=sky2",
+      "./js/gauges.js": "./js/gauges.js?v=sky2",
+      "./js/account.js": "./js/account.js?v=sky2",
+      "./js/world.js": "./js/world.js?v=sky2",
+      "./js/waterfront.js": "./js/waterfront.js?v=sky2",
+      "./js/scenery.js": "./js/scenery.js?v=sky2",
+      "./js/tuning.js": "./js/tuning.js?v=sky2"
     } }
   </script>
 </head>
@@ -238,13 +242,13 @@
   <section id="menu" class="screen menu-bg">
     <div class="edition"><i></i> Neon Keys</div>
     <h1 class="logo">CLOSE<span>CALL</span></h1>
-    <p class="tag">Thread the gaps. Bank your combo before you crash.</p>
-    <button id="show-car" title="View in garage"><small>Current car</small><strong id="current-name"></strong><span aria-hidden="true">↗</span></button>
+    <p class="tag">Thread the gaps. Bank your combo.</p>
+    <button id="show-car" title="View in garage"><small>Current car</small><strong id="current-name"></strong><em id="current-detail"></em><span aria-hidden="true">↗</span></button>
     <div class="stack">
-      <button class="btn primary" id="b-solo">Drive solo <small id="b-route"></small></button>
-      <button class="btn" id="b-mp">Multiplayer <small>up to 8 drivers</small></button>
-      <button class="btn" id="b-garage">Garage <small id="garage-count"></small></button>
-      <div class="row"><button class="btn small" id="b-settings" style="flex:1">Settings</button><button class="btn small hidden" id="b-admin" style="flex:1">Admin <small>owner</small></button></div>
+      <button class="btn primary" id="b-solo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V4m0 1c6-4 8 4 15 0v10c-7 4-9-4-15 0"/><path d="M6 5l4 0v5H6zm4 5l5 1v5l-5-2zm5-4l4-1v5l-4 1z" fill="currentColor" stroke="none"/></svg>Drive solo <small id="b-route"></small></button>
+      <button class="btn" id="b-mp"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-8 14-8 14 0m0-15a3.5 3.5 0 010 6m2 3c3 1 4 3 4 6"/></svg>Multiplayer <small>up to 8 drivers</small></button>
+      <button class="btn" id="b-garage"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 20V8l10-5 10 5v12M5 20v-5l2-5h10l2 5v5H5zm0-5h14m-11 2.5h1m6 0h1"/></svg>Garage <small id="garage-count"></small></button>
+      <div class="row"><button class="btn small" id="b-settings" style="flex:1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>Settings</button><button class="btn small hidden" id="b-admin" style="flex:1">Admin <small>owner</small></button></div>
     </div>
     <div class="online" id="online"><i></i><span>Checking the multiplayer server…</span></div>
   </section>
@@ -259,25 +263,28 @@
       <button data-view="seat">Cockpit</button>
     </div>
     <div class="panel g-card">
+      <header class="g-label">Garage <span id="g-page"></span></header>
       <div class="g-top">
         <button class="arrow" id="g-prev" aria-label="Previous car">‹</button>
-        <h2 id="g-name">Car</h2>
+        <h2 id="g-name" aria-live="polite">Car</h2>
         <button class="arrow" id="g-next" aria-label="Next car">›</button>
       </div>
       <div class="g-cls" id="g-cls"></div>
+      <div id="g-count"></div>
       <div class="stat"><span>TOP SPEED</span><div class="bar"><i id="g-top"></i></div><span id="g-topv"></span></div>
-      <div class="stat"><span>ACCEL</span><div class="bar"><i id="g-acc"></i></div><span id="g-accv"></span></div>
+      <div class="stat"><span id="g-sprint">0–100</span><div class="bar"><i id="g-acc"></i></div><span id="g-accv"></span></div>
       <div class="stat"><span>HANDLING</span><div class="bar"><i id="g-han"></i></div><span id="g-hanv"></span></div>
       <div class="stat"><span>BRAKES</span><div class="bar"><i id="g-brk"></i></div><span id="g-brkv"></span></div>
-      <span class="lbl">Paint</span>
+      <span class="lbl">Paint <span id="g-color"></span></span>
       <div class="swatches" id="g-sw"></div>
       <div class="row">
         <button class="btn small" id="g-back" style="flex:0 0 auto">Back</button>
         <button class="btn small" id="g-tune" style="flex:0 0 auto">Tune</button>
         <button class="btn primary small" id="g-act" style="flex:1;justify-content:center"></button>
       </div>
-      <div class="count" id="g-count"></div>
+      <div class="count" id="g-compare" aria-live="polite"></div>
     </div>
+    <nav id="fleet" aria-label="Preview a car"></nav>
   </section>
 
   <!-- tuning: buy a part, then fit it yourself -->
@@ -295,9 +302,26 @@
   <!-- Neon Keys run settings -->
   <section id="route" class="screen menu-bg hidden">
     <div class="panel">
-      <h2>Neon Keys</h2>
-      <div class="run-summary" id="r-best"></div>
-      <span class="lbl">Miami · Starting point</span>
+      <header class="r-heading"><h2>Drive solo</h2><span>Miami &nbsp; / &nbsp; Neon Keys</span></header>
+      <div id="r-preview">
+        <svg viewBox="0 0 148 88" aria-hidden="true" fill="none">
+          <path fill="#203350" d="M0 0h51L40 11l1 15-15 9 7 14-3 23 31 16H0ZM148 0h-21l-13 13 5 23-5 22-24 30h58Z"/>
+          <path fill="#24516a" d="M49 10l15-3 19 5-5 8-25 4ZM88 6h12l6 10-13 6-8-7zM64 47l17 5-12 16-21-4 3-8z"/>
+          <g stroke="#415975" stroke-width="1"><path d="M3 9h30L4 42h17L12 72h22M8 60l21 12-3 15M15 0L7 30l30 4M109 78l32-27-9-48m-14 77 30-13"/></g>
+          <path stroke="#7286a3" stroke-width="4" stroke-linejoin="round" d="M124 35L117 60Q115 69 104 69L47 53Q25 49 22 42L18 22Q18 17 26 17L98 13Q132 8 124 35Z"/>
+          <g stroke="currentColor" stroke-linecap="round" stroke-width="4">
+            <path class="pt2" d="M124 35L117 60Q115 69 104 69"/>
+            <path class="pt3" d="M104 69L47 53Q25 49 22 42"/>
+            <path class="pt4" d="M22 42L18 22Q18 17 26 17L45 16"/>
+          </g>
+          <path d="M92 65Q91 77 68 69T49 54" stroke="#ff729b" stroke-width="2.5"/>
+          <g stroke="currentColor" stroke-width="3" fill="#0c1224">
+            <circle class="pt2" cx="124" cy="35" r="5"/><circle class="pt3" cx="104" cy="69" r="5"/><circle class="pt4" cx="22" cy="42" r="5"/>
+          </g>
+        </svg>
+        <div aria-live="polite"><strong id="r-start"></strong><p id="r-detail"></p></div>
+      </div>
+      <div class="r-label"><span class="lbl">Starting point</span><span id="r-best"></span></div>
       <div class="row lanes starts">
         <button class="btn small" data-l="2">Ocean Drive<small>2 lanes</small></button>
         <button class="btn small" data-l="3">MacArthur<small>3 lanes</small></button>
@@ -497,6 +521,6 @@
     <div class="tz sh" id="t-down">−</div><div class="tz sh" id="t-up">+</div><div class="tz sm" id="t-gb">AUTO</div><div class="tz sm" id="t-cam">CAM</div>
   </div>
 
-  <script type="module" src="js/main.js?v=marina1"></script>
+  <script type="module" src="js/main.js?v=sky2"></script>
 </body>
 </html>

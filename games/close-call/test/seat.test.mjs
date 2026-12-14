@@ -119,7 +119,7 @@ test('each drivable car has complete indexed bodywork and a lighter version of t
         assert.ok(Math.abs(x) < g.hw && Math.abs(z) < g.hl);
         assert.equal(y, wheel.r);
       }
-      assert.equal(g.exhausts.length, { mango: 2, marlin: 2, current: 0, barracuda: 4, solstice: 2 }[car.id]);
+      assert.equal(g.exhausts.length, { mango: 2, marlin: 2, current: 0, barracuda: 4, solstice: 2, cove: 2, atlas: 2, vela: 2 }[car.id]);
       const body = [...g.parts, g.windows, g.head, g.tail];
       const rolling = [...wheel.parts.filter(Boolean), wheel.brakes];
       let triangles = 0;

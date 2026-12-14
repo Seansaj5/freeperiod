@@ -111,8 +111,10 @@ export class Net {
     this.sentAt = now;
     // The relay accepts ±20 m. Keep the main road unchanged and compress
     // only the apron beyond it (10..34 m) into the unused range.
-    const d = car.d>10 ? 10+(car.d-10)/2.4 : car.d;
-    this.send({ t: 'st', s: +car.s.toFixed(2), d: +d.toFixed(3), y: +car.yaw.toFixed(4), v: +car.v.toFixed(2), b: car.boosting ? 1 : 0, sc: scorer.run, pd: Math.round(scorer.pending), m: scorer.mult });
+    const lateral=car.d+(car.skyway?.offset(car.s) || 0);
+    const d = lateral>10 ? 10+(lateral-10)/2.4 : lateral;
+    const yaw = car.yaw+(car.skyway?.heading(car.s) || 0);
+    this.send({ t: 'st', s: +car.s.toFixed(2), d: +d.toFixed(3), y: +yaw.toFixed(4), v: +car.v.toFixed(2), b: car.boosting ? 1 : 0, sc: scorer.run, pd: Math.round(scorer.pending), m: scorer.mult });
   }
 
   // Only an active, nearby driver with a fresh scoring combo can give a bonus.
@@ -124,8 +126,10 @@ export class Net {
       const last = p.snaps.at(-1);
       if (!last || ts - last.ts > 600 || p.pd <= 0 || p.m <= 1) continue;
       this.sample(p, ts - 180, out);
+      if (!!car.skyway !== !!road.skyway?.contains(out.s,out.d)) continue;
+      if (car.skyway) out.d-=car.skyway.offset(out.s);
       if (out.v >= 100 / 3.6 && Math.abs(car.s - out.s) <= 25 &&
-          Math.abs(car.d - out.d) <= 8 && Math.abs(out.d) <= road.halfAt(out.s)) return true;
+          Math.abs(car.d - out.d) <= 8 && Math.abs(out.d) <= (car.skyway || road).halfAt(out.s)) return true;
     }
     return false;
   }

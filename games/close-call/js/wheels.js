@@ -5,9 +5,9 @@ import { TRIM,METAL,ink,silver,white,tau,sides,mix,grid,pod } from './surfaces.j
 export function runningGear(C,Builder) {
   const {wr:r,b,axZ,hi,id,hw}=C;
   const wheel=new Builder(), brakes=new Builder();
-  const ev=id==='arc', muscle=id==='eight', exotic=id==='r', hatch=id==='rally';
+  const ev=id==='arc', muscle=id==='eight', exotic=id==='r'||id==='aero', hatch=id==='rally';
   const style=b.rim, R=r*(style.size+0.016);
-  const width=exotic?0.307:muscle?0.285:ev?0.257:hatch?0.235:0.275;
+  const width=id==='utility'?0.298:id==='wedge'?0.239:exotic?0.307:muscle?0.285:ev?0.257:hatch?0.235:0.275;
   const f=width/2, n=hi?52:28;
   const at=axZ.flatMap((z,i)=>sides.map(s=>[s*(hw-0.012-f-(i?0.008:0)),r,z,!!i]));
   const ring=(prof,hex,slot=METAL,N=n)=>wheel.lathe(0,0,0,'x',prof,N,hex,slot);
@@ -43,9 +43,9 @@ export function runningGear(C,Builder) {
   pod(brakes,TRIM,b.caliper,[f-0.076,0,-disc*0.852],[0.022,disc*0.53,disc*0.188],12,0.58);
   pod(brakes,TRIM,0x3a2a31,[f-0.056,0,-disc*0.856],[0.005,disc*0.208,0.009],8);
   for(const s of sides) brakes.lathe(f-0.057,s*disc*0.367,-disc*0.82,'x',[[0.007,0.003],[0,0.003]],6,silver,TRIM);
-  const finish=exotic?0xe1af70:muscle?0x5d606b:ev?0x434853:0xd1d7de;
+  const finish=['aero','wedge','utility'].includes(id)?style.color:exotic?0xe1af70:muscle?0x5d606b:ev?0x434853:0xd1d7de;
   const face=exotic?0xffdaa1:muscle?0x9296a2:0xf4f5ff;
-  const count=ev?9:hatch?10:exotic?7:5;
+  const count=ev?9:hatch?10:style.spokes;
   // The outer bevel follows the sweep and dish of the spoke instead of lying
   // in the plane of the rim. The two sports cars branch off one forged root.
   function spoke(angle,r0,r1,a0,a1,w0,w1,x0,x1,fork) {
@@ -72,7 +72,7 @@ export function runningGear(C,Builder) {
       spoke(a,0.18,0.563,0,0.03,0.034,0.021,-0.014,-0.025,false);
       for(const s of sides) spoke(a,0.531,0.967,0.03,0.04+s*fork,0.019,0.009,-0.025,-0.003,true);
     } else {
-      spoke(a,0.185,0.961,0,ev?0.36:muscle?0.035:0.103,muscle?0.053:0.023,
+      spoke(a,0.185,0.961,0,id==='wedge'||id==='aero'?style.sweep:ev?0.36:muscle?0.035:0.103,muscle?0.053:0.023,
         ev?0.061:muscle?0.055:0.015,-0.017,-dish,false);
     }
   }

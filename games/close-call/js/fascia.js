@@ -73,7 +73,7 @@ function bezel(B,E,sign,x0,x1,y0,y1,opts={}) {
 
 function lamps(B,lit,E,C) {
   const {ctr,front,hi,P}=E, {id}=C;
-  const race=id==='r',ev=id==='arc',classic=id==='eight',rally=id==='rally',six=id==='six';
+  const race=id==='r'||id==='aero',ev=id==='arc',classic=id==='eight',rally=id==='rally',six=id==='six';
   for(const s of sides){
     const band=(panel,u0,u1,v,h,hex,d=0.011,slant=0)=>{
       const n=Math.max(1,Math.ceil((u1-u0)*14));
@@ -94,6 +94,38 @@ function lamps(B,lit,E,C) {
         grid(B,METAL,brake?0x9d1222:silver,ctr,[i*tau/12,i*tau/12+0.02],[0.59,0.7],(a,r)=>M(x+Math.cos(a)*rx*r,y+Math.sin(a)*ry*r,0.039));
       }
     };
+    if(id==='wedge') {
+      const M=bezel(B,E,s,front?0.373:0.066,0.941,front?0.546:0.544,front?0.763:0.846,
+        {corner:0.013,lip:0.014,glass:true,fill:front?0x233449:0x300d21});
+      if(front){
+        for(const u of [0.051,0.441]) band(M,u,u+0.34,0.19,0.59,ice);
+        band(M,0.823,0.962,0.19,0.59,0xff9027);
+      }else{
+        for(const u of [0.495,0.815]) orb(M,u,0.51,0.113,0.407,true);
+        for(let j=0;j<3;j++) band(M,0,0.329,0.217+j*0.239,0.053,lamp);
+      }
+      continue;
+    }
+    if(id==='utility'){
+      const M=bezel(B,E,s,front?0.4:0.31,0.952,front?0.546:0.513,0.864,
+        {corner:0.028,rise:0.024,lip:0.018,glass:true});
+      const tint=front?ice:lamp;
+      band(M,0.037,0.933,0.741,0.112,tint);
+      band(M,0.838,0.933,0.086,0.656,tint);
+      for(let j=0;j<4;j++) band(M,0.086+j*0.188,0.212+j*0.188,front?0.332:0.17,front?0.24:0.414,tint);
+      continue;
+    }
+    if(id==='aero'){
+      const M=bezel(B,E,s,front?0.414:0,0.942,front?0.486:0.62,front?0.694:0.855,
+        {corner:0.012,rise:front?0.135:0.027,lean:0.042,lip:0.013,glass:true});
+      band(M,0.012,0.953,u=>0.659+0.113*Math.sin(u*Math.PI),0.099,front?ice:lamp);
+      const n=front?6:12;
+      for(let j=0;j<n;j++){
+        const u=0.087+0.84*j/n;
+        band(M,u,u+0.56/n,0.114,0.169+0.275*u,front?ice:lamp,0.012,0.045);
+      }
+      continue;
+    }
     if (front) {
       if(classic){
         const M=bezel(B,E,s,0,0.929,0.524,0.84,{taper:0.018,corner:0.014,lip:0.017});
@@ -157,7 +189,7 @@ function lamps(B,lit,E,C) {
 function lower(B,lit,E,C,exhausts){
   const {P,ctr,front,hi}=E;
   const {id,b,style,hw,hl}=C;
-  const race=id==='r',ev=id==='arc',classic=id==='eight',rally=id==='rally';
+  const race=id==='r'||id==='aero',ev=id==='arc',classic=id==='eight',rally=id==='rally';
   const port=classic?0.623:race?0.29:ev?0.536:rally?0.459:0.411;
   for(const s of sides) {
     if(front) {
@@ -262,7 +294,7 @@ export function label(B,word,x,y,z,w,h,weight,slot,hex,space) {
 
 function badging(B,E,C) {
   const {dir,P,front}=E, {id,hl}=C;
-  const classic=id==='eight',ev=id==='arc',race=id==='r',hatch=id==='rally';
+  const classic=id==='eight',ev=id==='arc',race=id==='r'||id==='aero',hatch=id==='rally';
   if(front||race||hatch||ev) {
     const v=front?(ev?0.505:race?0.643:classic?0.68:0.74):ev?0.608:race?0.752:0.712;
     const [,y,z]=P(0,v,classic&&front?0.044:0.012);

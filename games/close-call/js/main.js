@@ -11,14 +11,15 @@ import { updateScore, updateInstruments, resetNotice, scoreNotice } from './hud.
 import { Sound } from './audio.js';
 import { Net } from './net.js';
 import { loadGarage, fleet } from './garage.js';
-import { CARS, DEFAULT_CAR, PAINT_SWATCHES, carById } from './cars.js';
+import { setupShowroom, routePreview } from './showroom.js';
+import { CARS, DEFAULT_CAR, carById } from './cars.js';
 import { buildCar } from './models.js';
 import { Fx } from './fx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startName, upcomingExit, SLIP } from './miami.js';
+import { SKY, skyApproach, skyOpening, startName, upcomingExit, SLIP } from './miami.js';
 import { LANE_W } from './road.js';
 import { trafficNear, laneKmh, KINDS } from './traffic.js';
 const KIND_IDS = KINDS.map((k) => k.id);
@@ -303,10 +304,13 @@ function refreshWallet() {
   $('w-cash').textContent = `$${fmt(save.cash)}`;
   $('w-best').textContent = fmt(save.best);
   $('garage-count').textContent = `All ${CARS.length} unlocked`;
-  $('current-name').textContent = carById(save.car).name;
+  const current=carById(save.car);
+  $('current-name').textContent = current.name;
+  $('current-detail').textContent = current.cls+'  ·  '+current.motor;
 }
 
-$('b-solo').onclick = () => { show('route'); paintRoute(); };
+function chooseSolo() { show('route'); paintRoute(); }
+$('b-solo').onclick = chooseSolo;
 $('b-mp').onclick = () => {
   show('mp'); paintMpRoute();
   // signed in: you drive under your account name
@@ -336,9 +340,13 @@ function setLives(on) { setMode(on ? 'lives' : 'free'); }
 function paintRoute() {
   const L = save.route.lanes;
   const best = save.bests[routeKey('keys', L)];
-  $('r-best').textContent = best ? `${startName(L)} best · ${fmt(best)}` : 'Slip through traffic and bank your combo.';
-  for (const b of document.querySelectorAll('[data-l]')) b.classList.toggle('primary', +b.dataset.l === L);
-  for (const b of document.querySelectorAll('[data-gm]')) b.classList.toggle('primary', b.dataset.gm === save.gm);
+  routePreview(L);
+  $('r-best').textContent = best ? `${startName(L)} best · ${fmt(best)}` : '';
+  for (const b of document.querySelectorAll('#route [data-l], #route [data-gm]')) {
+    const active = b.dataset.l ? +b.dataset.l === L : b.dataset.gm === save.gm;
+    b.classList.toggle('primary',active);
+    b.setAttribute('aria-pressed',String(active));
+  }
   const lanesNote = 'Faster, closer passes build up to ×12. Straddle a dashed line for +25%. Narrow roads pay up to 1.75× cash.';
   const lb = save.lifeBests[routeKey(save.route.map, L)] || 0;
   const tb = save.taBests[routeKey(save.route.map, L)] || 0;
@@ -423,6 +431,9 @@ $('s-den').oninput = (e) => { save.settings.density = clamp(+e.target.value, 0.4
 // ---------------- garage ----------------
 let gIdx = 0, gPaint = 0;
 let garageView = 'auto';
+const updateShowroom=setupShowroom($('fleet'),$('g-sw'),index=>{
+  if(index!==gIdx) { sound.click(); browse(index-gIdx); }
+});
 function setView(view) {
   garageView = view;
   $('garage').classList.toggle('inside', view === 'seat');
@@ -432,6 +443,18 @@ for (const el of document.querySelectorAll('[data-view]')) el.onclick = () => se
 function openGarage() { setView('auto'); gIdx = Math.max(0, CARS.findIndex((c) => c.id === save.car)); gPaint = paintOf(CARS[gIdx].id); show('garage'); paintGarage(true); }
 function closeGarage() { setCarModel(spec, paintOf(spec.id)); sim.setSpec(spec); show('menu'); }
 function browse(dir) { gIdx = (gIdx + dir + CARS.length) % CARS.length; gPaint = paintOf(CARS[gIdx].id); paintGarage(true); revUntil = performance.now() + 800; }
+// Measure the same launch a player gets on a level road with automatic shifts.
+function sprint(spec,mph) {
+  const car=new CarSim(spec), flat={grade:()=>0,kappa:()=>0,wallAt:()=>10};
+  const input={gas:true,steer:0}, target=mph ? 62*0.44704 : 100/3.6;
+  const hz=120;
+  for (let i=1;i<=hz*10;i++) {
+    const before=car.v;
+    car.step(1/hz,input,flat,[],0);
+    if(car.v>=target) return ((i-1+(target-before)/(car.v-before))/hz).toFixed(1)+' s';
+  }
+  return '10+ s';
+}
 function paintGarage(rebuild) {
   const c = CARS[gIdx];
   if (rebuild) setCarModel(c, gPaint); else { carMesh.userData.setPaint(gPaint); cockpit.setCar(c, gPaint); }
@@ -441,15 +464,26 @@ function paintGarage(rebuild) {
   const t = tunedSpec(c, tuneOf(save, c.id), sportOf(save, c.id) === 2), brk = brakeOf(t);
   const top = save.settings.units === 'mph' ? `${Math.round(t.top * 0.6214)} mph` : `${t.top} km/h`;
   $('g-top').style.width = `${Math.min(100, (t.top / 560) * 100)}%`; $('g-topv').textContent = top;
-  $('g-acc').style.width = `${Math.min(100, (t.accel / 26) * 100)}%`; $('g-accv').textContent = `${(100 / 3.6 / t.accel * 1.35).toFixed(1)}s`;
+  $('g-acc').style.width = `${Math.min(100, (t.accel / 26) * 100)}%`; $('g-accv').textContent = sprint(t, save.settings.units==='mph');
   $('g-han').style.width = `${Math.min(100, (t.grip / 1.9) * 100)}%`; $('g-hanv').textContent = `${Math.round((t.grip / 1.5) * 100)}`;
   $('g-brk').style.width = `${Math.min(100, (brk / 52) * 100)}%`; $('g-brkv').textContent = `${(Math.min(56, brk) / 9.81).toFixed(1)} g`;
   { const lv = tuneOf(save, c.id).reduce((a, v) => a + v, 0); $('g-tune').textContent = lv ? `Tune · ${lv}/${TUNE_PARTS.length * MAX_STAGE}${sportOf(save, c.id) === 2 ? ' · S' : ''}` : 'Tune'; }
-  $('g-sw').innerHTML = PAINT_SWATCHES.map((h) => `<button class="sw${h === gPaint ? ' on' : ''}" data-c="${h}" style="background:#${h.toString(16).padStart(6, '0')}" aria-label="Paint #${h.toString(16).padStart(6, '0')}" aria-pressed="${h === gPaint}" ></button>`).join('');
+  updateShowroom(gIdx,save,paintOf);
+  $('g-sprint').textContent = save.settings.units === 'mph' ? '0–62 MPH' : '0–100 KM/H';
+  const comparing=save.car!==c.id;
+  const fitted=carById(save.car);
+  const ref=tunedSpec(fitted,tuneOf(save,fitted.id),sportOf(save,fitted.id)===2);
+  const scales=[['top',ref.top/560],['acc',ref.accel/26],['han',ref.grip/1.9],['brk',brakeOf(ref)/52]];
+  for(const [name,ratio] of scales) {
+    const bar=$('g-'+name).parentElement;
+    bar.classList.toggle('compare',comparing);
+    bar.style.setProperty('--reference', Math.min(99,ratio*100)+'%');
+  }
+  $('g-compare').textContent=comparing?'White marks show your '+fitted.name:'Selected for your next drive';
+  $('g-page').textContent=String(gIdx+1).padStart(2,'0')+' / '+String(CARS.length).padStart(2,'0');
   const act = $('g-act');
-  act.disabled = save.car === c.id;
-  act.textContent = act.disabled ? 'Selected' : 'Select car';
-  $('g-count').textContent = `0${gIdx + 1} / 0${CARS.length}    ·    ${c.trait}`;
+  act.textContent = comparing ? 'Select car' : 'Drive solo';
+  $('g-count').textContent = c.trait;
 }
 $('g-prev').onclick = () => browse(-1);
 $('g-next').onclick = () => browse(1);
@@ -463,6 +497,7 @@ $('g-sw').onclick = (e) => {
 };
 $('g-act').onclick = () => {
   const c = CARS[gIdx];
+  if (save.car===c.id) { chooseSolo(); return; }
   save.car = c.id; persist();
   spec = c; sim.setSpec(driveSpec());
   if (net) net.send({ t: 'car', car: c.id, color: paintOf(c.id) });
@@ -594,17 +629,20 @@ function beginPlay() {
 }
 function updateRouteHud() {
   const road = world.road, district = road.districtAt(sim.s);
-  const lanes = road.lanesAt(sim.s), taper = road.taperAt(sim.s, 160);
+  const lanes = (sim.skyway || road).lanesAt(sim.s), taper = sim.skyway ? null : road.taperAt(sim.s, 160);
   const distance = taper ? Math.max(0, Math.ceil((taper.a - road.station(sim.s)) / 20) * 20) : 0;
   const key = district.id + '-' + lanes + '-' + (taper?.to || 0) + '-' + distance;
   const x = road.station(sim.s), exit = upcomingExit(x);
   const remaining = exit ? Math.max(0, 10*Math.ceil((exit.a-SLIP-x)/10)) : 0;
-  const hint = sim.link ? (sim.link.incoming ? 'Merging left' : 'Tunnel to ' + sim.link.exit.name)
-    : exit ? '↗ ' + exit.name + ' · ' + (remaining ? remaining + ' m' : 'Steer right') : '';
+  const skyHint=sim.skyway ? (x<SKY.a+184 ? '↗ Climb to Sky Plaza' :
+    x<SKY.b-184 ? 'Sky Plaza · 2 lanes' : x<SKY.b-88 ? 'Downhill · lanes narrow' : '↙ Merge left')
+    : skyApproach(x) ? '↗ Skyway · ' + (x<SKY.a ? Math.ceil((SKY.a-x)/10)*10+' m' : 'Steer right') : '';
+  const hint = skyHint || (sim.link ? (sim.link.incoming ? 'Merging left' : 'Tunnel to ' + sim.link.exit.name)
+    : exit ? '↗ ' + exit.name + ' · ' + (remaining ? remaining + ' m' : 'Steer right') : '');
   if (key + hint === run.routeKey) return;
   run.routeKey = key + hint;
   scorer.cashMult = CASH_MULT[lanes] * GAME_MODES[gm].cash;
-  $('h-route').textContent = [district.name, scorer.cashMult !== 1 && `×${+scorer.cashMult.toFixed(2)} cash`, run.routeExtra].filter(Boolean).join(' · ');
+  $('h-route').textContent = [sim.skyway ? SKY.name : district.name, scorer.cashMult !== 1 && `×${+scorer.cashMult.toFixed(2)} cash`, run.routeExtra].filter(Boolean).join(' · ');
   const tag = $('h-lanes');
   tag.classList.toggle('merge', !hint && !!taper && taper.from > taper.to);
   tag.classList.toggle('exit', !!hint);
@@ -784,9 +822,12 @@ function updateRemotes(dt) {
     const vis = !!smp && !r.boomAt && Math.abs(smp.s - sim.s) < 650;
     r.mesh.visible = r.tag.visible = vis;
     if (!vis) continue;
-    world.road.toWorld(smp.s, smp.d, RP);
+    const upper=world.road.skyway;
+    const above=upper.contains(smp.s,smp.d);
+    world.road.toWorld(smp.s,smp.d,RP);
+    if (above) RP.y=upper.center(smp.s).y;
     r.mesh.position.set(RP.x, RP.y, RP.z);
-    r.mesh.rotation.set(-Math.atan(world.road.grade(smp.s)), RP.h + smp.y, 0);
+    r.mesh.rotation.set(-Math.atan((above ? upper : world.road).grade(smp.s)), RP.h + smp.y, 0);
     r.mesh.userData.spin(dt, smp.v, 0);
     r.tag.position.set(RP.x, RP.y + 2.3, RP.z);
   }
@@ -931,7 +972,7 @@ async function pollOnline() {
 const P = {}, P2 = {};
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), look = new THREE.Vector3();
 function updateCamera(dt) {
-  const road = world.road;
+  const road = sim.skyway || world.road;
   if (camera.view?.enabled) camera.clearViewOffset();
   const kmh = sim.v * 3.6;
   road.toWorld(sim.s, sim.d, P);
@@ -973,7 +1014,7 @@ function updateCamera(dt) {
       fov = THREE.MathUtils.radToDeg(2*Math.atan(span/(2*length*camera.aspect)));
       camera.lookAt(look);
       // Shift the projection, keeping the car's proportions intact all the way around the orbit.
-      const dy = portrait ? (garage ? 0.194 : 0.02) : -0.058;
+      const dy = portrait ? (garage ? 0.238 : 0.02) : garage ? 0.066 : -0.058;
       camera.setViewOffset(innerWidth,innerHeight,-offset*innerWidth,dy*innerHeight,innerWidth,innerHeight);
     }
   } else if (camMode === 0 || camMode === 2) {
@@ -1028,7 +1069,8 @@ function frame() {
 
   // after a solo wreck the traffic brakes to a stop (its positions are a function of the clock, so slow the clock)
   if (!frozen) wt = net ? (net.serverNow() - mpStart) / 1000 : wt + dt * (wreck ? Math.max(0, 1 - wreckT / 1.6) : 1);
-  let traffic = world.updateTraffic(wt, sim.s, playing || wreck ? 0 : 0b0011, sim.link ? sim : null);
+  const guided=sim.link || (sim.skyway && skyOpening(sim.skyway.station(sim.s)));
+  let traffic = world.updateTraffic(wt, sim.s, playing || wreck ? 0 : 0b0011, guided ? sim : null, !!sim.skyway);
   let n = world.trafficCount;
 
   if (playing && !frozen && !wreck) {
@@ -1041,6 +1083,13 @@ function frame() {
     const ev = [];
     let hitNow = null;
     for (const e of sim.step(dt, inp, world.road, traffic, n)) {
+      if (e.type === 'deck') {
+        traffic=world.selectTraffic(e.upper);
+        n=world.trafficCount;
+        scorer.near.clear();
+        camD=sim.d;
+        draftT=0;
+      }
       if (e.type === 'exit') {
         // The tunnel cuts out a stretch of the map. Only driven metres count.
         prevS += e.skip;
@@ -1060,7 +1109,7 @@ function frame() {
         else { scorer.lose(ev, 'crash'); if (!ev.length) pop('CRASH', '', '#ff3b4e', true); }
         sound.crash(e.impact); shake = 1; flash();
         // sparks where the cars touched
-        world.road.toWorld(sim.s + (e.side ? 0 : Math.sign(e.ds) * sim.hl), sim.d + (e.side ? -Math.sign(e.dd) * sim.hw : 0), FP);
+        (sim.skyway || world.road).toWorld(sim.s + (e.side ? 0 : Math.sign(e.ds) * sim.hl), sim.d + (e.side ? -Math.sign(e.dd) * sim.hw : 0), FP);
         FV.set(FP.x, FP.y + 0.5, FP.z);
         fx.burst(FV, FD.set(0, 0.5, 0), 26 + Math.min(40, e.impact * 2), 10, BV.copy(CV).multiplyScalar(0.6));
         if (net) net.send({ t: 'ev', k: 'crash', p: 0 });
@@ -1076,9 +1125,9 @@ function frame() {
     draftT = !sim.link && behind && sim.v > 22 && sim.ghost <= 0 ? draftT + dt : 0;
     sim.draft = draftT > 0.4;
     if (sim.draft) sim.nitro = Math.min(1, sim.nitro + dt * 0.08);
-    scorer.update(dt, sim, traffic, sim.link ? 0 : n, ev, world.road, camMode === 3, net?.inTandem(sim, world.road));
+    scorer.update(dt, sim, traffic, sim.link ? 0 : n, ev, sim.skyway || world.road, camMode === 3, net?.inTandem(sim, world.road));
     // road works: clip the cones on the shoulder and they go flying (a little bonus, a little slower)
-    for (const z of sim.link ? [] : world.works || []) {
+    for (const z of sim.link || sim.skyway ? [] : world.works || []) {
       if (sim.s < z.a - sim.hl - 1 || sim.s > z.b + sim.hl + 1 || Math.sign(sim.d) !== z.side) continue;
       if (Math.abs(sim.d) + sim.hwEff < world.road.halfAt(sim.s) + 0.38) continue;
       const i0 = Math.max(0, Math.floor((sim.s - sim.hl - z.a) / world.road.coneGap)), i1 = Math.floor((sim.s + sim.hl + 0.3 - z.a) / world.road.coneGap);
@@ -1118,12 +1167,12 @@ function frame() {
 
   // place the player's car (a wreck places itself)
   if (!wreck) {
-    world.road.toWorld(sim.s, sim.d, P);
+    (sim.skyway || world.road).toWorld(sim.s, sim.d, P);
     carMesh.position.set(P.x, P.y, P.z);
     fx.floorY = P.y;
     const acc = (sim.v - lastV) / Math.max(dt, 1e-3); lastV = sim.v;
     aLong = damp(aLong, acc, 6, dt);
-    carMesh.rotation.set(clamp(-aLong * 0.0035, -0.035, 0.035) - Math.atan(world.road.grade(sim.s)), P.h + sim.yaw, sim.steer * clamp(sim.v / 70, 0, 1) * 0.045);
+    carMesh.rotation.set(clamp(-aLong * 0.0035, -0.035, 0.035) - Math.atan((sim.skyway || world.road).grade(sim.s)), P.h + sim.yaw, sim.steer * clamp(sim.v / 70, 0, 1) * 0.045);
     carMesh.visible = !(playing && camMode !== 3 && camMode !== 1 && sim.ghost > 0 && Math.floor(now / 90) % 2 === 0);
     carMesh.userData.setBrake(sim.braking);
     carMesh.userData.spin(dt, frozen ? 0 : sim.v, sim.steer);
@@ -1132,7 +1181,7 @@ function frame() {
   } else CV.set(0, 0, 0);
   if (playing && !frozen && !wreck) {
     if (sim.scrape && sim.v > 8) {
-      world.road.toWorld(sim.s + (Math.random() - 0.3) * sim.hl, sim.scrape * (sim.d * sim.scrape + sim.hwEff), FP);
+      (sim.skyway || world.road).toWorld(sim.s + (Math.random() - 0.3) * sim.hl, sim.scrape * (sim.d * sim.scrape + sim.hwEff), FP);
       FV.set(FP.x, FP.y + 0.35 + Math.random() * 0.25, FP.z); FD.set(0, 0.3, 0); BV.copy(CV).multiplyScalar(0.72);
       fx.burst(FV, FD, 2 + Math.floor(sim.v / 25), 6, BV);
     }
@@ -1242,7 +1291,7 @@ function drawHitboxes(on) {
     boxLines.frustumCulled = false; boxLines.renderOrder = 5; scene.add(boxLines);
   }
   boxLines.visible = true;
-  const pos = boxLines.geometry.attributes.position.array, col = boxLines.geometry.attributes.color.array, road = world.road, q = {};
+  const pos = boxLines.geometry.attributes.position.array, col = boxLines.geometry.attributes.color.array, road = sim.skyway || world.road, q = {};
   let n = 0;
   const box = (s, d, hl, hw, yaw, h, r, g, b) => {
     if (n >= 40) return;
@@ -1278,11 +1327,11 @@ function loseLife(e, ev) {
 }
 /** Second crash: the car goes up in a fireball and flies. */
 function blowUp(e) {
-  world.road.toWorld(sim.s + 14, sim.d, FP);
+  (sim.skyway || world.road).toWorld(sim.s + 14, sim.d, FP);
   wreckLook.set(FP.x, FP.y + 0.85, FP.z); // where the chase camera was looking, so the turn to the wreck is smooth
-  world.road.toWorld(sim.s, sim.d, FP);
+  (sim.skyway || world.road).toWorld(sim.s, sim.d, FP);
   $('h-dial').classList.add('hidden');
-  wreck = new Wreck(scene, world.road, fire, smoke, boomLight, hi);
+  wreck = new Wreck(scene, sim.skyway || world.road, fire, smoke, boomLight, hi);
   wreck.onLand = (k, pos, small) => {
     sound.thud(k, small);
     if (!small) { shake = Math.max(shake, Math.min(0.9, k / 14)); FD.set(0, 0.4, 0); fx.burst(pos, FD, 14 + Math.floor(k), 8); }
@@ -1306,7 +1355,7 @@ function updateWreck(dt) {
   wreckScale = wreckT < 0.06 ? 1 : wreckT < 0.95 ? 0.33 : Math.min(1, 0.33 + (wreckT - 0.95) * 1.6);
   wreck.update(dt * wreckScale);
   sim.s = wreck.body.s; sim.d = wreck.body.d; // the road and traffic stay built around the wreck
-  world.road.toWorld(sim.s, sim.d, FP); fx.floorY = FP.y;
+  (sim.skyway || world.road).toWorld(sim.s, sim.d, FP); fx.floorY = FP.y;
   if (wreckT > 3.4 && mode === 'play') showOver();
 }
 /** Down to the last life: smoke pours off the bonnet, with the odd lick of flame. */
@@ -1315,7 +1364,7 @@ function trail(dt) {
   const roof = carMesh.userData.roofH;
   while (trailAcc > 1) {
     trailAcc -= 1;
-    world.road.toWorld(sim.s + sim.hl * 0.45, sim.d + (Math.random() - 0.5) * sim.hw, FP);
+    (sim.skyway || world.road).toWorld(sim.s + sim.hl * 0.45, sim.d + (Math.random() - 0.5) * sim.hw, FP);
     // carried along a little by the air over the car, so it streams back over the roof
     smoke.emit(FP.x, FP.y + roof * 0.8, FP.z, CV.x * 0.35 + (Math.random() - 0.5) * 0.6, 2.2 + Math.random() * 1.2, CV.z * 0.35 + (Math.random() - 0.5) * 0.6, 0.8 + Math.random() * 0.5, 0.5, 1.7 + Math.random() * 0.6, [0.4, 0.38, 0.36], [0.15, 0.145, 0.14], 0.6, 1.4);
     if (Math.random() < 0.07) fire.emit(FP.x, FP.y + roof * 0.55, FP.z, 0, 1.2, 0, 0.22, 0.25, 0.55, hi ? [4.2, 2.2, 0.7] : [1, 0.8, 0.35], hi ? [1.4, 0.18, 0.03] : [0.75, 0.12, 0.02], 0.8, 1);

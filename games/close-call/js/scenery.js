@@ -4,7 +4,7 @@ import { building, facadeMaterial } from './architecture.js';
 import { library, loaded, propMaterial } from './prop-library.js';
 import { Waterfront } from './waterfront.js';
 import { Landmarks } from './landmarks.js';
-import { feeder } from './miami.js';
+import { skyClearance, skyOpening, feeder } from './miami.js';
 import { CHUNK, Pool, triMesh, mergeGeos, radialTexture } from './gfx.js';
 import { rng, hash, smooth, lerp } from './util.js';
 
@@ -367,7 +367,7 @@ export class Scenery {
     for (let s = s0+6; s < s1; s += beach ? 12 : downtown ? 22 : 16) {
       if (!land(s)) continue;
       for (const side of [-1,1]) {
-        if (side>0 && feeder(road.station(s))) continue;
+        if (side>0 && (skyClearance(road.station(s)) || feeder(road.station(s)))) continue;
         const h = hash(seed+41,Math.round(s),side), k = (downtown ? 0.88 : 0.75) + h*0.38;
         road.toWorld(s,side*(road.wallAt(s)+(side<0 ? 4.75 : 2.35)),p);
         shade(s,side,side<0 ? 4.75 : 2.35,1.42,1.76);
@@ -382,7 +382,7 @@ export class Scenery {
       const s = s0 + 10 + j*20;
       if (!land(s)) continue;
       for (const side of [-1,1]) {
-        if (side>0 && (feeder(road.station(s-3)) || feeder(road.station(s+3)))) continue;
+        if (side>0 && (skyClearance(road.station(s)) || feeder(road.station(s-3)) || feeder(road.station(s+3)))) continue;
         const d = side*(road.wallAt(s)+1.6);
         road.toWorld(s,d,p);
         const planter=side>0 || j%2===0;
@@ -403,7 +403,7 @@ export class Scenery {
       const retail = fifth || side>0 && (x===2240 || x===2400 || x===5600);
       if (retail) for (let j=0;j<4;j++) {
         const s = s0+20+j*40, which = r()<0.6 ? 0 : 1;
-        if (!land(s-20) || !land(s+20) || side>0 && (feeder(road.station(s-20)) || feeder(road.station(s+20)))) continue;
+        if (!land(s-20) || !land(s+20) || side>0 && (skyClearance(road.station(s-20)) || feeder(road.station(s-20)) || feeder(road.station(s+20)))) continue;
         const rot = road.toWorld(s,side*(road.wallAt(s)+20+r()*4),p).h+side*Math.PI/2;
         const sy = 0.76+r()*0.38;
         this.hotels[which][0].add(slot,p.x,p.y-0.4,p.z,rot,1,sy,1,0,PASTEL[Math.floor(r()*PASTEL.length)]);
@@ -496,6 +496,7 @@ export class Scenery {
       [-1, 1].forEach((side, k) => {
         const tube = [];
         for (let s = a; s < b; s += 4) {
+          if (side>0 && skyOpening(road.station(s+2))) continue;
           const e = Math.min(b, s + 4), d = side * (road.wallAt(s) + 0.62);
           const P = (ss, y) => { road.toWorld(ss, d, p); return [p.x - base.x, p.y + y, p.z - base.z]; };
           const A = P(s, 0.98), B = P(e, 0.98), C = P(e, 1.12), D = P(s, 1.12);

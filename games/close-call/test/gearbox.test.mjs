@@ -67,9 +67,9 @@ test('tuning: seven parts, seven stages, dearer each time, sport mode uses the t
   assert.ok(full.top > part.top && part.top > c.top && full.accel > part.accel && part.accel > c.accel && full.brake > brakeOf(c) && full.grip > c.grip);
   assert.equal(tunedSpec(c, [0, 0, 0, 0, 0, 0, 0], false), c);
 });
-test('the five Neon Keys cars have distinct body designs and their own interiors', () => {
-  assert.deepEqual(fleet, ['mango','marlin','barracuda','current','solstice']);
-  assert.equal(new Set(CARS.map(c => c.body.design)).size, 5);
+test('the eight Neon Keys cars have distinct body designs and their own interiors', () => {
+  assert.deepEqual(fleet, ['mango','cove','marlin','barracuda','current','atlas','solstice','vela']);
+  assert.equal(new Set(CARS.map(c => c.body.design)).size, 8);
   for (let i = 1; i < CARS.length; i++) assert.ok(CARS[i].price >= CARS[i - 1].price);
   assert.equal(new Set(CARS.map((c) => c.id)).size, CARS.length);
   for (const c of CARS) { assert.ok(INTERIOR_IDS.includes(c.id), `no interior for ${c.id}`); const r = interiorOf(c.id); assert.ok(r.wheel.r > 0.15 && r.cluster.kind && r.console.type, c.id); assert.ok(c.id.length <= 9, c.id); }

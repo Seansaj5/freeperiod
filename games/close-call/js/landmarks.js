@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeos } from './gfx.js';
 import { library } from './prop-library.js';
 import { LANE_W } from './road.js';
-import { DISTRICTS, RAMPS, EXITS, SIGNALS, SLIP, SLIP_WIDTH, districtSign, MOVERS } from './miami.js';
+import { SKY, DISTRICTS, RAMPS, EXITS, SIGNALS, SLIP, SLIP_WIDTH, districtSign, MOVERS } from './miami.js';
 
 const cream = 0xffebcd, dark = 0x23334b, aqua = 0x50f7fe, red = 0xff5551, pink = 0xff5995;
 const steel = 0x849bb2, glass = 0x143e58, gold = 0xffbc56, white = 0xf3f3f1;
@@ -415,6 +415,57 @@ function tunnel(m, sc, name) {
     : lettering(sc,'Do not enter','ONE WAY','#ffce9d','closed'));
 }
 
+// Two illuminated cable fans mark the approaches to the upper plaza.
+function skyPylon(m) {
+  for(const side of [-1,1]) {
+    const x=side*6.2;
+    m.box(x,11.1,0,1.34,25.2,1.98,cream);
+    m.box(x,11.3,-1.01,0.31,23.6,0.06,aqua,true);
+    m.box(x,11.3,1.01,0.31,23.6,0.06,aqua,true);
+    m.cylinder(x,23.98,0,0.24,0.56,red,true);
+    for (let j=1;j<=6;j++) for (const direction of [-1,1]) {
+      const dy=-(9+2.1*j),dz=7.3*j*direction;
+      m.part(new THREE.CylinderGeometry(0.062,0.062,Math.hypot(dy,dz),6)
+        .rotateX(Math.atan2(dz,dy)).translate(x,1-dy/2,dz/2),white);
+    }
+  }
+  m.box(0,13.2,0,12.6,1.26,1.51,cream);
+  m.box(0,12.53,0,11.6,0.11,1.28,aqua,true);
+  m.box(0,19,0,12.6,0.62,1.02,steel);
+}
+
+function skyPlaza(m,sc) {
+  // An elevated Art Deco pavilion with a wraparound observation balcony.
+  m.box(0,-0.73,0,79,1.4,22,steel);
+  for(const x of [-32,-16,0,16,32]) {
+    m.cylinder(x,-13,0,1.6,24,steel,false,2.36);
+    m.box(x,0,10.1,15.8,0.17,1.45,cream);
+  }
+  for(const k of [-1,1]) {
+    m.box(k*20,3.5,-1,24,7.1,13,glass);
+    for(let j=0;j<12;j++)m.box(k*(8.5+2*j),3.57,5.54,0.15,7.1,0.21,cream);
+    for(const h of [0.27,3.8,7.22]) {
+      m.box(k*20,h,-1,25,0.36,15.3,cream);
+      m.box(k*20,h,6.69,25,0.13,0.13,h>4?pink:aqua,true);
+    }
+    for(let i=0;i<4;i++) {
+      const x=k*(12+i*5.6);
+      m.cylinder(x,1.44,8.54,0.08,2.95,steel);
+      m.cylinder(x,2.96,8.54,1.8,0.62,i%2 ? pink:gold,false,0.15);
+      m.cylinder(x,0.99,8.54,0.82,0.14,cream);
+    }
+  }
+  m.cylinder(0,5.3,0,9.35,10.6,glass,false,9.35,32);
+  for(const y of [1,4.2,8.6,10.6]) {
+    m.cylinder(0,y,0,9.94,0.44,cream,false,9.94,32);
+    m.cylinder(0,y+0.28,0,10,0.109,aqua,true,10,32);
+  }
+  m.cylinder(0,12.23,0,5.45,3.2,steel);
+  m.cylinder(0,14,0,5.86,0.28,pink,true);
+  m.cylinder(0,17.1,0,0.15,6.5,cream);
+  m.sign(0,6.65,9.6,12,3.42,lettering(sc,'Sky Plaza','B I S C A Y N E','#ffe9aa','hotel'));
+}
+
 function signals(m) {
   for (const k of [-1,1]) m.cylinder(k*10,3.72,0,0.15,7.44,dark);
   m.box(0,7.2,0,20.3,0.19,0.26,dark);
@@ -512,12 +563,25 @@ export class Landmarks {
       const turn = Math.atan(2 * SLIP_WIDTH / SLIP);
       place('tunnel'+(t.name || 'in'), m=>tunnel(m,this.sc,t.name),at,d,exit ? Math.PI-turn : turn);
     }
+    const sky=road.skyway;
+    const onDeck=(key,build,at,lateral,angle=Math.PI)=>{
+      if(at<x || at>=x+length)return;
+      const s=s0+at-x;
+      place(key,build,at,sky.offset(s)+lateral,angle+sky.heading(s),sky.center(s).y-road.center(s).y);
+    };
+    const signAt=SKY.a-64;
+    place('sky-exit',m=>streetSign(m,this.sc,{name:'Skyway ↗',area:'UPPER LEVEL • RIGHT EXIT'},false),signAt,edge(signAt)+1);
+    onDeck('sky-pylons',skyPylon,1920,0);
+    onDeck('sky-pylons',skyPylon,2144,0);
+    onDeck('sky-plaza',m=>skyPlaza(m,this.sc),2032,16.2,Math.PI/2);
+    onDeck('sky-welcome',m=>streetSign(m,this.sc,{name:'Sky Plaza',area:'BISCAYNE SKYWAY'},false),1964,5.6);
+    onDeck('sky-down',m=>streetSign(m,this.sc,{name:'Downtown',area:'↓  MERGE LEFT'},false),2172,5.75);
     for (const at of SIGNALS) place('lights',signals,at,0);
     place('liner',ship,1826,-76,0.59,0,1,true);
     for (const at of [1540,1600,1660,1996,2056,2116]) place('crane',crane,at,-101,0,0,1,true);
     for (const at of [1596,1768,1960,2132,4512,4650,4816,4930,5060]) {
       const side = at>4400 && at%3 ? -1 : 1;
-      place('yacht',m=>ship(m,true),at,side*(35+at%32),1.16,0,at%5 ? 0.22 : 0.31,true);
+      place('yacht',m=>ship(m,true),at,side*(at>1700 && at<2200 ? 62 : 35+at%32),1.16,0,at%5 ? 0.22 : 0.31,true);
     }
     for (const at of MOVERS) place('mover',mover,at,0,Math.PI-0.31);
     for (const at of [4664,4912]) place('tender',tender,at,edge(at)+5.4,Math.PI);

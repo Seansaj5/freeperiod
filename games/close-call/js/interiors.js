@@ -8,6 +8,25 @@ const cockpit = {
     wheel:{hub:'trap',r:0.171,flat:0.82,marker:0xffc317}, console:{type:'plain',hb:true,buttons:3,knobs:2},
     extras:{straps:true},
   },
+  cove: {
+    fam:'sport',dash:0x201d30,door:0x48263e,panel:0x382a45,seat:0x962955,accent:0xff7898,glow:0x7dffe6,trim:nickel,
+    cluster:{kind:'retro',tachFace:0x1b2630,tachInk:0x92ffeb,acc:0xfb487a},bin:'twin',
+    screen:'radio',vent:'rect',shift:'stick',knob:'alu',
+    wheel:{hub:'round',r:0.174,tube:0.016,marker:0xff5588},console:{type:'plain',buttons:4,knobs:2,hb:true},
+    extras:{straps:true},suit:0x272034,
+  },
+  atlas: {
+    fam:'gt',dash:0x142237,panel:0x482b25,seat:0xb5663d,door:0x683524,liner:0xdfcbb2,accent:0xe0b68d,glow:0xa1c6ff,trim:nickel,
+    cluster:{kind:'twin',face:0x142344,ink:0xfff9eb,acc:0xff9f37},bin:'hood',screen:'nav',vent:'slim',shift:'paddle',
+    wheel:{hub:'sq',r:0.19,sq:2.36,tube:0.018,paddles:'column'},console:{type:'bridge',high:true,buttons:6,knobs:2,start:'red'},
+    extras:{strip:true},suit:0x152032,
+  },
+  vela: {
+    fam:'superc',dash:0x12191d,panel:0x202726,seat:0x3f5146,door:0x151e22,accent:0xb6ff3b,glow:0xd9ff43,trim:carbon,
+    cluster:{kind:'hex',acc:0xc4ff35},bin:'flat',screen:'perf',vent:'turbine',shift:'paddle',
+    wheel:{hub:'trap',sq:3.65,flat:0.742,r:0.16,tube:0.017,marker:0xc4ff35,rim:'carbon',paddles:'column',leds:true},
+    console:{type:'spine',high:true,buttons:6,start:'red'},extras:{strip:true,straps:true},suit:0x2e3830,
+  },
   marlin: {
     fam:'sport', dash:0x12222f, panel:0x1b303f, door:0x164350, seat:0x196970, accent:0x42f9e1, glow:0x26f9ec, trim:carbon,
     cluster:{kind:'twin',face:0x092339,ink:0xe5fff9,acc:0xff5e65}, bin:'twin',
