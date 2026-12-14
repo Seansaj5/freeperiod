@@ -183,14 +183,15 @@
     body.touch .hint { display:none; }
     @media (max-width: 700px) { .tr { width: 170px; } .keys { display: none; } }
   </style>
-  <link rel="stylesheet" href="neon.css?v=hud1">
+  <link rel="stylesheet" href="neon.css?v=graphics2">
   <link rel="stylesheet" href="hud.css?v=hud1">
   <script type="importmap">
     { "imports": {
       "three": "../../lib/three.module.min.js",
       "three/addons/": "../../lib/addons/",
-      "./js/prop-library.js": "./js/prop-library.js?v=props1",
-      "./js/architecture.js": "./js/architecture.js?v=props1",
+      "./js/prop-library.js": "./js/prop-library.js?v=graphics2",
+      "./js/architecture.js": "./js/architecture.js?v=graphics2",
+      "./js/graphics.js": "./js/graphics.js?v=graphics2",
       "./js/gfx.js": "./js/gfx.js?v=props1",
       "./js/miami.js": "./js/miami.js?v=miami1",
       "./js/landmarks.js": "./js/landmarks.js?v=props1",
@@ -202,7 +203,7 @@
       "./js/net.js": "./js/net.js?v=hud1",
       "./js/physics.js": "./js/physics.js?v=miami1",
       "./js/wreck.js": "./js/wreck.js?v=miami1",
-      "./js/maps.js": "./js/maps.js?v=miami1",
+      "./js/maps.js": "./js/maps.js?v=graphics2",
       "./js/fx.js": "./js/fx.js?v=keys1",
       "./js/cars.js": "./js/cars.js?v=keys1",
       "./js/garage.js": "./js/garage.js?v=keys1",
@@ -216,11 +217,11 @@
       "./js/dashboard.js": "./js/dashboard.js?v=cabin1",
       "./js/driver.js": "./js/driver.js?v=cabin1",
       "./js/glove.js": "./js/glove.js?v=cabin1",
-      "./js/cockpit.js": "./js/cockpit.js?v=miami1",
+      "./js/cockpit.js": "./js/cockpit.js?v=graphics2",
       "./js/gauges.js": "./js/gauges.js?v=hud1",
       "./js/account.js": "./js/account.js?v=keys1",
-      "./js/world.js": "./js/world.js?v=props1",
-      "./js/scenery.js": "./js/scenery.js?v=props1",
+      "./js/world.js": "./js/world.js?v=graphics2",
+      "./js/scenery.js": "./js/scenery.js?v=graphics2",
       "./js/tuning.js": "./js/tuning.js?v=keys1"
     } }
   </script>
@@ -331,11 +332,21 @@
   <!-- settings -->
   <section id="settings" class="screen menu-bg hidden">
     <div class="panel">
-      <h2>Settings</h2>
+      <div class="settings-header">
+        <h2>Settings</h2>
+        <button class="btn small" id="s-back">Back</button>
+      </div>
       <span class="lbl" style="margin-top:0">Volume</span>
       <input type="range" id="s-vol" min="0" max="1" step="0.05" style="width:100%" />
-      <span class="lbl">Graphics</span>
-      <div class="row"><button class="btn small" data-q="low" style="flex:1">Fast</button><button class="btn small" data-q="high" style="flex:1">Pretty</button></div>
+      <span class="lbl" id="graphics-label">Graphics</span>
+      <div class="seg quality" role="group" aria-labelledby="graphics-label" aria-describedby="s-quality-note">
+        <button class="btn small" data-q="low">Low</button>
+        <button class="btn small" data-q="medium">Medium</button>
+        <button class="btn small" data-q="high">High</button>
+        <button class="btn small" data-q="extreme">Extreme</button>
+        <button class="btn small" data-q="blackwell">Blackwell</button>
+      </div>
+      <div id="s-quality-note" role="status"></div>
       <span class="lbl">Speed units</span>
       <div class="row"><button class="btn small" data-u="kmh" style="flex:1">km/h</button><button class="btn small" data-u="mph" style="flex:1">mph</button></div>
       <span class="lbl">Solo traffic</span>
@@ -348,8 +359,6 @@
       <div class="row"><button class="btn small" data-gb="0" style="flex:1">Automatic</button><button class="btn small" data-gb="1" style="flex:1">Manual</button></div>
       <span class="lbl">Show hitboxes</span>
       <div class="row"><button class="btn small" data-hb="0" style="flex:1">Off</button><button class="btn small" data-hb="1" style="flex:1">On</button></div>
-      <div class="status" id="s-note"></div>
-      <button class="btn small" id="s-back" style="margin-top:8px">Back</button>
     </div>
   </section>
 
@@ -481,6 +490,6 @@
     <div class="tz sh" id="t-down">−</div><div class="tz sh" id="t-up">+</div><div class="tz sm" id="t-gb">AUTO</div><div class="tz sm" id="t-cam">CAM</div>
   </div>
 
-  <script type="module" src="js/main.js?v=hud1"></script>
+  <script type="module" src="js/main.js?v=graphics2"></script>
 </body>
 </html>

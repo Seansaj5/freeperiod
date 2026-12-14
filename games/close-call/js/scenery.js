@@ -27,12 +27,12 @@ export class Scenery {
     this.texs = [];
     this.time = 0;
     this.buildKeys();
-    this.surface = this.mat(propMaterial());
+    this.surface = this.mat(propMaterial(world.skyMat.uniforms));
     this.palms.maxSq = 760*760;
     this.landmarks = new Landmarks(this);
     loaded.then(ok => {
       if (!ok || this.disposed) return;
-      const quality = this.hi ? 1 : 0.64;
+      const quality = this.w.graphics.sceneryScale;
       const upgrades = [
         [this.palms,'Palm',133], [this.beds,'Planter',63], [this.seats,'Bench',58],
         [this.bollards,'Bollard',48], [this.flamingos,'Flamingo',72],
@@ -42,6 +42,7 @@ export class Scenery {
         pool.detail(library.get(name),this.surface,quality*dist);
         if (dist<100) pool.maxSq = (dist*4.5)**2;
       }
+      if (this.palms.near) this.palms.near.castShadow = this.w.dirLight.castShadow;
       this.landmarks.upgrade();
       for (const [mesh,key] of [[this.cabs,'Cab'],[this.rim.children[0],'Rim']]) {
         const geo=library.get(key);
@@ -98,7 +99,12 @@ export class Scenery {
       this.cabs.instanceMatrix.needsUpdate=true;
     }
     if (this.beaconMat) { const on = Math.sin(time * 3.2) > 0.3 ? (this.hi ? 2.5 : 1) : 0.1; this.beaconMat.color.setRGB(on, on * 0.06, on * 0.06); }
-    if (this.seaMat) this.seaMat.uniforms.uT.value = time;
+    if (this.seaMat) {
+      const u = this.seaMat.uniforms, fog = this.w.scene.fog;
+      u.uT.value = time;
+      u.uNear.value = fog.near;
+      u.uFar.value = fog.far * 1.6;
+    }
     if (this.flickMat) { const on = Math.sin(time * 2.1) > 0.82 && Math.sin(time * 37) > 0.2 ? 0.25 : 1; this.flickMat.color.setScalar(on * this.flickK); }
   }
 
@@ -143,17 +149,24 @@ export class Scenery {
     g.setIndex(idx);
     g = g.toNonIndexed(); // faceted: every triangle catches the light on its own
     g.computeVertexNormals();
-    meshes.push(new THREE.Mesh(g, mat));
+    const ground = new THREE.Mesh(g, mat);
+    ground.receiveShadow = this.w.dirLight.castShadow;
+    meshes.push(ground);
   }
 
   /** How much of the shoreline sinks below the water at a bridge. */
   bridgeAmt(s, feats) { let k = 0; for (const f of feats) if (f.kind === 'bridge') k = Math.max(k, smooth(f.a - 90, f.a + 40, s) * (1 - smooth(f.b - 40, f.b + 90, s))); return k; }
   addSea(deep, sky) {
-    const hi = this.hi, m = this.m, sun = m.sky.sun, fog = this.w.scene.fog;
+    const m = this.m, fog = this.w.scene.fog;
+    const { uSunDir, uSunCol, uSun, uNight, uMid } = this.w.skyMat.uniforms;
     this.seaMat = this.mat(new THREE.ShaderMaterial({
-      uniforms: { uT: { value: 0 }, uDeep: { value: new THREE.Vector3(...deep) }, uSky: { value: new THREE.Vector3(...sky) }, uSunDir: { value: new THREE.Vector3(...sun.dir).normalize() }, uSunCol: { value: new THREE.Vector3(...sun.col) }, uFog: { value: fog.color }, uNear: { value: fog.near }, uFar: { value: fog.far * 1.6 }, uHi: { value: hi ? 1 : 0 } },
+      uniforms: {
+        uT: { value: 0 }, uDeep: { value: new THREE.Vector3(...deep) }, uSky: { value: new THREE.Vector3(...sky) },
+        uSunDir, uSunCol, uSun, uNight, uMid, uFog: { value: fog.color },
+        uNear: { value: fog.near }, uFar: { value: fog.far * 1.6 },
+      },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform float uT, uNear, uFar, uHi; uniform vec3 uDeep, uSky, uSunDir, uSunCol, uFog; varying vec3 vW;
+      fragmentShader: `uniform float uT, uNear, uFar, uSun, uNight; uniform vec3 uDeep, uSky, uMid, uSunDir, uSunCol, uFog; varying vec3 vW;
         void main(){
           vec2 p = vW.xz; float t = uT;
           float a = p.x * 0.045 + t * 0.8, b = p.y * 0.052 - t * 0.7, c = (p.x + p.y) * 0.13 + t * 1.3, d = (p.x * 0.6 - p.y) * 0.31 - t * 1.9, e = (p.y * 0.8 + p.x * 0.3) * 0.7 + t * 2.6;
@@ -163,7 +176,10 @@ export class Scenery {
           float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);
           vec3 R = reflect(-V, N);
           float sd = max(dot(R, uSunDir), 0.0);
-          vec3 col = mix(uDeep, uSky, 0.1 + fr * 0.75) + uSunCol * (pow(sd, 260.0) * (uHi > 0.5 ? 1.9 : 1.15) + pow(sd, 10.0) * 0.17 + pow(sd, 3.0) * 0.08);
+          vec3 water = uDeep * mix(1.0, 0.40, uNight);
+          vec3 reflectedSky = mix(uSky * (1.0 - 0.7 * uNight), uMid, 0.68);
+          vec3 col = mix(water, reflectedSky, 0.12 + fr * 0.70);
+          col += uSunCol * uSun * (pow(sd, 350.0) * 0.26 + pow(sd, 90.0) * 0.035);
           float dist = length(cameraPosition.xz - vW.xz);
           col = mix(col, uFog, smoothstep(uNear, uFar, dist) * 0.92);
           gl_FragColor = vec4(col, 1.0);
@@ -265,6 +281,7 @@ export class Scenery {
       new THREE.CylinderGeometry(0.115,0.115,0.17,8).translate(0,0.69,0),
     ],[0x272337,0xffc583]),this.mat(new THREE.MeshBasicMaterial({vertexColors:true})),28);
     this.palms = this.pool(palmGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 36);
+    this.palms.m.castShadow = this.w.dirLight.castShadow;
     this.matConcrete = this.mat(new THREE.MeshLambertMaterial({ color: 0xb4a8b0, side: THREE.DoubleSide }));
     this.piers = this.pool(new THREE.BoxGeometry(2.2, 1, 3.2).translate(0, 0.5, 0), this.matConcrete, 10);
     this.matNeon = [[1, 0.16, 0.6], [0.1, 0.85, 1]].map((c) => this.mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0] * glow, c[1] * glow, c[2] * glow), side: THREE.DoubleSide })));
@@ -273,7 +290,9 @@ export class Scenery {
     const neon = this.mat(new THREE.MeshBasicMaterial({color:new THREE.Color(glow,glow,glow),side:THREE.DoubleSide}));
     const make = (style,hotel=false) => {
       const [shell,lights] = building(style,hotel);
-      return [this.pool(shell,wall,12,true),this.pool(lights,neon,12,true)];
+      const facade = this.pool(shell,wall,12,true);
+      facade.m.castShadow = this.w.dirLight.castShadow;
+      return [facade,this.pool(lights,neon,12,true)];
     };
     this.hotels = [make(0,true),make(1,true)];
     this.towers = [make(0),make(1),make(2)];

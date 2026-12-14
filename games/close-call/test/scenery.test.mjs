@@ -13,6 +13,28 @@ const {GLTFLoader}=await import('../../../lib/addons/loaders/GLTFLoader.js');
 const {Pool}=await import('../js/gfx.js');
 const {building}=await import('../js/architecture.js');
 
+const { GRAPHICS, qualityId, renderScale } = await import('../js/graphics.js');
+
+test('the Graphics buttons expose every render preset in increasing order', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ids = [...html.matchAll(/data-q="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(ids, ['low', 'medium', 'high', 'extreme', 'blackwell']);
+  assert.deepEqual(ids, Object.keys(GRAPHICS));
+  for (const [i, id] of ids.entries()) {
+    const preset = GRAPHICS[id];
+    assert.equal(qualityId(id, true), id);
+    assert.equal(renderScale(preset, 3, 1280, 720), preset.maxScale);
+    if (i === 0) continue;
+    const previous = GRAPHICS[ids[i - 1]];
+    assert.ok(preset.trafficDistance > previous.trafficDistance);
+    assert.ok(preset.sceneryScale > previous.sceneryScale);
+    assert.ok(preset.mirrorHeight > previous.mirrorHeight);
+  }
+  assert.equal(qualityId('unsupported', true), 'low');
+  assert.equal(qualityId(undefined, false), 'high');
+  assert.equal(renderScale(GRAPHICS.blackwell, 2, 3840, 2160), 1);
+});
+
 function checkBuffer(geo,name) {
   const {position,normal,color}=geo.attributes;
   assert.ok(position.count>0 && normal.count===position.count && color.count===position.count,name);

@@ -32,17 +32,18 @@ async function load() {
 
 // Blender exports linear vertex colour with one spare channel. Separate
 // glass, painted surfaces and LEDs without splitting meshes into draw calls.
-export function propMaterial() {
+export function propMaterial({ uTop, uGlow }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors:true,side:THREE.DoubleSide });
   mat.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',`
+    Object.assign(shader.uniforms, { uTop, uGlow });
+    shader.fragmentShader = 'uniform vec3 uTop, uGlow;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',`
       if ( vColor.a < 0.25 ) {
         outgoingLight = diffuseColor.rgb * 1.72;
       } else if ( vColor.a < 0.75 ) {
         vec3 reflected = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
         float rim = pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.0);
-        vec3 sunset = mix(vec3(0.033,0.051,0.115),vec3(0.65,0.23,0.24),exp(-abs(reflected.y-0.04)*8.0));
-        outgoingLight = diffuseColor.rgb * 0.78 + sunset*(0.42+0.54*rim);
+        vec3 sky = mix(uTop, uGlow,exp(-abs(reflected.y-0.04)*8.0));
+        outgoingLight = diffuseColor.rgb * 0.78 + sky*(0.42+0.54*rim);
       } else {
         outgoingLight += diffuseColor.rgb * 0.125;
       }

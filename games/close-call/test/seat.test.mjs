@@ -55,7 +55,11 @@ test('every map in the list is complete, and the room server allows the same map
   for (const id of MAP_LIST) {
     const m = MAPS[id];
     assert.ok(m && m.id === id, `${id} is in MAPS under its own id`);
-    for (const k of ['name', 'blurb', 'curve', 'hills', 'feat', 'trapEvery', 'sky', 'fog', 'bg', 'hemi', 'light', 'rail', 'tube', 'paint']) assert.ok(m[k] != null, `${id} has ${k}`);
+    for (const k of ['name', 'blurb', 'curve', 'hills', 'feat', 'trapEvery', 'sky', 'fog', 'hemi', 'rail', 'tube', 'paint']) assert.ok(m[k] != null, `${id} has ${k}`);
+    for (const phase of ['day', 'twilight', 'night']) {
+      for (const key of ['top', 'mid', 'glow', 'cloud']) assert.equal(m.sky[phase][key].length, 3);
+      assert.ok(Number.isInteger(m.sky[phase].fog));
+    }
     assert.ok(m.blurb.length <= 150, `${id}: the blurb fits its card`);
     if (m.feat.bridge > 0) assert.ok(m.sea != null && m.feat.bridgeLen, `${id}: bridges need a sea to cross`);
   }

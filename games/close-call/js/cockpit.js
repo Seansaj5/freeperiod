@@ -25,8 +25,9 @@ class Spring {
 }
 
 export class Cockpit {
-  constructor(hi) {
-    this.hi = hi;
+  constructor(graphics) {
+    this.graphics = graphics;
+    this.hi = graphics.reflections;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 14);
     this.camera.matrixAutoUpdate = false;
@@ -52,7 +53,8 @@ export class Cockpit {
   rearView(renderer, scene, now) {
     if (!this.rear) {
       this.rear = new THREE.PerspectiveCamera(24, 4.6, 0.4, 2200);
-      this.reflection = new THREE.WebGLRenderTarget(this.hi ? 552 : 276, this.hi ? 120 : 60);
+      const height = this.graphics.mirrorHeight;
+      this.reflection = new THREE.WebGLRenderTarget(Math.round(height * this.rear.aspect), height);
       this.reflection.texture.repeat.x = -1;
       this.reflection.texture.offset.x = 1;
     }
@@ -63,7 +65,7 @@ export class Cockpit {
       this.nextRear = 0;
     }
     if (now < this.nextRear) return;
-    this.nextRear = now + (this.hi ? 80 : 150);
+    this.nextRear = now + this.graphics.mirrorInterval;
     const car = this.car, camera = this.rear;
     camera.position.set(0, car.userData.roofH - 0.055, -car.userData.hl - 0.15).applyMatrix4(car.matrixWorld);
     camera.quaternion.copy(car.quaternion);
@@ -230,7 +232,7 @@ export class Cockpit {
     this.hemi.color.copy(wh.color); this.hemi.groundColor.copy(wh.groundColor); this.hemi.intensity = wh.intensity * 0.55 + 0.12;
     this.dir.color.copy(wd.color); this.dir.intensity = wd.intensity * 0.31;
     Q2.copy(car.quaternion).invert();
-    this.dir.position.copy(wd.position).normalize().applyQuaternion(Q2).multiplyScalar(8);
+    this.dir.position.copy(world.lightDirection).applyQuaternion(Q2).multiplyScalar(8);
 
     for (let i = 0; i < 2; i++) {
       const L = this.lamps[i];
@@ -239,7 +241,7 @@ export class Cockpit {
       if (side > 0 && feeder(world.road.station(k * gap))) { L.intensity = 0; continue; }
       L.position.set(sim.d - side * (world.road.wallAt(k * gap) - 2.6), 11, dz);
       // a lamp lights the cabin through the windscreen as it comes, and the roof cuts it off as it passes overhead
-      L.intensity = (this.hi ? 46 : 70) * smooth(-0.6, 3.5, dz) * (1 - smooth(24, 44, dz));
+      L.intensity = (this.hi ? 46 : 70) * world.lampStrength * smooth(-0.6, 3.5, dz) * (1 - smooth(24, 44, dz));
       L.color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
     }
     this.glow.intensity = this.hi ? 0.035 : 0.06; // the dials' light on the hands: faint, it sits close to them

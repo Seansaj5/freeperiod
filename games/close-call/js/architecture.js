@@ -60,7 +60,12 @@ export function facadeMaterial(sc) {
     map:sc.tex(rooms()), vertexColors:true, side:THREE.DoubleSide
   }));
   mat.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>','')
+    const { uSun, uSunDir, uSunCol, uMid, uGlow, uNight } = sc.w.skyMat.uniforms;
+    Object.assign(shader.uniforms, { uSun, uSunDir, uSunCol, uMid, uGlow, uNight });
+    shader.fragmentShader = `
+      uniform float uSun, uNight;
+      uniform vec3 uSunDir, uSunCol, uMid, uGlow;
+    ` + shader.fragmentShader.replace('#include <map_fragment>','')
       .replace('#include <opaque_fragment>',`
         if (vMapUv.y>=0.0) {
           vec3 glass = texture2D(map,vMapUv).rgb;
@@ -68,10 +73,10 @@ export function facadeMaterial(sc) {
           vec3 ray = inverseTransformDirection(reflect(-v,normal), viewMatrix);
           float rim = pow(1.-abs(dot(normal,v)),3.);
           float band = exp(-abs(ray.y-0.03)*6.);
-          vec3 sky = mix(vec3(0.021,0.036,0.12),vec3(0.55,0.14,0.19),band);
-          float sun = pow(max(0.,dot(ray,normalize(vec3(0.395,0.137,0.91)))),95.);
+          vec3 sky = mix(uMid, uGlow, band);
+          float sun = uSun * pow(max(0., dot(ray, uSunDir)), 220.);
           float shine = 0.09 + 0.38*rim;
-          outgoingLight = glass*1.24 + diffuseColor.rgb*0.073 + sky*shine + sun*vec3(0.8,0.34,0.18);
+          outgoingLight = glass * mix(0.85, 1.18, uNight) + diffuseColor.rgb * 0.073 + sky * shine + sun * uSunCol * 0.15;
         } else outgoingLight += diffuseColor.rgb*0.18;
         #include <opaque_fragment>`);
   };

@@ -1,5 +1,6 @@
 // Close Call: game flow, input, camera, HUD and menus.
 import * as THREE from 'three';
+import { GRAPHICS, qualityId, renderScale } from './graphics.js';
 import { World } from './world.js';
 import { CarSim, brakeOf, singleSpeed } from './physics.js';
 import { TUNE_PARTS, PART, MAX_STAGE, tuneOf, sportOf, setTune, stageCost, sportCost, tunedSpec, BOTCH, PERFECT_BACK } from './tuning.js';
@@ -50,6 +51,7 @@ const weak = (navigator.hardwareConcurrency || 4) <= 4 || /CrOS|Android|iPhone|i
 // boxes: draw hitboxes; manual: manual gearbox (Q up, E down)
 save.settings = Object.assign({ vol: 0.7, quality: weak ? 'low' : 'high', units: 'kmh', density: 1, weather: 'map', cam: 0, boxes: false, manual: false }, stored.settings || {});
 function fixSave() {
+  save.settings.quality = qualityId(save.settings.quality, weak);
   save.settings.density = clamp(+save.settings.density || 1, 0.4, 2.4);
   for (const k of ['paint', 'bests', 'lifeBests', 'taBests', 'admin', 'tune']) if (!save[k] || typeof save[k] !== 'object') save[k] = {};
   loadGarage(save);
@@ -73,10 +75,12 @@ const cheat = (k) => account.owner && !!save.admin[k];
 const paintOf = (id) => save.paint[id] ?? carById(id).color;
 
 // ---------------- renderer + world ----------------
-const hi = save.settings.quality === 'high';
-// low quality draws straight to the screen, so it gets the canvas's MSAA; high quality has its own in the bloom buffer
-const renderer = new THREE.WebGLRenderer({ antialias: !hi, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? 1.5 : 1));
+const graphics = GRAPHICS[save.settings.quality];
+const hi = graphics.reflections;
+// Direct rendering uses canvas MSAA. With bloom the composer owns the multisample buffer.
+const renderer = new THREE.WebGLRenderer({ antialias: !graphics.bloom, powerPreference: 'high-performance' });
+const initialScale = () => renderScale(graphics, devicePixelRatio, innerWidth, innerHeight);
+renderer.setPixelRatio(initialScale());
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.1, 2400);
@@ -92,17 +96,17 @@ const sound = new Sound();
 sound.volume = save.settings.vol;
 // the view from the driver's seat: the cabin, wheel and arms are their own little scene drawn over the world (so
 // they can sit centimetres from the camera without costing the world its depth precision)
-const cockpit = new Cockpit(hi);
+const cockpit = new Cockpit(graphics);
 const cabPass = new RenderPass(cockpit.scene, cockpit.camera);
 cabPass.clear = false; cabPass.clearDepth = true; cabPass.enabled = false;
 // high quality: render into a multisampled HDR buffer, then bloom so lights glow
 let composer = null;
-if (hi) {
+if (graphics.bloom) {
   // sharp screens get no MSAA (the pixels are already small and MSAA is the costliest part); others get 4x
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.getPixelRatio() >= 1.5 ? 0 : 4 }));
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(cabPass);
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.36, 0.35, 0.96));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.25, 0.30, 1.05));
   composer.addPass(new OutputPass());
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(innerWidth, innerHeight);
@@ -127,7 +131,17 @@ function adaptResolution(dt) {
     if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
   }
 }
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); cockpit.resize(); renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  cockpit.resize();
+  renderer.setPixelRatio(initialScale());
+  renderer.setSize(innerWidth, innerHeight);
+  if (composer) {
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(innerWidth, innerHeight);
+  }
+});
 
 // ---------------- the player's car ----------------
 let spec = carById(save.car);
@@ -140,6 +154,12 @@ function setCarModel(s, paint) {
   if (carMesh) { carMesh.removeFromParent(); carMesh.userData.dispose(); }
   headlight.intensity = hi ? 70 : 140;
   carMesh = buildCar(s, paint);
+  if (graphics.shadowSize) carMesh.traverse(mesh => {
+    if (mesh.isMesh && !mesh.material.transparent && !mesh.material.isMeshBasicMaterial) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+  });
   carMesh.rotation.order = 'YXZ';
   carMesh.add(headlight, hlTarget);
   headlight.position.set(0, 0.75, s.body.L / 2 - 0.2);
@@ -345,7 +365,12 @@ for (const b of document.querySelectorAll('[data-ml]')) b.onclick = () => { setR
 // ---------------- settings ----------------
 function paintSettings() {
   $('s-vol').value = save.settings.vol;
-  for (const b of document.querySelectorAll('[data-q]')) b.classList.toggle('primary', b.dataset.q === save.settings.quality);
+  for (const b of document.querySelectorAll('[data-q]')) {
+    const selected = b.dataset.q === save.settings.quality;
+    b.classList.toggle('primary', selected);
+    b.setAttribute('aria-pressed', selected);
+  }
+  $('s-quality-note').textContent = GRAPHICS[save.settings.quality].hint;
   for (const b of document.querySelectorAll('[data-u]')) b.classList.toggle('primary', b.dataset.u === save.settings.units);
   $('s-den').value = save.settings.density; $('s-denv').textContent = densityName(save.settings.density);
   for (const b of document.querySelectorAll('[data-w]')) b.classList.toggle('primary', b.dataset.w === save.settings.weather);
@@ -371,11 +396,25 @@ function applyWeather() {
   sim.gripK = WEATHER_GRIP[w] ?? 1;
 }
 $('s-vol').oninput = (e) => { save.settings.vol = +e.target.value; sound.setVolume(save.settings.vol); persist(); };
+let graphicsReload;
 for (const b of document.querySelectorAll('[data-q]')) b.onclick = () => {
   if (save.settings.quality === b.dataset.q) return;
-  save.settings.quality = b.dataset.q; persist(); paintSettings();
-  $('s-note').textContent = 'Reloading to switch graphics…';
-  setTimeout(() => location.reload(), 500);
+  clearTimeout(graphicsReload);
+  save.settings.quality = b.dataset.q;
+  persist();
+  if (readStored().settings?.quality !== b.dataset.q) {
+    save.settings.quality = world.quality;
+    paintSettings();
+    $('s-quality-note').textContent = 'Enable browser storage to save graphics settings.';
+    return;
+  }
+  paintSettings();
+  if (save.settings.quality === world.quality) return;
+  $('s-quality-note').textContent = 'Applying ' + b.textContent + ' graphics…';
+  graphicsReload = setTimeout(() => {
+    history.replaceState({ ...history.state, returnToGraphics: mode === 'settings' }, '');
+    location.reload();
+  }, 350);
 };
 for (const b of document.querySelectorAll('[data-u]')) b.onclick = () => { save.settings.units = b.dataset.u; persist(); paintSettings(); };
 const densityName = (d) => `${d < 0.6 ? 'Empty roads' : d < 0.9 ? 'Light' : d < 1.15 ? 'Normal' : d < 1.5 ? 'Busy' : d < 1.9 ? 'Rush hour' : d < 2.3 ? 'Jammed' : 'Gridlock'} · x${(+d).toFixed(1)}`;
@@ -1118,7 +1157,9 @@ function frame() {
   updateRemotes(dt);
   updateCamera(dt);
   world.follow(camera);
-  world.tick(sim.s, now / 1000, dt);
+  const runScene = playing || mode === 'over' || wreck;
+  world.tick(sim.s, now / 1000, net ? wt : runScene ? playTime : null);
+  headlight.intensity = (hi ? 70 : 140) * world.lampStrength;
   world.updateProps(sim.s, now / 1000, frozen ? 0 : dt);
   weather.update(frozen ? 0 : dt, camera, CV, now / 1000);
   if (weather.flash > 0) { world.hemi.intensity += weather.flash * 3.2; world.dirLight.intensity += weather.flash * 2; }
@@ -1376,6 +1417,11 @@ initAccount({ reload: reloadSave, ready: saveFleet, pullOk: () => !['play', 'pau
 function flash() { const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
 
 show('menu');
+if (history.state?.returnToGraphics) {
+  history.replaceState({ ...history.state, returnToGraphics: false }, '');
+  show('settings');
+  paintSettings();
+}
 renderer.setAnimationLoop(frame);
 
 // A friend's Join button on Free Period: ?join=CODE opens Multiplayer and joins that room (solo play is unchanged).

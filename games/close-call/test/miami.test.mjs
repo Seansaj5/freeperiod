@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Road, LANE_W, SHOULDER } from '../js/road.js';
 import { BRIDGES, CIRCUIT, DISTRICTS, TAPERS, clearForGantry, feeder, startName } from '../js/miami.js';
-import { MAPS, LANE_MODES } from '../js/maps.js';
+import { MAPS, LANE_MODES, DAY_CYCLE_SECONDS, solarAngle, sunlight } from '../js/maps.js';
 import { trafficNear } from '../js/traffic.js';
 import { CarSim } from '../js/physics.js';
 import { CARS } from '../js/cars.js';
@@ -103,4 +103,14 @@ test('speed traps clear the bridges, side roads and signs even across chunk boun
       assert.ok(clearForGantry(road.station(s)));
     }
   }
+});
+
+test('sunlight fades at the horizon, switches off overnight, and returns the next day', () => {
+  const amountAt = (seconds) => sunlight(Math.cos(solarAngle(seconds)));
+  assert.equal(amountAt(0), 1);
+  assert.equal(amountAt(84), 0);
+  assert.equal(amountAt(DAY_CYCLE_SECONDS), amountAt(0));
+  assert.equal(sunlight(-0.0001), 0);
+  assert.equal(sunlight(0), 0);
+  assert.ok(sunlight(0.05) > 0 && sunlight(0.05) < 1);
 });

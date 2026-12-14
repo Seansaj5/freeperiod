@@ -2,13 +2,14 @@
 // street lights and traffic. Neon Keys scenery lives in scenery.js.
 // The road is built in 160 m chunks ahead of the player and recycled behind.
 import * as THREE from 'three';
+import { GRAPHICS } from './graphics.js';
 import { pavement } from './pavement.js';
 import { feeder } from './miami.js';
 import { Road } from './road.js';
 import { POLICE, trafficNear, KINDS } from './traffic.js';
 import { distantGeometry, trafficGeometry, slotMaterials, lightMaterial, glowMaterial, setCarLook, PAINT } from './models.js';
-import { rng } from './util.js';
-import { mapById } from './maps.js';
+import { lerp, rng, smooth } from './util.js';
+import { mapById, solarAngle, sunlight } from './maps.js';
 import { Scenery } from './scenery.js';
 import { CHUNK, NCH, Pool, triMesh, mergeGeos, radialTexture } from './gfx.js';
 
@@ -21,7 +22,8 @@ export class World {
   constructor(renderer, quality) {
     this.renderer = renderer;
     this.quality = quality;
-    this.hi = quality === 'high';
+    this.graphics = GRAPHICS[quality];
+    this.hi = this.graphics.reflections;
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(0x0d1226, 80, 700);
     this.scene.background = new THREE.Color(0x0b1224);
@@ -33,6 +35,7 @@ export class World {
     this._v = {}; this._p = {};
     this.envCache = {};
     this.roadTexCache = {};
+    this.skyColors = new Map();
     this.mapId = null; this.lanes = 0;
     this.buildLights();
     this.buildSky();
@@ -62,21 +65,37 @@ export class World {
     this.scene.add(this.hemi);
     this.dirLight = new THREE.DirectionalLight(0xa8bcff, 0.5);
     this.scene.add(this.dirLight);
-    // three warm lights that ride along the street lights nearest the player, so
-    // cars and road brighten as they pass under each one (high quality only: every light costs every pixel)
-    this.lamps = [];
-    if (this.hi) for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffc27a, 24, 30, 1.3); this.scene.add(l); this.lamps.push(l); }
+    this.lightDirection = new THREE.Vector3();
+    const size = this.graphics.shadowSize;
+    if (size) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.dirLight.castShadow = true;
+      this.scene.add(this.dirLight.target);
+      const shadow = this.dirLight.shadow;
+      shadow.mapSize.set(size, size);
+      Object.assign(shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 240 });
+      shadow.camera.updateProjectionMatrix();
+      shadow.normalBias = 0.045;
+      shadow.bias = -0.00025;
+    }
+    // Reuse the nearest streetlights along the route.
+    this.lamps = Array.from({ length: this.graphics.lamps }, () => {
+      const lamp = new THREE.PointLight(0xffc27a, 24, 30, 1.3);
+      this.scene.add(lamp);
+      return lamp;
+    });
   }
 
   buildSky() {
-    // gradient dome with a horizon glow, clouds, stars and sunset
+    // Gradient dome with clouds, stars, and horizon-limited sunlight.
     const geo = new THREE.SphereGeometry(1500, 32, 16);
     const v3 = () => ({ value: new THREE.Vector3() });
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uT: { value: 0 }, uTop: v3(), uMid: v3(), uGlow: v3(), uCloud: v3(), uStars: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uSunCol: v3(), uSun: { value: 0 } },
+      uniforms: { uT: { value: 0 }, uTop: v3(), uMid: v3(), uGlow: v3(), uCloud: v3(), uStars: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uSunCol: v3(), uSun: { value: 0 }, uNight: { value: 0 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `varying vec3 vP; uniform float uT, uStars, uSun; uniform vec3 uTop, uMid, uGlow, uCloud, uSunDir, uSunCol;
+      fragmentShader: `varying vec3 vP; uniform float uT, uStars, uSun, uNight; uniform vec3 uTop, uMid, uGlow, uCloud, uSunDir, uSunCol;
         float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -84,25 +103,23 @@ export class World {
         void main(){
           vec3 ray = normalize(vP);
           float y = ray.y;
-          float toSun = uSun > 0.0 ? max(dot(ray, uSunDir), 0.0) : 0.0;
+          float toSun = max(dot(ray, uSunDir), 0.0) * uSun;
           vec3 c = mix(uMid, uTop, smoothstep(0.0, 0.46, y));
-          c = mix(c, uGlow * (0.69 + toSun * toSun * 0.32), (1.0 - smoothstep(-0.02,0.14 + toSun * 0.09,y)) * 0.77);
+          c = mix(c, uGlow * (0.82 + toSun * toSun * toSun * 0.14), (1.0 - smoothstep(-0.02,0.14 + toSun * 0.035,y)) * 0.77);
           vec2 q = vP.xz / max(y + 0.08, 0.05) * 1.6 + vec2(uT * 0.004, 0.0);
           float cl = n2(q) * 0.55 + n2(q * 2.3) * 0.3 + n2(q * 5.1) * 0.15;
           cl = smoothstep(0.52, 0.85, cl) * smoothstep(0.0, 0.12, y) * (1.0 - smoothstep(0.35, 0.8, y));
-          c = mix(c, uCloud * (0.7 + toSun * 0.9 * uSun) + uGlow * 0.2, cl * 0.37);
+          c = mix(c, uCloud * (0.72 + toSun * 0.22) + uGlow * 0.2, cl * 0.37);
           vec3 s = floor(vP * 420.0);
           float st = step(0.9975, h(s)) * smoothstep(0.14, 0.5, y) * (1.0 - cl) * uStars;
           c += st * vec3(0.8,0.85,1.0) * (0.5 + 0.5 * h(s + 3.0));
-          // A sharp sunset disc with three horizontal cuts at its lower edge.
-          float d = distance(ray, uSunDir);
-          float v = (y-uSunDir.y)/0.086;
-          float cuts = smoothstep(-0.005,0.005,abs(v+0.51)-0.043)
-                     * smoothstep(-0.005,0.005,abs(v+0.25)-0.029)
-                     * smoothstep(-0.005,0.005,abs(v+0.04)-0.017);
-          vec3 disc = mix(vec3(1.55,0.124,0.11),vec3(1.9,1.19,0.39),smoothstep(-0.86,0.9,v));
-          c += uSunCol * (0.15 * exp(-d*5.0) + 0.085 * exp(-d*12.0));
-          c = mix(c,disc,(1.0-smoothstep(0.085,0.087,d))*cuts);
+          float distanceToSun = distance(ray, uSunDir);
+          float disc = (1.0 - smoothstep(0.013, 0.017, distanceToSun)) * uSun;
+          float halo = (1.0 - smoothstep(0.018, 0.105, distanceToSun)) * uSun;
+          c += uSunCol * halo * halo * 0.085;
+          c = mix(c, uSunCol, disc * 0.82);
+          float moon = (1.0 - smoothstep(0.011, 0.015, distance(ray, -uSunDir))) * uNight;
+          c = mix(c, vec3(0.48, 0.57, 0.75), moon * 0.8);
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -113,7 +130,7 @@ export class World {
   }
 
   buildCommon() {
-    this.aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    this.aniso = Math.min(this.graphics.filtering, this.renderer.capabilities.getMaxAnisotropy());
     this.matPaint = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.matGuard = this.hi ? new THREE.MeshStandardMaterial({ color: 0xa4aab4, metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ color: 0x9aa0aa, side: THREE.DoubleSide });
     this.matFrame = new THREE.MeshLambertMaterial({ color: 0x4a505c });
@@ -165,6 +182,7 @@ export class World {
         return m;
       };
       g.parts.forEach((geo, i) => { const m = add(geo, mats[i]); if (i === PAINT) { paint = m; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); } });
+      paint.castShadow = this.dirLight.castShadow;
       add(g.head, head); add(g.tail, tail); add(g.headGlow, headGlow); add(g.tailGlow, tailGlow);
       return { list, paint, matrix, n };
     });
@@ -208,14 +226,16 @@ export class World {
   applyMap(m) {
     this.mapId = m.id;
     this.map = m;
-    this.scene.fog.color.setHex(m.fog[0]); this.scene.fog.near = m.fog[1]; this.scene.fog.far = m.fog[2];
-    this.scene.background.setHex(m.bg);
-    this.hemi.color.setHex(m.hemi[0]); this.hemi.groundColor.setHex(m.hemi[1]); this.hemiBase = m.hemi[2];
-    this.dirLight.color.setHex(m.light[0]); this.dirLight.intensity = m.light[1]; this.dirLight.position.set(...m.light[2]);
-    const u = this.skyMat.uniforms, sk = m.sky;
-    u.uTop.value.set(...sk.top); u.uMid.value.set(...sk.mid); u.uGlow.value.set(...sk.glow); u.uCloud.value.set(...sk.cloud); u.uStars.value = sk.stars;
-    u.uSun.value = sk.sun ? 1 : 0;
-    if (sk.sun) { u.uSunDir.value.set(...sk.sun.dir).normalize(); u.uSunCol.value.set(...sk.sun.col); }
+    this.setFog(1);
+    this.hemi.groundColor.setHex(m.hemi[1]);
+    for (const palette of Object.values(m.sky)) {
+      this.skyColors.set(palette, {
+        top: new THREE.Vector3(...palette.top), mid: new THREE.Vector3(...palette.mid),
+        glow: new THREE.Vector3(...palette.glow), cloud: new THREE.Vector3(...palette.cloud),
+        fog: new THREE.Color(palette.fog),
+      });
+    }
+    this.updateLighting(null);
     // reflections for paint and glass
     if (this.hi) {
       const env = this.envCache[m.id] || (this.envCache[m.id] = buildEnv(this.renderer, m));
@@ -292,7 +312,9 @@ export class World {
       g.setIndex(idx);
       g.computeVertexNormals();
       fixUp(g);
-      meshes.push(new THREE.Mesh(g, this.matRoad));
+      const asphalt = new THREE.Mesh(g, this.matRoad);
+      asphalt.receiveShadow = this.dirLight.castShadow;
+      meshes.push(asphalt);
     }
     meshes.push(pavement(road, s0, s1, STEP, local, this.matPaint));
     // Only the bay crossings have guardrails. City blocks have a raised kerb.
@@ -476,7 +498,7 @@ export class World {
     return true;
   }
 
-  /** Rain: the road goes dark and glossy and mirrors the lights (pretty quality). 0..1 */
+  /** Rain: the road goes dark and glossy and mirrors the lights (Medium and above). 0..1 */
   setWet(k) {
     this.wet = k;
     if (!this.matRoad || !this.hi) return;
@@ -489,7 +511,7 @@ export class World {
   }
 
   /** Thicker fog (fog weather, snow). mult < 1 pulls the fog in. */
-  setFog(mult) { const f = this.map.fog; this.scene.fog.near = f[1] * mult; this.scene.fog.far = f[2] * mult; }
+  setFog(mult) { const f = this.map.fog; this.scene.fog.near = f[0] * mult; this.scene.fog.far = f[1] * mult; }
 
   // ---------- traffic ----------
 
@@ -509,7 +531,7 @@ export class World {
     for (let i = 0; i < n; i++) {
       const c = this.traffic[i];
       const model = this.tMeshes[c.kind];
-      const far = Math.abs(c.s - s) > (this.hi ? 115 : 78);
+      const far = Math.abs(c.s - s) > this.graphics.trafficDistance;
       const m = far ? model.far : model;
       if (m.used >= m.n) continue;
       this.road.toWorld(c.s, c.d, p);
@@ -548,22 +570,61 @@ export class World {
     return this.traffic;
   }
 
-  /** Per frame: sky clouds, lights that follow the player, scenery animation. */
-  tick(s, time, dt = 0.016) {
+  updateLighting(seconds) {
+    const u = this.skyMat.uniforms, sky = this.map.sky;
+    const angle = solarAngle(seconds);
+    u.uSunDir.value.set(Math.sin(angle), Math.cos(angle) * 0.85, 0.46).normalize();
+    const elevation = u.uSunDir.value.y;
+    const day = smooth(-0.035, 0.40, elevation);
+    const night = 1 - smooth(-0.32, -0.035, elevation);
+    const t = Math.max(day, night);
+    const from = this.skyColors.get(sky.twilight);
+    const to = this.skyColors.get(day > 0 ? sky.day : sky.night);
+    u.uTop.value.lerpVectors(from.top, to.top, t);
+    u.uMid.value.lerpVectors(from.mid, to.mid, t);
+    u.uGlow.value.lerpVectors(from.glow, to.glow, t);
+    u.uCloud.value.lerpVectors(from.cloud, to.cloud, t);
+    u.uStars.value = night * 0.72;
+    u.uNight.value = night;
+    u.uSun.value = sunlight(elevation);
+    u.uSunCol.value.set(0.96, lerp(0.51, 0.87, day), lerp(0.26, 0.67, day));
+    this.scene.fog.color.copy(from.fog).lerp(to.fog, t);
+    this.scene.background.copy(this.scene.fog.color);
+
+    this.hemi.color.setRGB(lerp(0.45, 0.78, day), lerp(0.52, 0.85, day), lerp(0.83, 1, day));
+    this.hemi.intensity = this.map.hemi[2] * (0.56 + day * 0.39 - night * 0.19);
+    this.dirLight.color.setRGB(lerp(1, 0.49, night), lerp(0.63 + day * 0.26, 0.64, night), lerp(0.43 + day * 0.38, 1, night));
+    this.lightDirection.copy(u.uSunDir.value).multiplyScalar(1 - night * 2);
+    this.lightDirection.y = Math.max(0.12, Math.abs(elevation));
+    this.lightDirection.normalize();
+    this.dirLight.shadow.intensity = day * 0.8;
+    this.dirLight.intensity = 0.12 + day * 0.84 + night * 0.16;
+    this.lampStrength = lerp(1, 0.12, day);
+    this.pools.m.material.opacity = this.lampStrength;
+    this.halos.m.material.opacity = this.lampStrength;
+  }
+
+  /** Per frame: atmosphere, lights that follow the player, and scenery animation. */
+  tick(s, time, cycleSeconds) {
     this.skyMat.uniforms.uT.value = time;
     if (!this.road) return;
-    this.hemi.intensity = this.hemiBase;
-    this.dirLight.intensity = this.map.light[1];
+    this.updateLighting(cycleSeconds);
+    // Follow the road with a small shadow camera, centered just ahead of the car.
+    if (this.dirLight.castShadow) {
+      const p = this.road.center(s + 20, this._v);
+      this.dirLight.target.position.set(p.x, p.y, p.z);
+    }
+    this.dirLight.position.copy(this.dirLight.target.position).addScaledVector(this.lightDirection, 120);
     this.scenery.tick(time, s);
     if (!this.lamps.length) return;
     const p = this._v, m = this.map;
     if (!m.lamps) { for (const l of this.lamps) l.intensity = 0; return; }
-    const gap = m.lamps.gap, k0 = Math.round(s / gap) - 1;
-    for (let i = 0; i < 3; i++) {
+    const gap = m.lamps.gap, k0 = Math.round(s / gap) - Math.floor((this.lamps.length - 1) / 2);
+    for (let i = 0; i < this.lamps.length; i++) {
       const k = k0 + i, side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
       this.road.toWorld(k * gap, side * (this.road.wallAt(k * gap) + 0.45 - LAMP_IN), p);
       this.lamps[i].position.set(p.x, p.y + LAMP_Y - 0.6, p.z);
-      this.lamps[i].intensity = side > 0 && feeder(this.road.station(k * gap)) ? 0 : m.lamps.power;
+      this.lamps[i].intensity = side > 0 && feeder(this.road.station(k * gap)) ? 0 : m.lamps.power * this.lampStrength;
       this.lamps[i].color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
     }
   }
@@ -639,7 +700,7 @@ function trapTexture() {
 /** A small scene in the map's colours rendered once into a reflection map for car paint and glass. */
 function buildEnv(renderer, m) {
   const s = new THREE.Scene();
-  const sk = m.sky, sun = sk.sun;
+  const sk = m.sky.twilight;
   const col = (a) => new THREE.Vector3(...a);
   s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -674,11 +735,7 @@ function buildEnv(renderer, m) {
     }));
     strip.position.set(side*15,8.7,i*10); s.add(strip);
   }
-  if (sun) { // the low sun
-    const mm = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(sun.col[0] * 1.1, sun.col[1] * 1.1, sun.col[2] * 1.1) }));
-    mm.position.set(...sun.dir.map((v) => v * 45)); s.add(mm);
-  }
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: sun ? new THREE.Color(0.5, 0.45, 0.55) : new THREE.Color(0.16, 0.18, 0.3), side: THREE.DoubleSide }));
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.34, 0.38, 0.49), side: THREE.DoubleSide }));
   panel.position.y = 30; panel.rotation.x = Math.PI / 2; s.add(panel);
   const pm = new THREE.PMREMGenerator(renderer);
   const env = pm.fromScene(s, 0.02).texture;
