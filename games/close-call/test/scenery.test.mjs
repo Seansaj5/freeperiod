@@ -105,3 +105,40 @@ test('the scenery pools compact empty slots and preserve per-instance tints acro
   pool.dispose();
   assert.equal(group.children.length,0);
 });
+
+test('the waterfront has solid facades, roofs and room coordinates for three silhouettes',async()=>{
+  const {waterfrontBlock}=await import('../js/waterfront.js');
+  const shapes=new Set();
+  for (let style=0;style<3;style++) {
+    const geo=waterfrontBlock(style);
+    geo.computeBoundingBox();
+    assert.ok(geo.boundingBox.min.y<0 && geo.boundingBox.max.y>60);
+    shapes.add(geo.boundingBox.max.y+geo.attributes.position.count);
+    for(const a of Object.values(geo.attributes)) assert.ok(a.array.every(Number.isFinite));
+    assert.equal(geo.attributes.uv.count,geo.attributes.position.count);
+    assert.ok(geo.attributes.uv.array.some(x=>x>1));
+    geo.dispose();
+  }
+  assert.equal(shapes.size,3);
+});
+
+test('every traffic type has a rolling chassis, glass, paint and functioning lights',async()=>{
+  const {trafficGeometry,distantGeometry}=await import('../js/models.js');
+  const {KINDS}=await import('../js/traffic.js');
+  for(const kind of KINDS) {
+    const car=trafficGeometry(kind.id,true);
+    assert.equal(car.wheel.at.length,({moto:2,truck:6,semi:10})[kind.id] || 4,kind.id);
+    for (const [x,y,z] of car.wheel.at) {
+      assert.ok(Math.abs(x)<kind.hw && Math.abs(z)<kind.hl);
+      assert.equal(y,car.wheel.r);
+    }
+    for(const g of [...car.parts,car.head,car.tail,car.wheel.geometry]) {
+      assert.ok(g && g.attributes.position.count>0,kind.id);
+      for(const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite),kind.id);
+    }
+  }
+  for (const profile of ['low','tall','box','bike']) {
+    const {body,lights}=distantGeometry(profile);
+    assert.ok(body.attributes.position.count>100 && lights.attributes.position.count>0);
+  }
+});

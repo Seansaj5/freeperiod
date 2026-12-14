@@ -3,7 +3,7 @@
 // Bends, width and bridges depend on the route, so every player in a
 // multiplayer room gets exactly the same road.
 import { hash, smooth } from './util.js';
-import { BRIDGES, CIRCUIT, ENTRY, TAPERS, clearForGantry, curvature, district, laneWidthCount, station } from './miami.js';
+import { BRIDGES, CIRCUIT, ENTRY, TAPERS, RAMPS, SLIP, clearForGantry, curvature, district, laneWidthCount, station } from './miami.js';
 
 export const LANE_W = 3.75;
 export const SHOULDER = 1.1;
@@ -84,6 +84,8 @@ export class Road {
       if (hash(this.seed + 301, j) >= W) continue;
       const a = j * seg + 150 + hash(this.seed + 303, j) * 500, b = a + 110 + hash(this.seed + 305, j) * 150;
       if (this.lanesAt(a) < 2 || this.featuresIn(a - 30, b).length || this.taperAt(a - 120, b - a + 240)) continue;
+      const x = this.station(a);
+      if (RAMPS.some(t => t.dest && x <= t.a+25 && x+b-a >= t.a-SLIP-25)) continue;
       if (b >= s0 && a <= s1) out.push({ j, a, b, side: hash(this.seed + 307, j) < 0.5 ? -1 : 1 });
     }
     return out;

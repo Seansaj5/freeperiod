@@ -166,10 +166,12 @@ export class World {
     this.tGroup = new THREE.Group();
     this.scene.add(this.tGroup);
     const mats = (this.tMats = slotMaterials(null, true));
+    Object.assign(mats[1],{transparent:true,opacity:0.72});
+    const wheelMaterial=new THREE.MeshPhongMaterial({vertexColors:true,shininess:38,specular:0x414654});
     const head = lightMaterial(this.hi ? 2.2 : 1), tail = lightMaterial(this.hi ? 1.5 : 0.9);
     const headGlow = glowMaterial(0.55), tailGlow = glowMaterial(this.hi ? 0.5 : 0.75);
     this.tMeshes = KINDS.map((k) => {
-      const g = trafficGeometry(k.id);
+      const g = trafficGeometry(k.id,true);
       const n = 60;
       const list = [];
       let paint = null, matrix = null;
@@ -183,8 +185,15 @@ export class World {
       };
       g.parts.forEach((geo, i) => { const m = add(geo, mats[i]); if (i === PAINT) { paint = m; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); } });
       paint.castShadow = this.dirLight.castShadow;
-      add(g.head, head); add(g.tail, tail); add(g.headGlow, headGlow); add(g.tailGlow, tailGlow);
-      return { list, paint, matrix, n };
+      add(g.head, head);
+      const brakes=add(g.tail, tail);
+      brakes.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);
+      add(g.headGlow, headGlow); add(g.tailGlow, tailGlow);
+      const wheels=new THREE.InstancedMesh(g.wheel.geometry,wheelMaterial,n*g.wheel.at.length);
+      wheels.count=0;
+      wheels.frustumCulled=false;
+      this.tGroup.add(wheels);
+      return { list, paint, matrix, n, wheels, brakes, axles:g.wheel.at, radius:g.wheel.r };
     });
     // Only close traffic needs individual wheels, grilles, mirror housings and flares.
     const farPaint = new THREE.MeshLambertMaterial({vertexColors:true});
@@ -196,15 +205,16 @@ export class World {
       paint.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);
       lamps.frustumCulled = paint.frustumCulled = false;
       this.tGroup.add(paint,lamps);
-      return {list:[paint,lamps],matrix,paint,n};
+      lamps.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);
+      return {list:[paint,lamps],matrix,paint,n,brakes:lamps};
     };
-    const low = distant('low'), box = distant('box'), bike = distant('bike');
-    this.batches = [...this.tMeshes,low,box,bike];
+    const low = distant('low'), tall = distant('tall'), box = distant('box'), bike = distant('bike');
+    this.batches = [...this.tMeshes,low,tall,box,bike];
     const heights={sedan:1.44,taxi:1.5,hatch:1.47,suv:1.78,van:2.08,pickup:1.86,sport:1.2,police:1.52,moto:1.61,semi:4.05,truck:3.52,bus:3.05};
     this.tMeshes.forEach((mesh,i) => {
       const id = KINDS[i].id;
       mesh.height = heights[id] || 1.5;
-      mesh.far = mesh.height > 2.5 ? box : id === 'moto' ? bike : low;
+      mesh.far = mesh.height > 2.5 ? box : id === 'moto' ? bike : mesh.height>=1.7 ? tall : low;
     });
     this.tShadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(0,0,0,0.85)'), transparent: true, depthWrite: false }), 240);
     this.tShadow.count = 0; this.tShadow.frustumCulled = false;
@@ -427,6 +437,7 @@ export class World {
     this.cpBanner = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: cpTex, side: THREE.DoubleSide, color: this.hi ? new THREE.Color(1.6, 1.6, 1.6) : 0xffffff }), 2);
     this.cpFrame = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x2a2e36 }), 8);
     for (const m of [this.cpBanner, this.cpFrame]) { m.count = 0; m.frustumCulled = false; g.add(m); }
+    this.checkpointOffset = 0;
     this.checkpointEvery = 0; // set by main.js in time attack
   }
 
@@ -472,14 +483,14 @@ export class World {
     // checkpoint gates
     let ng = 0, nfr = 0;
     if (this.checkpointEvery) {
-      const E2 = this.checkpointEvery;
-      for (let k = Math.max(1, Math.floor(s / E2)); k <= Math.floor((s + 500) / E2) && ng < 2; k++) {
-        const cs = k * E2; if (cs < s - 30) continue;
+      const E2 = this.checkpointEvery, travelled = s - this.checkpointOffset;
+      for (let k = Math.max(1, Math.floor(travelled / E2)); k <= Math.floor((travelled + 500) / E2) && ng < 2; k++) {
+        const cs = k * E2 + this.checkpointOffset; if (cs < s - 30) continue;
         const W = road.wallAt(cs) + 0.6;
         road.toWorld(cs, 0, p); const base = V.set(p.x - ox, p.y - oy, p.z - oz).clone();
         Q.setFromEuler(E.set(0, p.h + Math.PI, 0)); // facing the driver
         M.compose(V.copy(base).add(new THREE.Vector3(0, 6.6, 0)), Q, S.set(W * 2, 1.4, 1)); this.cpBanner.setMatrixAt(ng, M);
-        for (const sd of [-1, 1]) { road.toWorld(cs, sd * W, p); M.compose(V.set(p.x - ox, p.y - oy + 3.6, p.z - oz), Q, S.set(0.5, 7.2, 0.5)); this.cpFrame.setMatrixAt(nfr++, M); }
+        for (const sd of [-1, 1]) { if (sd > 0 && feeder(road.station(cs))) continue; road.toWorld(cs, sd * W, p); M.compose(V.set(p.x - ox, p.y - oy + 3.6, p.z - oz), Q, S.set(0.5, 7.2, 0.5)); this.cpFrame.setMatrixAt(nfr++, M); }
         M.compose(V.copy(base).add(new THREE.Vector3(0, 7.45, 0)), Q, S.set(W * 2 + 0.6, 0.3, 0.5)); this.cpFrame.setMatrixAt(nfr++, M);
         ng++;
       }
@@ -516,30 +527,48 @@ export class World {
   // ---------- traffic ----------
 
   /** Draw traffic near s at time t. Returns the list (also kept on this.traffic / this.trafficCount). */
-  updateTraffic(t, s, skipMask = 0) {
+  updateTraffic(t, s, skipMask = 0, rampCar = null) {
     const n = trafficNear(this.road, this.density, t, s - 120, s + 560, this.traffic, skipMask);
     this.trafficCount = n;
     // place instances relative to a local origin so far-away coordinates do not jitter
     const o = this.road.center(s, this._v);
     const ox = o.x, oy = o.y, oz = o.z;
     this.tGroup.position.set(ox, oy, oz);
-    for (const m of this.batches) m.used = 0;
+    for (const m of this.batches) {
+      m.used=0;
+      if (m.wheels) m.wheels.count=0;
+    }
     const T = this._t || (this._t = { M: new THREE.Matrix4(), M2: new THREE.Matrix4(), Q: new THREE.Quaternion(), E: new THREE.Euler(0, 0, 0, 'YXZ'), V: new THREE.Vector3(), V2: new THREE.Vector3(), S1: new THREE.Vector3(1, 1, 1), S2: new THREE.Vector3(), C: new THREE.Color() });
     const { M, M2, Q, E, V, V2, S1, S2, C } = T;
     const p = this._p;
     let sh = 0, bl = 0, cop = 0;
     for (let i = 0; i < n; i++) {
       const c = this.traffic[i];
+      // The destination stream is a different lane of traffic. During
+      // assisted travel, never draw another vehicle through the camera
+      // or the player's cabin. Keep its slot for the merge clearance test.
+      if (rampCar && Math.abs(c.d-rampCar.d)<rampCar.hw+c.hw+0.15 &&
+          c.s>s-c.hl-14 && c.s<s+c.hl+rampCar.hl+1) continue;
       const model = this.tMeshes[c.kind];
       const far = Math.abs(c.s - s) > this.graphics.trafficDistance;
       const m = far ? model.far : model;
       if (m.used >= m.n) continue;
       this.road.toWorld(c.s, c.d, p);
-      Q.setFromEuler(E.set(-Math.atan(this.road.grade(c.s)), p.h + (c.yaw || 0), 0));
+      Q.setFromEuler(E.set(-Math.atan(this.road.grade(c.s)), p.h + (c.yaw || 0), c.roll));
       V.set(p.x - ox, p.y - oy, p.z - oz);
       M.compose(V, Q, far ? S2.set(c.hw,model.height,c.hl) : S1);
       M.toArray(m.matrix.array, m.used * 16);
       m.paint.setColorAt(m.used, C.setHex(c.color));
+      m.brakes.setColorAt(m.used,C.setScalar(c.braking ? 2.25 : 0.64));
+      if (m.wheels) {
+        const spin=(c.s/m.radius)%(Math.PI*2);
+        for (const [x,y,z,front] of m.axles) {
+          const angle=(front?c.yaw*0.24:0)+(x<0 ? Math.PI : 0);
+          M2.makeRotationFromEuler(E.set(x<0?-spin:spin,angle,0,'YXZ'));
+          M2.setPosition(x,y,z).premultiply(M);
+          m.wheels.setMatrixAt(m.wheels.count++,M2);
+        }
+      }
       m.used++;
       if (far) continue;
       if (sh < 240) { V.y += 0.02; M2.compose(V, Q, S2.set(c.hw * 2 + 0.7, 1, c.hl * 2 + 0.9)); this.tShadow.setMatrixAt(sh++, M2); }
@@ -558,6 +587,8 @@ export class World {
       if (!m.used) continue;
       m.matrix.needsUpdate = true;
       m.paint.instanceColor.needsUpdate = true;
+      m.brakes.instanceColor.needsUpdate=true;
+      if (m.wheels) m.wheels.instanceMatrix.needsUpdate=true;
     }
     this.tShadow.count = sh; this.tShadow.instanceMatrix.needsUpdate = true;
     this.blinkers.count = bl; this.blinkers.instanceMatrix.needsUpdate = true;

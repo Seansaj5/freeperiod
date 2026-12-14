@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LANE_W } from './road.js';
-import { feeder, slipOffset, SIGNALS, TAPERS } from './miami.js';
+import { feeder, slipOffset, SIGNALS, TAPERS, EXITS, SLIP } from './miami.js';
 import { triMesh } from './gfx.js';
 
 const white = [0.69, 0.67, 0.66], amber = [1, 0.48, 0.044], stud = [1.15, 1.24, 1.39];
@@ -22,7 +22,7 @@ export function pavement(road, s0, s1, step, local, material) {
     const x = road.station(s), ramp = feeder(x + step/2);
     for (const sign of [-1, 1]) {
       const d = sign * a, f = sign * b;
-      stripe(s, e, d, f, 0.145, sign < 0 ? amber : white);
+      if (sign < 0 || !ramp || s%8 === 0) stripe(s, e, d, f, 0.145, sign < 0 ? amber : white);
       if (s % 8 === 0) stripe(s, s+0.21, d+0.26*sign, d+0.26*sign, 0.115, amber, 0.026);
       const l = sign * road.wallAt(s), r = sign * road.wallAt(e);
       if (ramp && sign > 0) {
@@ -31,7 +31,10 @@ export function pavement(road, s0, s1, step, local, material) {
         quad(local(s, Math.max(l-0.02,p-2.8)), local(s,p+3), local(e,q+3), local(e,Math.max(r-0.02,q-2.8)), asphalt);
         stripe(s,e,p+2.56,q+2.56,0.14,white);
         if (Math.min(p-l,q-r) > 3) stripe(s,e,p-2.45,q-2.45,0.13,amber);
-        if (Math.min(p-l,q-r) > 4 && s%8 === 0) stripe(s,e,l+0.12,l+1.84,0.32,white);
+        if (Math.min(p-l,q-r)>3.3) {
+          quad(local(s,l,0.009),local(s,p-3,0.009),local(e,q-3,0.009),local(e,r,0.009),[0.055,0.16,0.12]);
+          if (s%8===0) stripe(s,e,l+0.12,Math.min(r+1.84,q-3.2),0.32,white,0.028);
+        }
       } else {
         quad(local(s,l,-0.1),local(s,l,0.18),local(e,r,0.18),local(e,r,-0.1),stone);
         stripe(s,e,l+sign*0.18,r+sign*0.18,0.36,s%12 ? stone : white,0.18);
@@ -54,8 +57,17 @@ export function pavement(road, s0, s1, step, local, material) {
     stripe(s-1, s-0.64, 0, 0, 2*w, white, 0.026);
     for (let d = -w+0.6; d < w; d += 1.06) stripe(s,s+3.5,d,d,0.46,white,0.029);
   }
+  // Follow the right fork with a sequence of large mint arrows.
+  for (const t of EXITS) for (const at of [t.a-105,t.a-82,t.a-60,t.a-38]) {
+    const s = s0 + at - start;
+    if (s < s0 || s >= s1) continue;
+    const v = (x,z) => local(s+z,road.halfAt(s+z)-LANE_W/2+slipOffset(Math.max(t.a-SLIP,at+z),t)+x,0.04);
+    const mint = [0.22,1,0.7];
+    quad(v(-0.65,0),v(-0.14,0),v(0.48,5),v(-0.03,5),mint);
+    quad(v(-0.75,4),v(1.1,4),v(0.67,8),v(0.62,8),mint);
+  }
   for (const t of TAPERS) if (t.from > t.to) {
-    for (const at of [t.a-64,t.a,t.a+64]) {
+    for (const at of [t.a-24,t.a+16,t.a+64]) {
       const s = s0 + at - start;
       if (s < s0 || s >= s1) continue;
       const d = road.halfAt(s) - LANE_W/2;

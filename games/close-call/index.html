@@ -13,6 +13,11 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1224; color: var(--ink); font-family: 'Outfit', system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; touch-action: none; }
     canvas { display: block; }
+    #hud #h-lanes.exit {
+      display: table; margin: 4px 0; padding: 4px 8px; color: #f4fff9;
+      background: #006657ed; border: 1px solid #afffdb; border-radius: 5px;
+      letter-spacing: .035em; text-shadow: none;
+    }
     button { font: inherit; color: inherit; cursor: pointer; }
     .hidden { display: none !important; }
     .disp { font-family: 'Bungee', 'Outfit', sans-serif; font-weight: 400; }
@@ -193,24 +198,25 @@
       "./js/architecture.js": "./js/architecture.js?v=graphics2",
       "./js/graphics.js": "./js/graphics.js?v=graphics2",
       "./js/gfx.js": "./js/gfx.js?v=props1",
-      "./js/miami.js": "./js/miami.js?v=miami1",
-      "./js/landmarks.js": "./js/landmarks.js?v=props1",
-      "./js/pavement.js": "./js/pavement.js?v=miami1",
-      "./js/road.js": "./js/road.js?v=miami1",
-      "./js/traffic.js": "./js/traffic.js?v=miami1",
+      "./js/miami.js": "./js/miami.js?v=marina1",
+      "./js/landmarks.js": "./js/landmarks.js?v=marina1",
+      "./js/pavement.js": "./js/pavement.js?v=marina1",
+      "./js/road.js": "./js/road.js?v=marina1",
+      "./js/traffic.js": "./js/traffic.js?v=marina1",
       "./js/hud.js": "./js/hud.js?v=hud1",
       "./js/score.js": "./js/score.js?v=hud1",
-      "./js/net.js": "./js/net.js?v=hud1",
-      "./js/physics.js": "./js/physics.js?v=miami1",
+      "./js/net.js": "./js/net.js?v=marina1",
+      "./js/physics.js": "./js/physics.js?v=marina1",
       "./js/wreck.js": "./js/wreck.js?v=miami1",
       "./js/maps.js": "./js/maps.js?v=graphics2",
       "./js/fx.js": "./js/fx.js?v=keys1",
       "./js/cars.js": "./js/cars.js?v=keys1",
       "./js/garage.js": "./js/garage.js?v=keys1",
-      "./js/models.js": "./js/models.js?v=body1",
-      "./js/coachwork.js": "./js/coachwork.js?v=body1",
+      "./js/occupants.js": "./js/occupants.js?v=marina1",
+      "./js/models.js": "./js/models.js?v=marina1",
+      "./js/coachwork.js": "./js/coachwork.js?v=marina1",
       "./js/surfaces.js": "./js/surfaces.js?v=body1",
-      "./js/fascia.js": "./js/fascia.js?v=body1",
+      "./js/fascia.js": "./js/fascia.js?v=marina1",
       "./js/wheels.js": "./js/wheels.js?v=body1",
       "./js/interiors.js": "./js/interiors.js?v=cabin1",
       "./js/cabin-kit.js": "./js/cabin-kit.js?v=cabin1",
@@ -220,8 +226,9 @@
       "./js/cockpit.js": "./js/cockpit.js?v=graphics2",
       "./js/gauges.js": "./js/gauges.js?v=hud1",
       "./js/account.js": "./js/account.js?v=keys1",
-      "./js/world.js": "./js/world.js?v=graphics2",
-      "./js/scenery.js": "./js/scenery.js?v=graphics2",
+      "./js/world.js": "./js/world.js?v=marina1",
+      "./js/waterfront.js": "./js/waterfront.js?v=marina1",
+      "./js/scenery.js": "./js/scenery.js?v=marina1",
       "./js/tuning.js": "./js/tuning.js?v=keys1"
     } }
   </script>
@@ -490,6 +497,6 @@
     <div class="tz sh" id="t-down">−</div><div class="tz sh" id="t-up">+</div><div class="tz sm" id="t-gb">AUTO</div><div class="tz sm" id="t-cam">CAM</div>
   </div>
 
-  <script type="module" src="js/main.js?v=graphics2"></script>
+  <script type="module" src="js/main.js?v=marina1"></script>
 </body>
 </html>

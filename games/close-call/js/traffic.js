@@ -1,4 +1,4 @@
-// Traffic is a pure function of (seed, time): every lane moves at its own steady speed and each
+// Traffic is a pure function of (seed, time): each lane has its own cruising speed and each
 // car sits in a numbered slot. Nothing is simulated or sent over the network, so all players in
 // a room see the same cars, and finding the cars near a point is a few array lookups.
 // Cars also pull out to overtake now and then (blinker first), but only when the faster lane will
@@ -20,7 +20,7 @@ function pathD(road, lane, s) {
   if (lane === 0) d -= 1.32 * Math.max(0, 2 - count);
   if (lane > 0 && count === lane + 1) {
     const x = road.station(s), ramp = feeder(x);
-    if (ramp) d += slipOffset(x, ramp);
+    if (ramp && !ramp.bypass) d += slipOffset(x, ramp);
   }
   return d;
 }
@@ -70,11 +70,17 @@ function setFor(density) {
   return set;
 }
 
+// Bounded speed variation within each slot. Even two 16.6 m semis
+// retain clearance at maximum density (27.5 * (1 - .24 - 2*.05) m).
+const cadence = 0.88;
+const phase = (seed,L,k,t) => cadence*t + 2*Math.PI*hash(seed+89,L,k);
+
 /** Position of the car in slot k of lane L at time t, or NaN if the slot is empty. */
 function slotS(seed, set, fillK, L, k, t) {
   if (hash(seed, L * 7 + 1, k) >= Math.min(0.92, set.fill[L] * fillK)) return NaN;
   const slot = set.slot[L];
-  return k * slot + (hash(seed + 11, L, k) - 0.5) * slot * 0.36 + (set.kmh[L] / 3.6) * t;
+  return k * slot + (hash(seed + 11, L, k) - 0.5) * slot * 0.24
+    + 0.05*slot*Math.sin(phase(seed,L,k,t)) + (set.kmh[L] / 3.6) * t;
 }
 
 /** Will lane T be clear around our car (lane L, slot k) for the whole window t0..t1? */
@@ -90,7 +96,7 @@ function clearFor(seed, set, fillK, L, k, T, t0, t1) {
       const a0 = slotS(seed, set, fillK, T, j, t0);
       if (Number.isNaN(a0)) continue;
       const d0 = a0 - s0, d1 = slotS(seed, set, fillK, T, j, t1) - s1;
-      if (Math.sign(d0) !== Math.sign(d1) || Math.min(Math.abs(d0), Math.abs(d1)) < 22) return false;
+      if (Math.sign(d0) !== Math.sign(d1) || Math.min(Math.abs(d0), Math.abs(d1)) < 24) return false;
     }
   }
   return true;
@@ -136,7 +142,9 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
       o.id = k * 4 + L;
       o.lane = L;
       o.s = s;
-      o.v = v;
+      const rhythm=phase(seed,L,k,t);
+      o.v = v + cadence*slot*0.05*Math.cos(rhythm);
+      o.braking = Math.sin(rhythm)>0.68;
       o.d = pathD(road, L, s) - man * LANE_W + Math.sin(t * 0.35 + r2 * 40) * 0.14 * (1 - man);
       o.man = man;
       // the car turns into its lane change (+ = nose left), and its hitbox turns with it
@@ -145,7 +153,13 @@ export function trafficNear(road, density, t, sMin, sMax, out, skipMask = 0) {
       const lo = road.lanesAt(s - 0.5) > L ? s - 0.5 : s;
       const hi = road.lanesAt(s + 0.5) > L ? s + 0.5 : s;
       const slope = (pathD(road, L, hi) - pathD(road, L, lo)) / (hi - lo);
-      o.yaw = Math.atan(dman * LANE_W / v - slope);
+      o.yaw = Math.atan(dman * LANE_W / o.v - slope);
+      // Drivers indicate in advance of the split. Bikes lean much further
+      // than cars as they turn through a bend or start to change lanes.
+      const turn=road.kappa(s)+0.0019*dman;
+      o.roll = Math.max(-0.29,Math.min(0.29,turn*o.v*o.v*(kind===MOTO ? 0.09 : -0.012)));
+      const next=feeder(road.station(s+22));
+      if (next?.dest && !next.bypass && L===next.from-1 && Math.floor(t*2.7)%2===0) blink=1;
       if (Math.abs(slope) > 0.05 && Math.floor(t * 2.7) % 2 === 0) blink = Math.sign(slope);
       o.blink = blink;
       o.kind = kind;

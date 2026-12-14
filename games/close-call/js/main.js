@@ -18,7 +18,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startName } from './miami.js';
+import { startName, upcomingExit, SLIP } from './miami.js';
 import { LANE_W } from './road.js';
 import { trafficNear, laneKmh, KINDS } from './traffic.js';
 const KIND_IDS = KINDS.map((k) => k.id);
@@ -572,6 +572,7 @@ function beginPlay() {
     (gm === 'zen' ? 'Zen keeps your combo after a crash.' : 'Crashing costs your live points.');
   lives = G.lives;
   timeLeft = gm === 'time' ? TA.start : 0; nextCp = TA.every; cpCount = 0; taDone = false;
+  world.checkpointOffset = 0;
   world.checkpointEvery = gm === 'time' ? TA.every : 0;
   if (gm === 'time') nextCp = Math.ceil((sim.s + 50) / TA.every) * TA.every;
   $('h-ta').classList.toggle('hidden', gm !== 'time');
@@ -596,12 +597,18 @@ function updateRouteHud() {
   const lanes = road.lanesAt(sim.s), taper = road.taperAt(sim.s, 160);
   const distance = taper ? Math.max(0, Math.ceil((taper.a - road.station(sim.s)) / 20) * 20) : 0;
   const key = district.id + '-' + lanes + '-' + (taper?.to || 0) + '-' + distance;
-  if (key === run.routeKey) return;
-  run.routeKey = key;
+  const x = road.station(sim.s), exit = upcomingExit(x);
+  const remaining = exit ? Math.max(0, 10*Math.ceil((exit.a-SLIP-x)/10)) : 0;
+  const hint = sim.link ? (sim.link.incoming ? 'Merging left' : 'Tunnel to ' + sim.link.exit.name)
+    : exit ? '↗ ' + exit.name + ' · ' + (remaining ? remaining + ' m' : 'Steer right') : '';
+  if (key + hint === run.routeKey) return;
+  run.routeKey = key + hint;
   scorer.cashMult = CASH_MULT[lanes] * GAME_MODES[gm].cash;
   $('h-route').textContent = [district.name, scorer.cashMult !== 1 && `×${+scorer.cashMult.toFixed(2)} cash`, run.routeExtra].filter(Boolean).join(' · ');
   const tag = $('h-lanes');
-  tag.classList.toggle('merge', !!taper && taper.from > taper.to);
+  tag.classList.toggle('merge', !hint && !!taper && taper.from > taper.to);
+  tag.classList.toggle('exit', !!hint);
+  if (hint) { tag.textContent = hint; return; }
   tag.textContent = taper
     ? `${taper.from} → ${taper.to}  ·  ${taper.from > taper.to ? 'Merge left' : 'Opens right'}${distance ? ' in ' + distance + ' m' : ''}`
     : lanes === 1 ? '1 lane · Pass on right' : lanes + ' lanes';
@@ -971,7 +978,7 @@ function updateCamera(dt) {
     }
   } else if (camMode === 0 || camMode === 2) {
     const far = camMode === 2, dist = (far ? 9.4 : 5.98) + kmh * (far ? 0.012 : 0.007), h = (far ? 3.3 : 1.87) + kmh * 0.0026;
-    camD = damp(camD, sim.d, 7, dt);
+    camD = sim.link ? sim.rampD(-dist) : damp(camD, sim.d, 7, dt);
     road.toWorld(sim.s - dist, camD, P2);
     // rise over any vehicle parked where the camera wants to be (after a rear-end shunt)
     let lift = 0;
@@ -980,8 +987,8 @@ function updateCamera(dt) {
       if (Math.abs(c.s - (sim.s - dist)) < c.hl + 1.4 && Math.abs(c.d - camD) < c.hw + 1) lift = Math.max(lift, (c.hl > 4 ? 3.7 : 2.1) + 0.8 - h);
     }
     camLift = damp(camLift, lift, lift > camLift ? 9 : 3, dt);
-    camera.position.set(P2.x, P2.y + h + camLift, P2.z);
-    road.toWorld(sim.s + 14, sim.d * 0.55 + camD * 0.45, P2);
+    camera.position.set(P2.x, P2.y + h + (sim.link ? 0 : camLift), P2.z);
+    road.toWorld(sim.s + 14, sim.link ? sim.rampD(14) : sim.d * 0.55 + camD * 0.45, P2);
     camera.lookAt(P2.x, P2.y + 0.85, P2.z);
     const target = 64 + clamp((kmh - 60) / 260, 0, 1) * 22 + (sim.boosting ? 7 : 0);
     fov = damp(fov, target, 3, dt);
@@ -1021,12 +1028,11 @@ function frame() {
 
   // after a solo wreck the traffic brakes to a stop (its positions are a function of the clock, so slow the clock)
   if (!frozen) wt = net ? (net.serverNow() - mpStart) / 1000 : wt + dt * (wreck ? Math.max(0, 1 - wreckT / 1.6) : 1);
-  const traffic = world.updateTraffic(wt, sim.s, playing || wreck ? 0 : 0b0011);
-  const n = world.trafficCount;
+  let traffic = world.updateTraffic(wt, sim.s, playing || wreck ? 0 : 0b0011, sim.link ? sim : null);
+  let n = world.trafficCount;
 
   if (playing && !frozen && !wreck) {
     playTime += dt;
-    updateRouteHud();
     if (mode === 'pause') sim.ghost = Math.max(sim.ghost, 0.3);
     const inp = mode === 'play' ? readInput() : { gas: false, brake: false, steer: 0, nitro: false };
     inputNow = inp;
@@ -1035,6 +1041,19 @@ function frame() {
     const ev = [];
     let hitNow = null;
     for (const e of sim.step(dt, inp, world.road, traffic, n)) {
+      if (e.type === 'exit') {
+        // The tunnel cuts out a stretch of the map. Only driven metres count.
+        prevS += e.skip;
+        run.s0 += e.skip;
+        if (gm === 'time') {
+          nextCp += e.skip;
+          world.checkpointOffset += e.skip;
+        }
+        scorer.near.clear();
+        draftT = 0;
+        traffic = world.updateTraffic(wt, sim.s, 0, sim);
+        n = world.trafficCount;
+      }
       if (e.type === 'crash') {
         hitNow = e;
         if (gm === 'zen') pop('BUMP', 'combo kept', '#9fd4ff', false);
@@ -1047,18 +1066,19 @@ function frame() {
         if (net) net.send({ t: 'ev', k: 'crash', p: 0 });
       } else if (e.type === 'wall') { scorer.scrape(); sound.wall(e.impact); shake = Math.max(shake, 0.3); if (scorer.timer > 0) pop('WALL', '-1.5s', '#ff8a95'); }
     }
+    updateRouteHud();
     // speed traps between last frame and this one
-    if (!hitNow && sim.s > prevS && world.road.trapsIn(prevS, sim.s).length) scorer.trap(sim.v * 3.6, ev);
+    if (!sim.link && !hitNow && sim.s > prevS && world.road.trapsIn(prevS, sim.s).length) scorer.trap(sim.v * 3.6, ev);
     prevS = sim.s;
     // slipstream: tuck in close behind a car for a moment to pull harder and refill nitro
     let behind = false;
     for (let i = 0; i < n; i++) { const c = traffic[i], gap = c.s - sim.s - sim.hl - c.hl; if (gap > 0.5 && gap < 16 && Math.abs(c.d - sim.d) < 1.1) behind = true; }
-    draftT = behind && sim.v > 22 && sim.ghost <= 0 ? draftT + dt : 0;
+    draftT = !sim.link && behind && sim.v > 22 && sim.ghost <= 0 ? draftT + dt : 0;
     sim.draft = draftT > 0.4;
     if (sim.draft) sim.nitro = Math.min(1, sim.nitro + dt * 0.08);
-    scorer.update(dt, sim, traffic, n, ev, world.road, camMode === 3, net?.inTandem(sim, world.road));
+    scorer.update(dt, sim, traffic, sim.link ? 0 : n, ev, world.road, camMode === 3, net?.inTandem(sim, world.road));
     // road works: clip the cones on the shoulder and they go flying (a little bonus, a little slower)
-    for (const z of world.works || []) {
+    for (const z of sim.link ? [] : world.works || []) {
       if (sim.s < z.a - sim.hl - 1 || sim.s > z.b + sim.hl + 1 || Math.sign(sim.d) !== z.side) continue;
       if (Math.abs(sim.d) + sim.hwEff < world.road.halfAt(sim.s) + 0.38) continue;
       const i0 = Math.max(0, Math.floor((sim.s - sim.hl - z.a) / world.road.coneGap)), i1 = Math.floor((sim.s + sim.hl + 0.3 - z.a) / world.road.coneGap);
@@ -1147,6 +1167,7 @@ function frame() {
     sound.tires(mode === 'play' ? Math.min(1, slide) : 0);
     sound.scrape(sim.scrape && sim.v > 5 ? Math.min(1, sim.v / 30) : 0);
   } else { sound.tires(0); sound.scrape(0); if (boostP) { boostP = 0; sound.turbo(0); } }
+  world.tunnelK = sim.link ? clamp((20-Math.abs(sim.s-sim.link.portal))/8,0,1) : 0;
   sound.setTunnel(world.tunnelK);
   $('h-slip').classList.toggle('on', playing && sim.draft && !wreck);
   fx.update(dt, sim.v * 3.6, sim.boosting && !wreck, CV, playing && !wreck);
@@ -1162,6 +1183,7 @@ function frame() {
   headlight.intensity = (hi ? 70 : 140) * world.lampStrength;
   world.updateProps(sim.s, now / 1000, frozen ? 0 : dt);
   weather.update(frozen ? 0 : dt, camera, CV, now / 1000);
+  if (weather.obj) weather.obj.visible = world.tunnelK < 0.5;
   if (weather.flash > 0) { world.hemi.intensity += weather.flash * 3.2; world.dirLight.intensity += weather.flash * 2; }
   sound.rain(weatherKind === 'rain' ? 1 - world.tunnelK * 0.8 : 0);
   drawHitboxes(playing && save.settings.boxes && !wreck);

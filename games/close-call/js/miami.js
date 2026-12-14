@@ -25,13 +25,17 @@ export const BRIDGES = [
 export const TAPERS = [
   { a: 896,  b: 1120, from: 2, to: 3 },
   { a: 2320, b: 2544, from: 3, to: 4 },
-  { a: 3360, b: 3584, from: 4, to: 3 },
-  { a: 3776, b: 4000, from: 3, to: 2 },
-  { a: 4224, b: 4448, from: 2, to: 1 },
+  { a: 3360, dest: 5344, name: 'Belle Isle', b: 3584, from: 4, to: 3 },
+  { a: 3776, dest: 1120, name: '5th Street', b: 4000, from: 3, to: 2 },
+  { a: 4224, dest: 2544, name: 'Downtown', b: 4448, from: 2, to: 1 },
   { a: 5120, b: 5344, from: 1, to: 2 },
 ];
+// The Ocean Drive bypass branches without removing a through lane.
+// All other exits share the same split as the departing traffic stream.
+export const RAMPS = [{ a: 640, from: 2, to: 1, bypass: true, dest: 2544, name: 'Downtown' }, ...TAPERS];
+export const EXITS = RAMPS.filter(t => t.dest);
 const overhead = [...SIGNALS, ...MOVERS, ...DISTRICTS.map(districtSign),
-  ...TAPERS.filter(t=>t.from>t.to).map(t=>t.a-128)];
+  ...EXITS.map(t=>t.a-128), ...EXITS.filter(t=>!t.bypass).map(t=>t.a+16)];
 export const clearForGantry = x => !feeder(x) && overhead.every(at => Math.abs(x-at) > 35);
 
 export const station = s => s - CIRCUIT * Math.floor(s / CIRCUIT);
@@ -53,8 +57,11 @@ export function laneWidthCount(x) {
 // beyond a widening. Both the apron mesh and the traffic follow this curve.
 export const SLIP = 96;
 export const SLIP_WIDTH = 24;
+export function upcomingExit(x, ahead = 200) {
+  return EXITS.find(t => x >= t.a-SLIP-ahead && x <= t.a-SLIP+46);
+}
 export function feeder(x) {
-  for (const t of TAPERS) {
+  for (const t of RAMPS) {
     const exit = t.from > t.to;
     const u = exit ? 1 + (x - t.a) / SLIP : 1 - (x - t.b) / SLIP;
     if (u >= 0 && u <= 1) return t;

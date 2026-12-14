@@ -84,7 +84,10 @@ export class Net {
           if (!p) continue;
           const last = p.snaps[p.snaps.length - 1];
           if (last && last.ts === ts) continue;
-          p.snaps.push({ ts, s, d, y, v, b });
+          // A tunnel crossing is discontinuous. Interpolating across it would
+          // sweep a remote car through several kilometres in one snapshot.
+          if (last && Math.abs(last.s-s) > 500) p.snaps.length = 0;
+          p.snaps.push({ ts, s, d: d>10 ? 10+(d-10)*2.4 : d, y, v, b });
           if (p.snaps.length > 30) p.snaps.shift();
           p.sc = sc; p.pd = pd; p.m = mult;
         }
@@ -106,7 +109,10 @@ export class Net {
     const now = performance.now();
     if (now - this.sentAt < 100) return;
     this.sentAt = now;
-    this.send({ t: 'st', s: +car.s.toFixed(2), d: +car.d.toFixed(3), y: +car.yaw.toFixed(4), v: +car.v.toFixed(2), b: car.boosting ? 1 : 0, sc: scorer.run, pd: Math.round(scorer.pending), m: scorer.mult });
+    // The relay accepts ±20 m. Keep the main road unchanged and compress
+    // only the apron beyond it (10..34 m) into the unused range.
+    const d = car.d>10 ? 10+(car.d-10)/2.4 : car.d;
+    this.send({ t: 'st', s: +car.s.toFixed(2), d: +d.toFixed(3), y: +car.yaw.toFixed(4), v: +car.v.toFixed(2), b: car.boosting ? 1 : 0, sc: scorer.run, pd: Math.round(scorer.pending), m: scorer.mult });
   }
 
   // Only an active, nearby driver with a fresh scoring combo can give a bonus.

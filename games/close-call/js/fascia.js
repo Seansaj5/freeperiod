@@ -216,6 +216,15 @@ function lower(B,lit,E,C,exhausts){
     grid(B,TRIM,ink,[0,-2,0],1,1,(u,v)=>{
       const p=tip(u,1); p[0]-=s*v*0.068; p[1]+=0.029*v; return p;
     });
+    // Brushed fin edges and inset coloured return on the rear valance.
+    if (!front) {
+      const edge=seq(18,0.29,0.94).map(u=>lip(u,0,0.029));
+      rail(B,METAL,classic?0xe3c592:style.trim,edge,0.006,5);
+      for (let i=0;i<4;i++) {
+        const u=0.753+i*0.038;
+        rail(B,TRIM,0x4b5061,[P(s*u,0.142,0.031),P(s*(u+0.041),0.26,0.032)],0.008,4);
+      }
+    }
     // A lower strip traces the grille surround into each corner.
     if(!front){
       for(const v of [0.055,0.104]) {
@@ -237,7 +246,7 @@ const glyphs = {
   M:['0008448880'], N:['00088088'], R:['00087887857404','4480'], S:['88180705147483817000'],
   U:['080110708188'], Y:['084488','4440'],
 };
-function label(B,word,x,y,z,w,h,weight,slot,hex,space) {
+export function label(B,word,x,y,z,w,h,weight,slot,hex,space) {
   const cells=word.length+(word.length-1)*space;
   const step=w/cells, ctr=[0,y,z+1];
   for(let j=0;j<word.length;j++){
@@ -280,8 +289,14 @@ function badging(B,E,C) {
   const ctr=[0,y,z+0.5];
   for(let i=0;i<4;i++) grid(B,i===3?METAL:TRIM,[race?ink:0x1b1d26,ink,graphite,silver][i],ctr,
     seq(40,0,tau),[i,i+1],(a,k)=>point(k,a));
-  grid(B,TRIM,0x090f19,ctr,seq(40,0,tau),1,(a,u)=>blend(point(4,a),[0,y,z],u));
-  label(B,'KEYS',0,y-0.002,z-0.002,w*1.226,0.077,0.0132,TRIM,0xfdfeff,0.37);
+  const enamel=hatch?0xf1e8c7:ev?0x003a48:classic?0x1e1821:0x090f19;
+  const type=hatch?0x152339:classic?0xffcf73:ev?0x7eecff:race?0xff9154:0xfdfeff;
+  grid(B,TRIM,enamel,ctr,seq(40,0,tau),1,(a,u)=>blend(point(4,a),[0,y,z],u));
+  label(B,'KEYS',0,y-0.002,z-0.002,w*1.226,0.077,0.0132,TRIM,type,0.37);
+  for (const s of sides) {
+    B.box(s*w*0.387,y+0.058,z-0.007,w*0.52,0.008,0.014,type,TRIM);
+    B.box(s*w*0.725,y+0.076,z+0.002,0.061,0.017,0.034,ink,TRIM);
+  }
   for(const s of sides) {
     B.lathe(s*w*0.835,y+0.024,z,'z',[[0.007,-0.002],[0,-0.004]],8,silver,METAL);
     for(let i=0;i<3;i++) B.box(s*(w*0.784+i*0.012),y-0.018,z-0.002,0.006,0.022,0.003,0xffb532,TRIM);

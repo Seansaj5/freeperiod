@@ -1,5 +1,7 @@
 // Arcade car handling in road space, plus collisions with walls and traffic.
 // yaw = the car's heading relative to the road (0 = straight down the lane, + = pointing left).
+import { CIRCUIT, SLIP, SLIP_WIDTH, upcomingExit } from './miami.js';
+import { LANE_W } from './road.js';
 import { clamp, damp } from './util.js';
 
 export const GEAR_TOPS = [0.22, 0.38, 0.53, 0.68, 0.84, 1.0];
@@ -52,6 +54,8 @@ export class CarSim {
 
   reset(s, d, v) {
     this.s = s; this.d = d; this.v = v;
+    this.link = null;
+    this.merging = false;
     this.yaw = 0; this.steer = 0;
     this.ghost = 0; this.nitro = 0.35; this.boosting = false;
     this.gear = 0; this.rpm = 1000; this.load = 0;
@@ -61,6 +65,53 @@ export class CarSim {
     this.wallCool = 0;
     this.scrape = 0;
     this.draft = false; // in another car's slipstream (set by the game each frame)
+  }
+
+  // Ramp coordinates are local to the portal. At its far end we swap
+  // districts inside the covered section and keep the sub-frame overshoot.
+  rampD(delta = 0) {
+    const { portal, incoming, lane, offset } = this.link;
+    const u = Math.max(0, 1 + (incoming ? -1 : 1) * (this.s + delta - portal) / SLIP);
+    return lane + SLIP_WIDTH*u*u + offset;
+  }
+
+  driveRamp(dt, input, road, ev) {
+    if (!this.link && road.station) {
+      const exit = upcomingExit(road.station(this.s), 0);
+      // Holding a lane or coasting along the shoulder must never select an exit.
+      if (exit && input.steer > 0.12 && this.v > 1 && this.d >= road.halfAt(this.s) - 1.06) {
+        const portal = this.s + exit.a - road.station(this.s);
+        const lane = road.halfAt(this.s) - LANE_W / 2;
+        this.link = { exit, portal, lane, incoming: false, offset: 0 };
+        this.link.offset = this.d - this.rampD();
+      }
+    }
+    const link = this.link;
+    if (!link) return false;
+    const ds = this.v * Math.cos(this.yaw) * dt;
+    this.s += ds;
+    // Guide the turn like the main road bends. The player still controls
+    // speed and can move across the lane without snagging a tunnel pillar.
+    const before = link.offset;
+    link.offset = damp(before, this.steer * 1.05, 0.095, ds);
+    if (!link.incoming && this.s >= link.portal) {
+      const skip = (link.exit.dest - link.exit.a + CIRCUIT) % CIRCUIT;
+      this.s += skip;
+      link.portal += skip;
+      link.incoming = true;
+      link.lane = road.halfAt(link.portal) - LANE_W/2;
+      ev.push({type:'exit', skip, name:link.exit.name});
+    }
+    const slope = (this.rampD(0.5) - this.rampD(-0.5)) + (ds > 0 ? (link.offset-before)/ds : 0);
+    this.d = this.rampD();
+    this.yaw = -Math.atan(slope);
+    if (link.incoming && this.s >= link.portal + SLIP) {
+      this.link = null;
+      this.merging = true;
+      this.yaw = 0;
+      this.steer = 0;
+    }
+    return true;
   }
 
   /** Manual gearbox: one gear up. False when there is nothing to change (top gear, or an electric car). */
@@ -138,6 +189,10 @@ export class CarSim {
     const target = clamp(input.steer, -1, 1);
     this.steer = damp(this.steer, target, Math.abs(target) > Math.abs(this.steer) ? 9 : 12, dt);
     const v = this.v;
+    this.ghost = Math.max(0, this.ghost - dt);
+    this.wallCool = Math.max(0, this.wallCool - dt);
+    this.scrape = 0;
+    if (this.driveRamp(dt, input, road, ev)) return ev;
     const rate = -this.steer * 1.75 * sp.grip * (this.gripK ?? 1) / (1 + v / 34) * Math.min(1, v / 5); // gripK: rain and snow
     const kap = road.kappa(this.s);
     // the car mostly follows the road's bends by itself (arcade assist); the rest pushes you wide
@@ -150,12 +205,9 @@ export class CarSim {
     // --- move ---
     this.s += v * Math.cos(this.yaw) * dt;
     this.d += -v * Math.sin(this.yaw) * dt;
-    this.ghost = Math.max(0, this.ghost - dt);
-    this.wallCool = Math.max(0, this.wallCool - dt);
 
     // --- walls ---
     const lim = road.wallAt(this.s) - this.hwEff;
-    this.scrape = 0;
     if (Math.abs(this.d) > lim - 0.01) {
       const side = Math.sign(this.d);
       const lat = -v * Math.sin(this.yaw) * side; // speed into the wall
@@ -167,6 +219,19 @@ export class CarSim {
         // drag by the actual lateral impact, preserving full hits at 1.5 m/s.
         this.v = Math.max(0, this.v - lat * 0.9 - this.v * 0.03 * Math.min(1, lat / 1.5));
         if (lat > 1.5 && this.wallCool <= 0) { ev.push({ type: 'wall', impact: lat }); this.wallCool = 0.4; }
+      }
+    }
+
+    // Don't restore contact inside a vehicle already occupying the merge.
+    if (this.merging) {
+      this.merging = false;
+      for (let i=0; i<nTraffic; i++) {
+        const c = traffic[i];
+        if (Math.abs(c.s-this.s) < this.hl+c.hl+3 && Math.abs(c.d-this.d) < this.hw+c.hw+0.35) {
+          this.merging = true;
+          this.ghost = Math.max(this.ghost, 0.45);
+          break;
+        }
       }
     }
 

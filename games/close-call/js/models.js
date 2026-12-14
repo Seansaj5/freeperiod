@@ -6,6 +6,9 @@
 //   headGlow / tailGlow - soft additive flares around the lights
 // Cars face +z, sit on y = 0, and are centred on x = 0, z = 0.
 import * as THREE from 'three';
+import { occupant } from './occupants.js';
+import { label } from './fascia.js';
+import { rail, seq, pod } from './surfaces.js';
 import { playerGeometry } from './coachwork.js';
 
 export const PAINT = 0, GLASS = 1, TRIM = 2, METAL = 3;
@@ -297,7 +300,7 @@ function loftBody(B, b) {
       if (k === 0) { col = dark; slot = TRIM; }
       else if (k === 1 && sill) { col = sill; slot = TRIM; }
       else if (k === 6 && inCab) {
-        if (rearRamp && cab.rearGlass === false) { /* painted buttress over the engine */ }
+        if (rearRamp || tm > cab.f0-0.018 || tm > cab.f1-0.009 && tm < cab.f1+0.017) { /* painted pillars */ }
         else if (bPillar) { if (pillar) { col = pillar; slot = TRIM; } }
         else { col = glass; slot = GLASS; }
       } else if (k === 7 && inCab) {
@@ -412,7 +415,7 @@ function sidePatch(B, sh, t0, t1, y0, y1, hex, slot, out = 0.008, taper = 0) {
 /** A wheel for the right side (outer face +x), centred on the origin. */
 function wheelBuilder(r, w, style, detail) {
   const B = new Builder();
-  const n = detail ? 40 : (style.sweep || style.fork || style.deep) ? 24 : 12;
+  const n = detail ? 40 : (style.sweep || style.fork || style.deep) ? 24 : 16;
   const rimR = r * (style.size ?? 0.66), rc = style.color ?? 0xc9ced8;
   // tyre with rounded shoulders
   B.lathe(0, 0, 0, 'x', [[rimR * 0.98, -w / 2], [r * 0.9, -w / 2], [r * 0.985, -w / 2 + 0.035], [r, -w / 2 + 0.07], [r, w / 2 - 0.07], [r * 0.985, w / 2 - 0.035], [r * 0.9, w / 2], [rimR * 0.98, w / 2]], n, RUBBER, TRIM);
@@ -496,7 +499,7 @@ function flareQuads(dir, xs, y, s, hex, hl) {
 export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
   if (b.design) return playerGeometry(b,bodyShape(b),detail,bakeWheels,{Builder,bake,flareQuads});
   const B = new Builder(), head = new Builder(), tail = new Builder();
-  // Traffic retains its simpler loft and baked wheels.
+  // Shared loft for the traffic fleet. Wheels can be batched independently.
   const sh = loftBody(B, { ...b, step: (b.step ?? (detail ? 0.078 : 0.1)) * (detail ? 1 : 1.7) });
   const { hl, L, W, axZ, wr } = sh;
   const hw = W / 2;
@@ -560,11 +563,30 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
   if (b.rearVent) endStrip(B, sh, -1, 0, tlx[0] - 0.04, tly[0] - b.rearVent, tly[0] - 0.03, PLASTIC, TRIM, 0.008);
   const plateY = b.plateY ?? Math.max(b.clear + 0.24, tly[0] - 0.2);
   endStrip(B, sh, -1, 0, 0.25, plateY - 0.055, plateY + 0.055, 0xd9dde4, TRIM, 0.01);
-  if (bakeWheels && b.cab) {
+  if (b.fleet && b.cab) {
+    cabin(B,sh,b,b.fleet);
+    // Inset panel, raised script, LED segments and paired reflectors.
+    const rearZ=-hl-0.032;
+    B.box(0,plateY,rearZ+0.01,0.506,0.144,0.033,0x192636,TRIM);
+    B.box(0,plateY,rearZ-0.01,0.456,0.112,0.01,0xece8cf,TRIM);
+    B.box(0,plateY+0.049,rearZ-0.016,0.456,0.017,0.006,0x04967d,TRIM);
+    label(B,b.bed?'BAY':b.roofSign?'CAB':'KEYS',0,plateY-0.004,rearZ-0.02,0.305,0.067,0.012,TRIM,0x183245,0.37);
+    const badgeY=plateY+0.135;
+    B.lathe(0,badgeY,-hl,'z',[[0.054,-0.012],[0.048,-0.033],[0,-0.033]],12,0xd6dce1,METAL);
+    B.lathe(0,badgeY,-hl,'z',[[0.033,-0.035],[0,-0.036]],10,0x12314a,TRIM);
+    endStrip(B,sh,-1,hw*0.54,hw*0.78,b.clear+0.178,b.clear+0.207,0xcb2441,TRIM,0.019);
+    for (let j=1;j<4;j++) {
+      const f=j/4;
+      const x=tlx[0]+(tlx[1]-tlx[0])*f;
+      endStrip(B,sh,-1,x,x+0.016,tly[0],tly[1],0x540f22,TRIM,0.021);
+    }
+    if (!b.bed) {
+      endStrip(B,sh,-1,0,hw*0.87,tly[0]-0.051,tly[0]-0.026,0x2c3441,TRIM,0.018);
+      endStrip(tail,sh,-1,0.27,tlx[0],tly[1]-0.019,tly[1],0xd30522,0,0.023);
+    }
     // Trim the fleet in the same paint, metal and lighting batches as the base vehicle.
     const belt = yR - 0.025;
     endStrip(B,sh,-1,0,hw*0.798,b.clear+0.082,b.clear+0.157,0x191b25,TRIM);
-    endStrip(B,sh,-1,0,0.244,plateY-0.044,plateY+0.044,0x272c3c,TRIM,0.017);
     endStrip(B,sh,-1,0,hw*0.66,belt-0.016,belt,0xb7becd,METAL);
     endStrip(tail,sh,-1,0,0.144,belt-0.018,belt+0.006,TAIL,0,0.021);
     if (!b.bed) sideStrip(B,sh,[[0.295,sh.top(0.295)-0.02],[0.49,sh.top(0.49)-0.025],[0.68,sh.top(0.68)-0.02]],0.021,0x151925,TRIM);
@@ -741,17 +763,66 @@ export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
   };
 }
 
+// Near traffic uses real seat backs, pillars, a dash, and a driver behind
+// tinted glass. Keep the cabin in the existing trim batch.
+function cabin(B,sh,b,kind) {
+  const c=b.cab, x=b.W*0.196, y=c.h-0.207;
+  const z=(c.f1-0.5)*b.L-0.177;
+  const accent=kind==='police'?2:kind==='taxi'?3:b.bed || kind==='sport'?1:0;
+  B.box(0,sh.top(0.5)-0.03,0,b.W*0.82,0.13,b.L*0.51,0x222431,TRIM);
+  for (const side of [-1,1]) {
+    B.box(x*side,y-0.295,z-0.211,0.436,0.46,0.137,0x262938,TRIM);
+    pod(B,TRIM,0x333747,[x*side,y-0.068,z-0.216],[0.132,0.114,0.081],7,0.57);
+    // Rubber seals and painted A and C pillars follow the actual loft.
+    const corner=(t,i)=>{const [a,h]=sh.section(t).pts[i]; return [side*(a+0.004),h+0.004,(t-0.5)*b.L];};
+    for (const [a,f] of [[c.r0,c.r1],[c.f1,c.f0]]) {
+      const path=seq(6,a,f).map(t=>corner(t,7));
+      rail(B,PAINT,WHITE,path,0.042,5);
+    }
+    rail(B,TRIM,0x242836,seq(10,c.r0,c.f0).map(t=>corner(t,6)),0.018,5);
+    rail(B,TRIM,0x141f2d,seq(8,c.r1,c.f1).map(t=>corner(t,7)),0.018,5);
+    // Unbroken rubber channel across the bottom of the backlight.
+    const rearPoint=(t,u)=>{
+      const pts=sh.section(t).pts, [x,h]=pts[7];
+      return [side*u*x,h+(pts[8][1]-h)*(1-u)+0.006,(t-0.5)*b.L-0.008];
+    };
+    for (const t of [c.r0+0.006,c.r1]) rail(B,TRIM,0x121927,seq(6).map(u=>rearPoint(t,u)),0.017,5);
+    if (!b.bed && c.r1-c.r0>0.052) {
+      for (let j=1;j<6;j++) {
+        const t=c.r0+(c.r1-c.r0)*j/6;
+        rail(B,TRIM,0x402f2a,seq(3).map(u=>rearPoint(t,u*0.961)),0.0024,3);
+      }
+    }
+  }
+  occupant(B,x,y,z,0.34,accent);
+  rail(B,TRIM,DARK,seq(12,0,Math.PI*2).map(a=>[x+Math.cos(a)*0.159,y-0.272+Math.sin(a)*0.159,z+0.35]),0.023,4);
+  const split=c.b ?? 0.42;
+  for (const t of [split,Math.min(0.706,c.f0-0.032)]) {
+    const h=sh.top(t);
+    sideStrip(B,sh,[[t-0.01,h-0.043],[t,h-0.225],[t,b.clear+0.138]],0.009,0x1e2433,TRIM,0.002);
+  }
+  if (b.bed) {
+    for (const t of [-0.86,0.86]) B.box(t,1.17,-1.602,0.143,0.122,1.98,PLASTIC,TRIM);
+    for (let j=-4;j<5;j++) B.box(j*0.161,1.195,-1.526,0.033,0.014,1.769,0x353842,TRIM);
+    B.box(0,0.954,-sh.hl-0.014,0.332,0.064,0.033,PLASTIC,TRIM);
+  }
+  if (kind==='van' || kind==='suv') {
+    B.box(0,c.h+0.012,(c.r1-0.515)*b.L,b.W*0.82,0.06,0.28,WHITE,PAINT);
+    if (kind==='van') B.box(0,1.56,-sh.hl+0.041,0.064,1.04,0.054,0x263444,TRIM);
+  }
+}
+
 // ---------------------------------------------------------------- traffic
 
 const SEDAN = {
   L: 4.7, W: 1.78, clear: 0.15, wheel: 0.31, axle: [0.2, 0.79], top: [[0, 0.84], [0.05, 0.9], [0.22, 0.92], [0.55, 0.92], [0.85, 0.86], [0.96, 0.8], [1, 0.7]],
-  nose: 0.2, tail: 0.14, cab: { r0: 0.17, r1: 0.31, f1: 0.57, f0: 0.72, h: 1.44, w: 0.78, b: 0.45 }, rim: { spokes: 5, color: 0xaeb3bc }, sill: PLASTIC, pillar: DARK,
+  nose: 0.2, tail: 0.14, cab: { r0: 0.17, r1: 0.31, f1: 0.57, f0: 0.72, h: 1.44, w: 0.78, b: 0.45 }, rim: { spokes: 5, fork:0.16, color: 0xaeb3bc }, sill: PLASTIC, pillar: DARK,
 };
 const TRAFFIC = {
-  sedan: SEDAN,
+  sedan: { ...SEDAN, grilleBars:7, exhaust:'dual', fender:[0.044,0.048], flare:[0.015,0.021] },
   taxi: { ...SEDAN, roofSign: true, rim: { disc: true, color: 0x9aa0aa } },
   hatch: { L: 4.0, W: 1.74, clear: 0.15, wheel: 0.3, axle: [0.16, 0.81], top: [[0, 0.88], [0.04, 0.93], [0.5, 0.93], [0.85, 0.86], [1, 0.72]],
-    nose: 0.2, tail: 0.12, cab: { r0: 0.02, r1: 0.12, f1: 0.56, f0: 0.72, h: 1.47, w: 0.8, b: 0.38 }, roofSpoiler: true, rim: { disc: true, color: 0x9aa0aa }, sill: PLASTIC, pillar: DARK },
+    nose: 0.2, tail: 0.12, cab: { r0: 0.02, r1: 0.12, f1: 0.56, f0: 0.72, h: 1.47, w: 0.8, b: 0.38 }, roofSpoiler:true, roofCol:0x181e29, rim:{ spokes:7, color:0xb4c1ca }, sill: PLASTIC, pillar: DARK },
   suv: { L: 4.8, W: 1.94, clear: 0.24, wheel: 0.37, axle: [0.18, 0.8], top: [[0, 1.08], [0.05, 1.12], [0.5, 1.12], [0.85, 1.07], [1, 0.92]],
     nose: 0.18, tail: 0.1, chin: 0.06, cab: { r0: 0.03, r1: 0.1, f1: 0.62, f0: 0.76, h: 1.78, w: 0.84, b: 0.42 }, sill: PLASTIC, pillar: DARK, skirt: true, rim: { spokes: 6, color: 0x8d939d } },
   van: { L: 5.2, W: 1.98, clear: 0.2, wheel: 0.35, axle: [0.16, 0.82], top: [[0, 1.0], [0.05, 1.04], [0.6, 1.04], [0.88, 1.0], [1, 0.84]],
@@ -760,7 +831,7 @@ const TRAFFIC = {
   // a low sports coupe (fast lanes, loves to overtake)
   sport: { L: 4.5, W: 1.92, clear: 0.11, wheel: 0.34, axle: [0.18, 0.8], nose: 0.28, noseLen: 0.12, tail: 0.14, fender: [0.1, 0.06], flare: [0.02, 0.05], hoodCrown: 0, chin: 0.07,
     top: [[0, 0.84], [0.04, 0.88], [0.25, 0.86], [0.5, 0.76], [0.75, 0.68], [0.92, 0.6], [1, 0.5]], cab: { r0: 0.22, r1: 0.4, f1: 0.58, f0: 0.74, h: 1.2, w: 0.66, gw: 0.8, fast: 0.6 },
-    sill: PLASTIC, splitter: true, diffuser: true, wing: { h: 0.1, t: 0.045, chord: 0.26, color: 0x15171b }, hly: [0.5, 0.56], tailBar: true, tlx: [0.4, 0.9], tly: [0.66, 0.73], rim: { spokes: 5, sw: 0.07, color: 0x2a2d33 }, exhaust: 'dual' },
+    sill: PLASTIC, splitter: true, diffuser: true, wing: { h: 0.1, t: 0.045, chord: 0.26, color: 0x15171b }, hly: [0.5, 0.56], tailBar: true, tlx: [0.4, 0.9], tly: [0.66, 0.73], rim: { spokes: 5, sw: 0.052, sweep:0.1, fork:0.16, color:0x85838a }, exhaust: 'dual' },
   // highway patrol: a sedan with a light bar (lit by world.js) and a blue band down the sides
   police: { ...SEDAN, L: 4.8, W: 1.84, policeBar: true, band: 0x1d3f9a, rim: { spokes: 6, color: 0x2a2d33 }, grille: [0.5, 0.2, 0.5] },
   pickup: { L: 5.3, W: 1.98, clear: 0.28, wheel: 0.39, axle: [0.17, 0.79], top: [[0, 1.1], [0.04, 1.14], [0.55, 1.14], [0.85, 1.12], [1, 1.0]],
@@ -768,28 +839,61 @@ const TRAFFIC = {
     grille: [0.6, 0.58, 0.86], hly: [0.88, 0.98], hlx: [0.62, 0.92], tly: [0.78, 1.06], tlx: [0.86, 0.97], rim: { spokes: 6, color: 0xb0b5be } },
 };
 
-/** Traffic vehicles, keyed by kind id (see traffic.js KINDS). Wheels are baked in. */
+/** Traffic vehicles, keyed by kind id (see traffic.js KINDS). */
 // At a hundred metres group traffic by silhouette. The same matrices place body and lights.
 export function distantGeometry(profile) {
   const body = new Builder(), lights = new Builder();
-  const box = profile === 'box', bike = profile === 'bike';
-  const belt = box ? 0.86 : bike ? 0.58 : 0.59;
-  body.box(0,belt/2+0.07,0,2,belt-0.14,2,WHITE,PAINT);
-  if (box) body.box(0,0.93,0,1.97,0.14,1.96,0xabb0cc,PAINT);
-  else {
-    const w = bike ? 0.57 : 0.87;
-    body.hexa([[-w,belt,-0.88],[w,belt,-0.88],[w,belt,0.56],[-w,belt,0.56],
-      [-w*0.8,1,-0.47],[w*0.8,1,-0.47],[w*0.8,1,0.19],[-w*0.8,1,0.19]],0x444464,PAINT);
+  const box=profile==='box', bike=profile==='bike', tall=profile==='tall';
+  // Coordinates are fractions of half-width, height and half-length. Keep
+  // wheel gaps, tapered shoulders, cabin and lamps readable at the LOD swap.
+  if (bike) {
+    body.box(0,0.45,0,0.91,0.36,1.5,WHITE,PAINT);
+    body.box(0,0.711,0.01,1,0.31,0.51,0x171929,PAINT);
+    body.box(0,0.919,0.27,0.72,0.171,0.29,WHITE,PAINT);
+    for (const s of [-1,1]) body.box(0,0.19,s*0.64,0.46,0.38,0.55,DARK,PAINT);
+    lights.box(0,0.537,-0.8,0.42,0.07,0.038,TAIL,0);
+  } else {
+    const belt=box?0.81:0.59;
+    const tier=(y,w,back,nose)=>[[-w,y,back],[w,y,back],[w,y,nose],[-w,y,nose]];
+    body.hexa([...tier(0.13,0.935,-0.978,0.958),...tier(belt,1,-1,1)],WHITE,PAINT);
+    if (box) {
+      body.box(0,0.91,-0.111,1.99,0.18,1.77,0xaeb2c7,PAINT);
+      body.box(0,0.6,-1.003,1.84,0.74,0.017,0x929aae,PAINT);
+      body.box(0,0.63,-1.016,0.05,0.7,0.024,0x535869,PAINT);
+    } else {
+      const back=tall?-0.91:-0.669,roof=tall?-0.75:-0.391;
+      body.hexa([...tier(belt,0.921,back,0.572),...tier(0.944,0.762,roof,0.191)],0x28354a,PAINT);
+      body.hexa([...tier(0.944,0.774,roof,0.191),...tier(1,0.714,roof+0.022,0.141)],WHITE,PAINT);
+      body.box(0,0.462,-1.002,1.783,0.14,0.021,0x372731,PAINT);
+    }
+    body.box(0,0.319,-1,0.478,0.075,0.024,0xe2e0de,PAINT);
+    body.box(0,0.155,-0.989,1.69,0.09,0.026,PLASTIC,PAINT);
+    for(const side of [-1,1]) {
+      for(const z of [-0.599,0.601]) body.box(side*0.88,0.146,z,0.226,0.292,0.306,RUBBER,PAINT);
+      lights.box(0.682*side,box?0.29:belt-0.119,-1.021,0.381,box?0.065:0.061,0.024,TAIL,0);
+    }
   }
-  for (const side of [-1,1]) lights.box(0.721*side,box?0.29:belt-0.095,-1.002,0.42,box?0.055:0.078,0.008,TAIL,0);
   return {body:body.geometry(), lights:lights.geometry()};
 }
 
-export function trafficGeometry(kind) {
-  if (TRAFFIC[kind]) return carGeometry(TRAFFIC[kind], { detail: false, bakeWheels: true });
+export function trafficGeometry(kind, moving = false) {
+  if (TRAFFIC[kind]) {
+    const car=carGeometry({ ...TRAFFIC[kind], fleet:kind },{detail:false,bakeWheels:!moving});
+    if (moving) car.wheel.geometry=merge(car.wheel.parts);
+    return car;
+  }
   const B = new Builder(), head = new Builder(), tail = new Builder();
   let hl, hw, tailX, tailY;
-  if (kind === 'moto') return motoGeometry();
+  if (kind === 'moto') return motoGeometry(moving);
+  let wheel=null;
+  function axles(wb,zs,x,r) {
+    const at=[];
+    for (const z of zs) for (const side of [-1,1]) {
+      if (moving) at.push([x*side,r,z,z===zs[0]]);
+      else bake(B,wb,x*side,r,z);
+    }
+    if (moving) wheel={geometry:merge(wb.geometries()),r,at};
+  }
   if (kind === 'truck' || kind === 'semi') {
     const semi = kind === 'semi', back = semi ? -7.94 : -4.49, top = semi ? 4.03 : 3.48;
     for (const sx of [-1,1]) {
@@ -799,6 +903,13 @@ export function trafficGeometry(kind) {
       B.box(sx*0.68,1.6,back-0.085,0.26,0.047,0.034,0x373542,TRIM);
     }
     B.box(0,1.22,back-0.067,2.22,0.075,0.015,0xc74961,TRIM);
+    for (const side of [-1,1]) {
+      B.box(side*0.6,top-0.67,back-0.091,1.15,0.55,0.019,semi?0x124c6d:0x136b75,TRIM);
+      label(B,side>0?'BAY':'LINE',side*0.6,top-0.67,back-0.105,0.89,0.26,0.032,TRIM,0xf3edde,0.42);
+      for(let i=0;i<4;i++) B.box(side*(0.19+i*0.26),1.22,back-0.082,0.12,0.086,0.024,0xe4d6ad,TRIM);
+      B.box(side*1.29,2.2,semi?7.4:3.74,0.135,0.45,0.17,0x262838,TRIM);
+      B.box(side*1.29,2.2,semi?7.305:3.645,0.126,0.416,0.013,0x9caab6,METAL);
+    }
   }
   if (kind === 'semi') {
     // tractor unit up front pulling a long box trailer
@@ -807,6 +918,7 @@ export function trafficGeometry(kind) {
       cab: { r0: 0, r1: 0.02, f1: 0.6, f0: 0.84, h: 3.15, w: 0.94, gw: 0.94 }, step: 0.18 };
     B.off = [0, 0, hl - 1.35];
     const sh = loftBody(B, cab);
+    occupant(B,0.56,2.74,0.04,0.38,1);
     endStrip(head, sh, 1, 0.64, 1.04, 0.86, 1.0, HEAD, 0, 0.012);
     endStrip(B, sh, 1, 0, 0.62, 0.6, 1.35, 0xb8bcc6, METAL, 0.01); // chrome grille
     B.off = [0, 0, 0];
@@ -820,7 +932,7 @@ export function trafficGeometry(kind) {
     for (const sx of [-1, 1]) B.box(sx * 1.15, 0.8, -1.0, 0.04, 0.5, 6.0, 0x2a2e36, TRIM); // side skirts
     B.box(0, 0.72, -hl + 0.05, 2.36, 0.14, 0.1, 0x8a8f99, METAL);
     const wb = wheelBuilder(0.52, 0.34, { disc: true, color: 0xb6bac2, size: 0.6 }, false);
-    for (const z of [hl - 1.35, hl - 4.2, hl - 5.5, -hl + 1.6, -hl + 2.9]) for (const sx of [-1, 1]) bake(B, wb, sx * 1.02, 0.52, z);
+    axles(wb,[hl-1.35,hl-4.2,hl-5.5,-hl+1.6,-hl+2.9],1.02,0.52);
     tail.box(-1.0, 1.0, -hl - 0.01, 0.26, 0.3, 0.04, TAIL, 0); tail.box(1.0, 1.0, -hl - 0.01, 0.26, 0.3, 0.04, TAIL, 0);
     for (const x of [-1.05, -0.5, 0, 0.5, 1.05]) tail.box(x, 4.03, -hl - 0.01, 0.12, 0.05, 0.04, AMBER, 0);
     for (let z = -7; z <= 4; z += 2.2) for (const sx of [-1, 1]) tail.box(sx * 1.27, 3.95, z, 0.03, 0.05, 0.12, AMBER, 0);
@@ -832,6 +944,7 @@ export function trafficGeometry(kind) {
       cab: { r0: 0, r1: 0.02, f1: 0.6, f0: 0.84, h: 2.95, w: 0.94, gw: 0.94 }, step: 0.18 };
     B.off = [0, 0, hl - 1.25];
     const sh = loftBody(B, cab);
+    occupant(B,0.54,2.57,0.04,0.37,0);
     endStrip(head, sh, 1, 0.66, 1.04, 0.84, 0.98, HEAD, 0, 0.012);
     endStrip(B, sh, 1, 0, 0.6, 0.6, 1.2, 0x2a2e36, METAL, 0.01); // grille
     B.off = [0, 0, 0];
@@ -842,7 +955,7 @@ export function trafficGeometry(kind) {
     B.box(0, 0.62, -hl + 0.05, 2.3, 0.14, 0.1, 0x8a8f99, METAL); // rear bumper bar
     for (const sx of [-1, 1]) B.box(sx * 1.236, 0.95, -1.0, 0.012, 0.07, 6.6, 0xd03040, TRIM); // reflective tape
     const wb = wheelBuilder(0.5, 0.32, { disc: true, color: 0xb6bac2, size: 0.6 }, false);
-    for (const z of [hl - 1.15, -2.65, -3.75]) for (const sx of [-1, 1]) bake(B, wb, sx * 1.0, 0.5, z);
+    axles(wb,[hl-1.15,-2.65,-3.75],1,0.5);
     tail.box(-1.0, 0.9, -hl - 0.01, 0.24, 0.3, 0.04, TAIL, 0); tail.box(1.0, 0.9, -hl - 0.01, 0.24, 0.3, 0.04, TAIL, 0);
     for (const x of [-1.0, -0.5, 0, 0.5, 1.0]) tail.box(x, 3.47, -hl - 0.01, 0.12, 0.05, 0.04, AMBER, 0); // marker lights
     for (let z = -4; z <= 2; z += 2) for (const sx of [-1, 1]) tail.box(sx * 1.24, 3.4, z, 0.03, 0.05, 0.12, AMBER, 0);
@@ -852,32 +965,54 @@ export function trafficGeometry(kind) {
     const bus = { L: 11.6, W: 2.48, clear: 0.32, wheel: 0.5, axle: [0.22, 0.83], top: [[0, 1.3], [1, 1.3]], nose: 0.08, tail: 0.06, noseLen: 0.025, tailLen: 0.02, chin: 0.02, lift: 0.02, side: 0.4, tumble: 0.01,
       cab: { r0: 0.006, r1: 0.016, f1: 0.975, f0: 0.997, h: 3.05, w: 0.97, gw: 0.985 }, crown: 0.06, step: 0.5 };
     const sh = loftBody(B, bus);
+    occupant(B,0.7,2.18,5.02,0.42,2);
+    for (const side of [-1,1]) for (let j=0;j<7;j++) {
+      const z=-4.4+1.32*j;
+      B.box(side*0.852,1.49,z,0.43,0.7,0.164,0x303952,TRIM);
+      if (j%3!==1) {
+        pod(B,TRIM,j%2?0x333b59:0x526f74,[side*0.844,1.77,z+0.14],[0.24,0.245,0.146],7);
+        pod(B,TRIM,0x31263a,[side*0.844,2.068,z+0.161],[0.116,0.143,0.115],7);
+      }
+    }
     sidePatch(B,sh,0.03,0.97,0.98,1.14,0x0b8d94,TRIM,0.024);
     endStrip(B,sh,-1,0,1.07,0.51,1.19,0x191e2b,TRIM);
     for (let j=0;j<6;j++) endStrip(B,sh,-1,0,0.72,0.65+j*0.068,0.674+j*0.068,0x727482,METAL,0.024);
     sidePatch(B, sh, 0.012, 0.975, 2.5, 3.0, WHITE, PAINT, 0.01); // painted band above the windows
-    for (const sx of [-1, 1]) for (let z = -5.0; z < 4.6; z += 1.2) head.box(sx * 1.235, 2.0, z + 0.5, 0.01, 0.6, 1.0, 0x6b5a3c, 0); // lit cabin
+    for (const sx of [-1,1]) head.box(sx*1.175,2.42,0,0.024,0.033,10.8,0xefd2a3,0);
     endStrip(head, sh, 1, 0.62, 1.0, 0.72, 0.86, HEAD, 0, 0.012);
     endStrip(head, sh, 1, 0, 0.8, 2.62, 2.84, 0x7fe9ff, 0, 0.014); // route sign
     endStrip(B, sh, -1, 0, 1.05, 1.4, 2.9, 0x2a3240, TRIM, 0.01); // rear panel
+    B.box(0,2.47,-hl-0.019,1.98,0.45,0.042,0x121627,TRIM);
+    label(tail,'BAYLINE',0,2.47,-hl-0.047,1.58,0.23,0.033,0,0xffbe48,0.45);
+    for (const side of [-1,1]) {
+      for(let j=0;j<7;j++) B.box(side*1.232,2.035,-4.72+j*1.36,0.051,1.21,0.053,PLASTIC,TRIM);
+      for (const z of [1.03,4.22]) {
+        B.box(side*1.239,1.34,z,0.039,2.17,0.935,0x162633,TRIM);
+        B.box(side*1.266,1.34,z,0.039,2.17,0.058,0x85949f,METAL);
+      }
+    }
     B.box(0, 3.16, -1.5, 1.6, 0.22, 2.6, 0xc8ccd3, TRIM); // roof AC pod
     const wb = wheelBuilder(0.5, 0.3, { disc: true, color: 0xb6bac2, size: 0.6 }, false);
-    for (const z of sh.axZ) for (const sx of [-1, 1]) bake(B, wb, sx * 1.06, 0.5, z);
-    endStrip(tail, sh, -1, 0.8, 1.12, 0.62, 1.15, TAIL, 0, 0.012);
+    axles(wb,[...sh.axZ].reverse(),1.06,0.5);
+    for (const sx of [-1,1]) {
+      B.box(sx*0.952,0.884,-hl-0.019,0.321,0.583,0.066,0x161e29,TRIM);
+      for (let i=0;i<3;i++) tail.box(sx*0.952,0.708+i*0.181,-hl-0.058,0.247,0.118,0.02,i===2?AMBER:TAIL,0);
+    }
     tailX = 0.96; tailY = 0.9;
   }
   return {
     parts: B.geometries(), head: head.geometry(), tail: tail.geometry(),
     headGlow: flareQuads(1, [-0.85, 0.85], 0.9, 0.6, 0xffe6b8, hl), tailGlow: flareQuads(-1, [-tailX, tailX], tailY, 0.5, 0xff2a3a, hl),
-    wheel: null, exhausts: [], hl, hw,
+    wheel, exhausts: [], hl, hw,
   };
 }
 
 /** A sports bike with its rider (helmet in the paint colour), 2.2 m long. */
-function motoGeometry() {
+function motoGeometry(moving) {
   const B = new Builder(), head = new Builder(), tail = new Builder(), hl = 1.1, hw = 0.42;
   const wb = wheelBuilder(0.31, 0.16, { spokes: 5, sw: 0.05, color: 0x2a2d33, size: 0.7 }, false);
-  bake(B, wb, 0, 0.31, 0.72); bake(B, wb, 0, 0.31, -0.72);
+  const wheel=moving ? {geometry:merge(wb.geometries()),r:0.31,at:[[0,0.31,0.72,true],[0,0.31,-0.72,false]]} : null;
+  if (!moving) { bake(B, wb, 0, 0.31, 0.72); bake(B, wb, 0, 0.31, -0.72); }
   const P = (x, y, z) => [x, y, z];
   // frame and fairing
   B.hexa([P(-0.16, 0.42, 0.25), P(0.16, 0.42, 0.25), P(0.12, 0.62, 0.95), P(-0.12, 0.62, 0.95), P(-0.17, 0.9, 0.2), P(0.17, 0.9, 0.2), P(0.11, 1.1, 0.78), P(-0.11, 1.1, 0.78)], WHITE, PAINT); // front fairing
@@ -903,12 +1038,22 @@ function motoGeometry() {
   B.hexa([P(-0.2, 0.98, -0.25), P(0.2, 0.98, -0.25), P(0.18, 1.18, 0.3), P(-0.18, 1.18, 0.3), P(-0.2, 1.26, -0.32), P(0.2, 1.26, -0.32), P(0.17, 1.42, 0.22), P(-0.17, 1.42, 0.22)], 0x22262e, TRIM); // torso
   B.lathe(0, 1.47, 0.36, 'z', [[0.001, 0.15], [0.1, 0.13], [0.145, 0.04], [0.14, -0.05], [0.11, -0.12], [0.001, -0.13]], 12, WHITE, PAINT); // helmet
   B.box(0, 1.47, 0.48, 0.2, 0.08, 0.06, 0x111317, GLASS); // visor
+  // Reflective piping follows the leaning rider. The backpack and short
+  // plate bracket give the bike a readable silhouette from the chase view.
+  pod(B,TRIM,0x252637,[0,1.19,-0.272],[0.168,0.184,0.098],10,0.66,0.072);
+  for (const side of [-1,1]) {
+    rail(B,TRIM,0xdad9dc,[[0.076*side,1.06,-0.39],[0.106*side,1.23,-0.334],[0.14*side,1.33,-0.21]],0.014);
+    pod(B,TRIM,0x191e29,[0.178*side,0.53,-0.167],[0.089,0.09,0.142],8);
+    B.box(side*0.195,0.94,-0.69,0.071,0.039,0.057,AMBER,TRIM);
+  }
+  B.box(0,0.77,-0.83,0.195,0.103,0.03,0xebece7,TRIM);
+  label(B,'BAY',0,0.77,-0.85,0.153,0.058,0.009,TRIM,0x222238,0.4);
   head.box(0, 0.86, 1.0, 0.16, 0.08, 0.03, HEAD, 0);
   tail.box(0, 0.9, -0.87, 0.14, 0.05, 0.03, TAIL, 0);
   return {
     parts: B.geometries(), head: head.geometry(), tail: tail.geometry(),
     headGlow: flareQuads(1, [0], 0.86, 0.45, 0xffe6b8, hl), tailGlow: flareQuads(-1, [0], 0.9, 0.3, 0xff2a3a, hl),
-    wheel: null, exhausts: [], hl, hw,
+    wheel, exhausts: [], hl, hw,
   };
 }
 
@@ -934,7 +1079,7 @@ export function slotMaterials(paint, traffic = false) {
   const envMap = ENV;
   return [
     traffic
-      ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.3, roughness: 0.45, envMap, envMapIntensity: 1 })
+      ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.34, roughness: 0.29, envMap, envMapIntensity: 1 })
       : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.36, roughness: 0.247, clearcoat: 1, clearcoatRoughness: 0.102, envMap, envMapIntensity: 1.15 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.48, roughness: 0.215, envMap, envMapIntensity: 1.04 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.15, roughness: 0.6, envMap, envMapIntensity: 0.6 }),
@@ -990,7 +1135,7 @@ export function buildCar(spec, paint) {
   const glass = HI
     ? new THREE.MeshStandardMaterial({ vertexColors:true, metalness:0.43, roughness:0.125, envMap:ENV, envMapIntensity:0.83 })
     : new THREE.MeshPhongMaterial({vertexColors:true,shininess:65,specular:0x7d86a7});
-  glass.transparent=true; glass.opacity=0.79; glass.side=THREE.DoubleSide; glass.forceSinglePass=true;
+  glass.transparent=true; glass.opacity=0.64; glass.side=THREE.DoubleSide; glass.forceSinglePass=true;
   const windows = new THREE.Mesh(geo.windows,glass);
   group.add(windows);
   const headMat = lightMaterial(HI ? 1.93 : 1), tailMat = lightMaterial(HI ? 1.25 : 0.86);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeos } from './gfx.js';
 import { library } from './prop-library.js';
 import { LANE_W } from './road.js';
-import { DISTRICTS, TAPERS, SIGNALS, SLIP, SLIP_WIDTH, districtSign, MOVERS } from './miami.js';
+import { DISTRICTS, RAMPS, EXITS, SIGNALS, SLIP, SLIP_WIDTH, districtSign, MOVERS } from './miami.js';
 
 const cream = 0xffebcd, dark = 0x23334b, aqua = 0x50f7fe, red = 0xff5551, pink = 0xff5995;
 const steel = 0x849bb2, glass = 0x143e58, gold = 0xffbc56, white = 0xf3f3f1;
@@ -361,9 +361,24 @@ function tender(m) {
   m.cylinder(-4.5,7.7,0,0.2,0.27,red,true);
 }
 
-// A covered garage hides the far end of each traffic-only feeder.
-function garage(m, sc) {
-  m.box(0,5,-14,22,11,10,dark);
+// Both portals use the same luminous ribs and stripe spacing, so the
+// camera cuts inside a matching section of tunnel at road station zero.
+function tunnel(m, sc, name) {
+  m.box(0,3,-42,8.5,7,1,0x061024);
+  m.box(0,6.6,-21,8.6,0.9,43,dark);
+  m.box(0,-0.08,-14,8.7,0.16,56,0x282737);
+  for (const k of [-1,1]) {
+    m.box(k*4.12,3,-21,0.3,7,43,0x172236);
+    m.box(k*3.84,1.02,-13,0.12,0.18,55,aqua,true);
+    m.box(k*2.38,0.018,-13,0.14,0.02,55,cream);
+    for (let j=0;j<11;j++) {
+      const z=12-j*5;
+      m.box(k*3.72,3.2,z,0.12,5.9,0.26,steel);
+      m.box(k*3.63,4.5,z,0.06,2.5,0.18,aqua,true);
+      m.box(k*3.7,0.52,z,0.22,0.11,2,gold,true);
+      m.box(k*1.69,6.08,z,2.14,0.12,0.22,white,true);
+    }
+  }
   for (const k of [-1,1]) {
     m.box(k*7,3.26,1,5.8,6.9,28,steel);
     m.box(k*7,3.4,15,5.85,5.9,0.12,glass);
@@ -395,9 +410,9 @@ function garage(m, sc) {
   m.box(0,11.52,-1,19.6,0.13,26.6,aqua,true);
   for (let j=0;j<3;j++) m.box(0,7.13+0.39*j,15.53,19.98,0.063,0.11,steel);
   m.box(0,7.4,15.7,7.52,2.17,0.31,dark);
-  m.box(0,0,0,8.7,0.05,28,dark);
-  for (let j=0;j<4;j++) m.box(0,6.22,j*5-1,5,0.13,0.3,white,true);
-  m.sign(0,7.4,15.89,7.15,2.04,lettering(sc,'Parking','M I A M I    •    2 4 H','#a7fff9','hotel'));
+  m.sign(0,7.4,15.89,7.15,2.04,name
+    ? lettering(sc,name,'EXPRESS  ↑','#ffffff','highway')
+    : lettering(sc,'Do not enter','ONE WAY','#ffce9d','closed'));
 }
 
 function signals(m) {
@@ -477,23 +492,25 @@ export class Landmarks {
       const at = districtSign(d);
       place(d.id,m=>streetSign(m,this.sc,d,false),at,edge(at)+0.94);
     }
-    for (const t of TAPERS) if (t.to<t.from) {
+    for (const t of EXITS) {
       const at = t.a-128;
-      place('merge',m=>streetSign(m,this.sc,null,true),at,edge(at)+0.97);
+      place('exit'+t.name,m=>streetSign(m,this.sc,{name:t.name+'  ↗',area:'RIGHT EXIT'},false),at,edge(at)+0.97);
+      if (!t.bypass) place('merge',m=>streetSign(m,this.sc,null,true),t.a+16,edge(t.a+16)+0.97);
     }
     if (x<800) {
       for (let j=0;j<4;j++) {
         const at = x+20+40*j, style = (j+Math.floor(x/160)*3)%4;
+        if (RAMPS.some(t=>t.dest && at>=t.a-SLIP-20 && at<=t.a+40)) continue;
         place('deco'+style,m=>deco(m,this.sc,style),at,edge(at)+11.5,Math.PI/2,0,1+(j%2)*0.075);
       }
       const color = [aqua,gold,pink][(x/160)%3];
       place('hut'+color,m=>rescue(m,color),x+82,-19,-Math.PI/2-0.34,-1.1);
     }
-    for (const t of TAPERS) {
+    for (const t of RAMPS) {
       const exit = t.from > t.to, at = exit ? t.a : t.b;
       const d = (Math.max(t.from,t.to)-1)*LANE_W/2 + SLIP_WIDTH;
       const turn = Math.atan(2 * SLIP_WIDTH / SLIP);
-      place('garage', m=>garage(m,this.sc),at,d,exit ? Math.PI-turn : turn);
+      place('tunnel'+(t.name || 'in'), m=>tunnel(m,this.sc,t.name),at,d,exit ? Math.PI-turn : turn);
     }
     for (const at of SIGNALS) place('lights',signals,at,0);
     place('liner',ship,1826,-76,0.59,0,1,true);
@@ -507,7 +524,7 @@ export class Landmarks {
     if (x>=3680 && x<4480 || x>=5280) {
       for (let j=0;j<4;j++) {
         const at = x+20+j*40;
-        if (TAPERS.some(t=> t.to<t.from ? at>=t.a-SLIP-20 && at<=t.a+40 : at>=t.b-40 && at<=t.b+SLIP+20)) continue;
+        if (RAMPS.some(t=> t.to<t.from ? at>=t.a-SLIP-20 && at<=t.a+40 : at>=t.b-40 && at<=t.b+SLIP+20)) continue;
         place('villa',villa,at,edge(at)+19,Math.PI/2,0,0.89+0.08*(j%3));
       }
     }

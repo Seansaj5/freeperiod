@@ -1,6 +1,7 @@
 // Exterior surfaces for the player fleet. Station t runs from the tail to the nose.
 // All seams, intakes and shut lines use the same surface functions as the panels.
 import { PAINT,GLASS,TRIM,METAL,white,ink,graphite,silver,tau,sides,mix,sat,ease,blend,seq,sorted,grid,rail,pod,pack } from './surfaces.js';
+import { occupant } from './occupants.js';
 import { fascia } from './fascia.js';
 import { runningGear } from './wheels.js';
 
@@ -128,6 +129,14 @@ function flanks(B,C) {
     grid(B,TRIM,ink,[0,3,0],cuts,1,(t,u)=>blend(sill(t,0),S(t,0,-0.113),u));
     for(const t of [a,e]) grid(B,TRIM,ink,[s*hw,0.14,0],1,1,(j,u)=>blend(sill(t,j),S(t,j*0.125,-0.074),u));
     rail(B,ev?METAL:TRIM,ev?silver:id==='rally'?style.trim:0x545664,cuts.map(t=>sill(t,0.24)),0.005,4);
+    // The sill carries a short inlaid strip that rises out of the
+    // diffuser. Three milled slashes pick up the brake caliper colour.
+    const trim=style.trim;
+    rail(B,TRIM,trim,seq(16,a+0.01,e-0.015).map(t=>sill(t,0.52)),0.008,5);
+    for (let i=0;i<3;i++) {
+      const t=a+0.034+i*0.018;
+      grid(B,METAL,i===2?trim:silver,ctr,1,4,(u,v)=>S(t+u*0.008+v*0.019,0.255+0.114*v,0.013));
+    }
     // Jambs follow the waist and turn inward at the sill. A flush handle in a milled pocket.
     const doors=split?[[a+0.026,split],[split,end]]:[[start,end]];
     for (let i=0;i<doors.length;i++){
@@ -251,6 +260,8 @@ function greenhouse(B,windows,C) {
     pod(B,TRIM,0x23232f,[seat,base+0.254,sz-0.071],[0.133,0.118,0.087],12,0.65,-0.025);
     for(const u of sides) rail(B,TRIM,exotic?0xe74817:0x51525b,[[seat+u*0.153,base-0.077,sz+0.119],[seat+u*0.155,base+0.152,sz+0.045],[seat+u*0.1,base+0.198,sz+0.016]],0.023,5);
   }
+  const eyeZ=z(split+0.011)+0.161;
+  occupant(B,hw*0.375,c.h-0.193,eyeZ,Math.max(0.24,z(front)-0.55-eyeZ),Object.keys(themes).indexOf(id),hi);
   // The dash, shelf and steering wheel cut off the view through the bottom of the glass.
   pod(B,TRIM,ink,[0,deck(front,0)[1],z(front)-0.244],[hw*0.774,0.074,0.225],16,0.57);
   if (!exotic) pod(B,TRIM,ink,[0,deck(rear,0)[1],z(rear)+0.211],[hw*0.705,0.066,0.236],16,0.54);
@@ -318,13 +329,19 @@ function aero(B,tail,C) {
       const row=(y,w,z)=>[[x-w,y,z-0.053],[x+w,y,z-0.053],[x+w,y,z+0.074],[x-w,y,z+0.074]];
       B.hexa([...row(deck(t,0.55)[1]-0.04,0.036,Z+0.099),...row(Y-0.007,0.015,Z-0.004)],graphite,TRIM);
       pod(B,TRIM,ink,[W*s,Y+0.024,Z+0.059],[0.012,0.062,0.142],12,0.48,-0.024);
+      rail(B,TRIM,C.style.trim,[P(0.69*s,0,0.019),P(0.91*s,0,0.019),P(s,0,0.016)],0.008,6);
+      for(const lift of [0.006,0.052]) B.lathe(s*W,Y+lift,Z+0.029,'x',[[0.011,s*0.009],[0.008,s*0.017],[0,s*0.017]],8,silver,METAL);
     } else {
       const p=u=>P(s*u,0,0);
       grid(B,TRIM,ink,[0,Y,Z+0.5],seq(12),1,(u,v)=>blend(p(u),[s*u*W,Y-(high?0.099:0.121),Z+(high?-0.08:0.036)],v));
     }
   }
-  const strip=(u,v)=>P(u*(wing?0.67:high?0.47:0.223),-0.012,0.002+0.012*v);
-  grid(tail,PAINT,0xff2031,[0,Y,Z+2],seq(18,-1,1),1,strip);
+  // Recess the brake strip in a graphite channel with individual lenses.
+  const span=wing?0.67:high?0.47:0.223;
+  rail(B,TRIM,ink,seq(20,-span-0.012,span+0.012).map(u=>P(u,0.021,0.007)),0.013,5);
+  const strip=(u,v)=>P(u*span,-0.058,0.001+0.016*v);
+  const cells=wing?24:high?18:10;
+  for(let j=0;j<cells;j++) grid(tail,PAINT,0xff2031,[0,Y,Z+2],[-1+2*j/cells,-1+2*(j+0.91)/cells],1,strip);
   B.shell=false;
 }
 

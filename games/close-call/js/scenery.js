@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { building, facadeMaterial } from './architecture.js';
 import { library, loaded, propMaterial } from './prop-library.js';
+import { Waterfront } from './waterfront.js';
 import { Landmarks } from './landmarks.js';
 import { feeder } from './miami.js';
 import { CHUNK, Pool, triMesh, mergeGeos, radialTexture } from './gfx.js';
@@ -75,14 +76,6 @@ export class Scenery {
     for (const t of this.texs) t.dispose();
   }
 
-  /** A ring of far silhouettes just inside the sky. */
-  farRing(tex, y, h) {
-    tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = 3;
-    this.far = new THREE.Mesh(new THREE.CylinderGeometry(1300, 1300, h, 64, 1, true), this.mat(new THREE.MeshBasicMaterial({ map: this.tex(tex), transparent: true, side: THREE.BackSide, fog: false, depthWrite: false })));
-    this.far.renderOrder = -1;
-    this.farY = y;
-    this.group.add(this.far);
-  }
   fillChunk(i, slot, s0, s1, base, meshes, feats) {
     this.keysChunk(i, slot, s0, s1, base, meshes, feats);
   }
@@ -110,7 +103,6 @@ export class Scenery {
 
   follow(cam,forward) {
     for (const pool of this.pools) pool.update(cam.position,forward);
-    if (this.far) this.far.position.set(cam.position.x, this.farY, cam.position.z);
     if (this.sea) { this.sea.position.x = cam.position.x; this.sea.position.z = cam.position.z; }
   }
 
@@ -266,7 +258,6 @@ export class Scenery {
   buildKeys() {
     const hi = this.hi, m = this.m, glow = hi ? 2.4 : 1;
     this.buildPier();
-    this.farRing(neonSkylineTexture(), m.sea + 58, 150);
     this.addSea([0.0, 0.085, 0.145], [0.32, 0.1, 0.33]);
     this.landMat = this.mat(new THREE.MeshLambertMaterial({ map:this.tex(paverTexture()), vertexColors: true, side: THREE.DoubleSide }));
     this.contacts = this.mat(new THREE.MeshBasicMaterial({
@@ -280,7 +271,7 @@ export class Scenery {
       new THREE.CylinderGeometry(0.104,0.14,0.84,8).translate(0,0.36,0),
       new THREE.CylinderGeometry(0.115,0.115,0.17,8).translate(0,0.69,0),
     ],[0x272337,0xffc583]),this.mat(new THREE.MeshBasicMaterial({vertexColors:true})),28);
-    this.palms = this.pool(palmGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 36);
+    this.palms = this.pool(palmGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 52);
     this.palms.m.castShadow = this.w.dirLight.castShadow;
     this.matConcrete = this.mat(new THREE.MeshLambertMaterial({ color: 0xb4a8b0, side: THREE.DoubleSide }));
     this.piers = this.pool(new THREE.BoxGeometry(2.2, 1, 3.2).translate(0, 0.5, 0), this.matConcrete, 10);
@@ -296,6 +287,7 @@ export class Scenery {
     };
     this.hotels = [make(0,true),make(1,true)];
     this.towers = [make(0),make(1),make(2)];
+    this.waterfront = new Waterfront(this);
     // roadside neon: tall motel signs and billboards for made-up brands
     this.signTex = [['MOTEL', '#ff3aa8', '#3de0ff'], ['HOTEL', '#3de0ff', '#ff3aa8'], ['DINER', '#ffd23a', '#ff3aa8'], ['ARCADE', '#b56bff', '#3de0ff']].map((a) => this.tex(pylonTexture(...a)));
     const signMats = this.signTex.map((t) => this.mat(new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(hi ? 1.7 : 1, hi ? 1.7 : 1, hi ? 1.7 : 1), side: THREE.DoubleSide })));
@@ -480,6 +472,7 @@ export class Scenery {
     if (beach) {
       for (let j=0;j<4;j++) {
         const at=s0+20+j*40;
+        if (feeder(road.station(at-20)) || feeder(road.station(at+20))) continue;
         for (const k of [-1,1]) {
           shade(at+k*10,1,10.46,5.36,9.71);
           for (const table of [6,10,13]) shade(at+k*table,1,8.42,1.45,2.19);
@@ -487,6 +480,7 @@ export class Scenery {
         shade(at,1,6.72,3.62,6.81);
       }
     }
+    this.waterfront.fill(slot,s0,x,land,shade);
     if (shadePos.length) {
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(shadePos,3));
@@ -728,35 +722,5 @@ function pylonTexture(word, color, color2) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  return t;
-}
-
-/** The far shore at dusk: hazy towers in two layers with lit windows and a few neon roof lines. */
-function neonSkylineTexture() {
-  const W = 2048, H = 256;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  const r = rng(7117);
-  const neon = ['#ff3aa8', '#3de0ff', '#b56bff', '#ffd23a'];
-  for (const [layer, shade, k] of [[0, 'rgba(112,62,124,0.8)', 0.75], [1, 'rgba(44,22,66,0.97)', 1]]) {
-    for (let px = 0; px < W;) {
-      const w = 12 + r() * 40, gap = r() < 0.22 ? 30 + r() * 90 : 0; // gaps: open water between the islands
-      const h = (16 + r() ** 2.2 * 120) * k;
-      x.fillStyle = shade; x.fillRect(px, H - 62 - h, w, h + 62);
-      if (layer) {
-        for (let wy = H - 62 - h + 4; wy < H - 64; wy += 5) for (let wx = px + 2; wx < px + w - 2; wx += 4) {
-          if (r() < 0.74) continue;
-          x.fillStyle = r() < 0.6 ? `rgba(255,${190 + r() * 50},${140 + r() * 60},${0.45 + r() * 0.5})` : r() < 0.5 ? `rgba(150,230,255,${0.4 + r() * 0.4})` : `rgba(255,120,200,${0.4 + r() * 0.4})`;
-          x.fillRect(wx, wy, 2, 2);
-        }
-        if (h > 46 && r() < 0.55) { x.fillStyle = neon[Math.floor(r() * neon.length)]; x.fillRect(px, H - 62 - h - 2, w, 2); }
-      }
-      px += w * (0.7 + r() * 0.5) + gap;
-    }
-  }
-  // the low shore the towers stand on
-  x.fillStyle = 'rgba(40,20,60,0.97)'; x.fillRect(0, H - 64, W, 64);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
