@@ -135,8 +135,45 @@
     @media (pointer: coarse) and (max-height: 500px) {
       .bar .wordmark, .sep, .tool .label, .now small { display: none; }
     }
+    .room-backup {
+      width: min(92%, 380px); padding: 20px; background: var(--panel); color: var(--text);
+      border: 1px solid var(--line-2); border-radius: 16px;
+    }
+    .room-backup::backdrop { background: #030410b3; }
+    .room-backup h2 { margin: 0; font-size: 22px; }
+    .room-backup p { color: var(--soft); margin: 12px 0; }
+    .room-backup textarea {
+      width: 100%; background: var(--bg); color: var(--text); font: 600 16px/1.4 var(--font-ui);
+      resize: none; overflow-wrap: anywhere; padding: 10px; border: 1px solid var(--line-2); border-radius: 10px;
+    }
+    .room-backup button { margin-top: 12px; width: 100%; justify-content: center; }
+    #room-wait {
+      display: flex; align-items: center; gap: 10px; position: absolute; z-index: 4; top: max(10px, var(--sa-t));
+      left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 8px 12px;
+      background: var(--panel); border: 1px solid var(--line-2); border-radius: 15px; font-size: 14px;
+    }
+    /* Keep the game title and invite control usable with Chat and a running timer. */
+    .bar #room-invite { border-color: rgb(var(--lime-rgb) / .48); color: var(--lime); background: rgb(var(--lime-rgb) / .09); }
+    .bar #room-invite:hover { background: var(--lime); color: var(--btn-text); }
+    @media (max-width: 970px) {
+      .bar .tool .label { display: none; }
+      .bar .tool { justify-content: center; min-width: 44px; }
+    }
+    @media (max-width: 760px) {
+      .bar .wordmark, .bar .sep { display: none; }
+    }
+    @media (max-width: 520px) {
+      .bar { gap: 6px; padding-inline: max(8px, var(--sa-l)) max(8px, var(--sa-r)); }
+      .bar .tools { gap: 2px; }
+      .bar .now-poster { display: none; }
+    }
+    @media (max-width: 390px) {
+      .bar:has(#room-invite:not([hidden])) .now { display: none; }
+    }
   </style>
   <link rel="stylesheet" href="ribbon.css?v=wave2" />
+  <link rel="stylesheet" href="fp/chat/game-links.css?v=invites1" />
+  <link rel="stylesheet" href="fp/timer/timer.css?v=break1" />
 </head>
 <body>
   <div class="player">
@@ -150,6 +187,10 @@
       <img class="now-poster" id="now-poster" alt="" decoding="async" />
       <div class="now"><strong id="title">Loading</strong><small id="controls"></small></div>
       <div class="tools">
+        <button class="tool" id="room-invite" type="button" hidden title="Invite friends" aria-label="Invite friends" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M19 8v6m-3-3h6"/></svg>
+          <span class="label">Invite</span>
+        </button>
         <div id="chat-btn" hidden></div>
         <button class="tool" data-sfx="click" id="reload" title="Reload the game">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="label">Reload</span>
@@ -162,7 +203,13 @@
         </button>
       </div>
     </div>
-    <div class="stage" id="stage"></div>
+    <div class="stage" id="stage">
+      <div id="room-wait" hidden>
+        <span role="status">Still waiting? Check the code with the host.</span>
+        <button type="button" class="tool">Back to menu</button>
+        <button type="button" class="tool dismiss" aria-label="Dismiss">×</button>
+      </div>
+    </div>
   </div>
   <button class="unfull" id="unfull" type="button" title="Show the bar" aria-label="Leave full screen">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
@@ -182,7 +229,7 @@
         "./fp/chat/feedlogic.js": "./fp/chat/feedlogic.js?v=messages1",
         "./fp/chat/views/rail.js": "./fp/chat/views/rail.js?v=messages1",
         "./fp/chat/views/channels.js": "./fp/chat/views/channels.js?v=messages1",
-        "./fp/chat/views/messages.js": "./fp/chat/views/messages.js?v=messages1",
+        "./fp/chat/views/messages.js": "./fp/chat/views/messages.js?v=invites1",
         "./fp/chat/views/common.js": "./fp/chat/views/common.js?v=messages1",
         "./fp/chat/views/profile-editor.js": "./fp/chat/views/profile-editor.js?v=messages2",
         "./fp/chat/views/profile-card.js": "./fp/chat/views/profile-card.js?v=messages2",
@@ -195,6 +242,6 @@
       }
     }
   </script>
-  <script type="module" src="fp/play.js?v=messages1"></script>
+  <script type="module" src="fp/play.js?v=break1"></script>
 </body>
 </html>

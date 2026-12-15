@@ -2,6 +2,38 @@
 
 Games made by us, for us. Live at https://freeperiod.seansaj.net/
 
+## Run and test the launcher
+
+Serve the repository root over HTTP. For example, run `python3 -m http.server 8000 --bind 127.0.0.1`
+and open [Games](http://127.0.0.1:8000/). There is no build step. Run `node --test tests/*.test.mjs`
+with Node 24 to check the hub and game integrations. For a browser smoke test, open
+[What’s new](http://127.0.0.1:8000/#whats-new) or choose it in the Games footer. Its four shortcuts
+open these features without starting a game automatically.
+
+- **Paper Flight** is a 30-second challenge you can play as a guest. Open `#flight`, hold Space or press
+  the screen to climb, then release to dive. Everyone gets the same course until midnight in New York.
+  Finish a flight to unlock Rose, then catch 20 or 30 stars in one run to unlock Lemon or Aurora and
+  their matching trophies. Choose **Copy ghost link** and open the link in another tab to race the recorded run.
+  The link contains the course date and a replay of the flight controls. Choose **Race best** in the flight
+  log to race a saved ghost from your seven most recent courses. The log, streak, colors, saved ghosts and
+  trophy progress stay in this browser, with separate records for guests and each account.
+- **Play together** works with Close Call, Nova Party and Brawl Period. Choose **Host a room**, follow the
+  game’s steps, then choose **Invite** in the player. Test the invitation in a second browser window.
+  The recipient confirms before entering the game. An invitation includes a room code anyone with the
+  link can use while the room is open. The launcher clears the fragment and passes confirmed codes
+  through short-lived tab storage. A standalone room or ghost link sent in Messages becomes a playable
+  pass. Online rooms and Messages use the configured game and chat services.
+- **Break timer** is the stopwatch in the header and game toolbar. Choose a preset, drag the plane
+  around the dial or use the arrow keys to set 1–60 minutes. Start a timer, reload, then pause it in
+  a second tab to check synchronization. The timer is browser-local and shared across tabs and accounts.
+  When storage is blocked it works only on the current page. At zero, a quiet in-page reminder offers
+  five more minutes or dismissal. It disappears after 30 minutes and leaves gameplay running.
+- **Themes** on Games lets you pick a starting game or open directly to a background. Click empty
+  poster space to see the theme background or Sunset skyline. These choices stay in this browser.
+
+The launcher dispatches links in `fp/launcher/index.js`. The feature code lives in `fp/flight/`,
+`fp/rooms/` and `fp/timer/`. The opt-in updates sheet shows the newest date from `fp/whatsnew.js`.
+
 ## Add a game
 1. Put a 16:9 poster in `assets/<id>.jpg` (1280×720). You can also add a wide `assets/<id>-hero.jpg` (1920×820)
    and a short gameplay clip in WebM or MP4. The launcher loads the clip when a player chooses Preview.

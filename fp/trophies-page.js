@@ -55,8 +55,9 @@ function openTrophy(t) {
   detail = sheet;
   sheet.el.classList.add('case-detail');
   const requiresLogin = !session.getToken() && t.src !== 'local';
-  const destination = t.game ? 'play.html?g=' + encodeURIComponent(t.game) : t.src === 'chat' ? 'chat.html' : './';
-  const action = t.game ? 'Play ' + t.group : t.src === 'chat' ? 'Open Messages' : 'Browse games';
+  const flight = t.group === 'Paper Flight';
+  const destination = flight ? './#flight' : t.game ? 'play.html?g=' + encodeURIComponent(t.game) : t.src === 'chat' ? 'chat.html' : './';
+  const action = flight || t.game ? 'Play ' + t.group : t.src === 'chat' ? 'Open Messages' : 'Browse games';
   const link = new URL('trophies.html#' + t.id, location.href).href;
   sheet.body.append(medal(t),
     h('span', { class: 'case-detail-meta', text: t.group + ' · ' + t.tier + ' · ' + (t.done ? 'unlocked' : 'locked') }),

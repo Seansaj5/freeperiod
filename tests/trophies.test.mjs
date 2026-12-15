@@ -6,8 +6,8 @@ const GAMES = ['nova-party', 'close-call'];
 const at = (h, day = 10) => new Date(2026, 10, day, h, 0).getTime();      // local time, Nov 2026 (the 10th is a Tuesday)
 const byId = (list) => Object.fromEntries(list.map((t) => [t.id, t]));
 
-test('the list: 16 active trophies, unique ids, every one with a title, icon, tier and source', () => {
-  assert.equal(TROPHIES.length, 16);
+test('the list: 19 active trophies, unique ids, every one with a title, icon, tier and source', () => {
+  assert.equal(TROPHIES.length, 19);
   assert.ok(TROPHIES.every((t) => !t.game || GAMES.includes(t.game)));
   assert.equal(new Set(TROPHIES.map((t) => t.id)).size, TROPHIES.length);
   for (const t of TROPHIES) {
@@ -126,4 +126,24 @@ test('sourcesIn and progressText', () => {
   assert.equal(progressText(r['hours-10']), '25m / 10h');
   assert.equal(progressText(r['streak-7']), '2 / 7 days');
   assert.equal(progressText(r['cc-speed']), '18,400 / 25,000');
+});
+
+test('Paper Flight awards its three planes independently of the library', () => {
+  const base = { games: GAMES, play: { 'nova-party': 2 } };
+  const before = mergeRecord(null, evaluate(base), base, 100);
+  const zero = { ...base, flight: { finished: true, best: 0 } };
+  const first = mergeRecord(before.record, evaluate(zero), zero, 200);
+  assert.deepEqual(first.fresh, ['flight-rose']);
+  const silver = { ...base, flight: { finished: true, best: 20 } };
+  const next = mergeRecord(first.record, evaluate(silver), silver, 300);
+  assert.deepEqual(next.fresh, ['flight-lemon']);
+  assert.equal(progressText(byId(evaluate(silver))['flight-aurora']), '20 / 30 stars');
+  const gold = { ...base, flight: { finished: true, best: 30 } };
+  const last = mergeRecord(next.record, evaluate(gold), gold, 400);
+  assert.deepEqual(last.fresh, ['flight-aurora']);
+  assert.equal(byId(evaluate(gold))['try-all'].have, 1);
+  assert.equal(byId(evaluate(gold))['try-all'].need, 2);
+  assert.deepEqual(mergeRecord(last.record, evaluate(gold), gold, 500).fresh, []);
+  assert.equal(byId(evaluate({}, last.record.got))['flight-rose'].done, true);
+  assert.equal(byId(evaluate({}))['flight-rose'].done, false);
 });

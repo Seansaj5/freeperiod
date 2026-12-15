@@ -22,6 +22,8 @@
   <link rel="stylesheet" href="themes.css?v=wave1" />
   <script src="fp/theme-boot.js?v=wave1"></script>
   <link rel="stylesheet" href="ribbon.css?v=wave2" />
+  <link rel="stylesheet" href="fp/chat/game-links.css?v=invites1" />
+  <link rel="stylesheet" href="fp/timer/timer.css?v=break1" />
 </head>
 <body class="chat-page">
   <div class="sky" aria-hidden="true">
@@ -59,7 +61,7 @@
         "./fp/chat/feedlogic.js": "./fp/chat/feedlogic.js?v=messages1",
         "./fp/chat/views/rail.js": "./fp/chat/views/rail.js?v=messages1",
         "./fp/chat/views/channels.js": "./fp/chat/views/channels.js?v=messages1",
-        "./fp/chat/views/messages.js": "./fp/chat/views/messages.js?v=messages1",
+        "./fp/chat/views/messages.js": "./fp/chat/views/messages.js?v=invites1",
         "./fp/chat/views/common.js": "./fp/chat/views/common.js?v=messages1",
         "./fp/chat/views/profile-editor.js": "./fp/chat/views/profile-editor.js?v=messages2",
         "./fp/chat/views/profile-card.js": "./fp/chat/views/profile-card.js?v=messages2",
@@ -72,5 +74,9 @@
     }
   </script>
   <script type="module" src="fp/chat/page.js?v=messages1"></script>
+  <script type="module">
+    import { mountTimer } from './fp/timer/index.js';
+    mountTimer(document.querySelector('.cx-top'));
+  </script>
 </body>
 </html>

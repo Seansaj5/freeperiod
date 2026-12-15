@@ -73,3 +73,10 @@ test('public news, ticker and chat navigation skip archived games', async () => 
   assert.deepEqual(publicFaq([active, { question: 'How do I play?', answer: 'Try horror.exe' }]), [active]);
   assert.deepEqual(tickerItems({ announcement: 'New Bing Ball update!' }), []);
 });
+
+test('the opt-in Games sheet lists the latest release only and avoids obsolete rankings', () => {
+  const release = W.WHATS_NEW.filter(item => item.date === '2026-12-15');
+  assert.deepEqual(release.map(item => item.action), ['flight', 'rooms', 'timer', 'themes']);
+  assert.deepEqual(W.latestUpdates, W.WHATS_NEW.filter(item => item.date === W.WHATS_NEW[0].date));
+  assert.ok(!W.WHATS_NEW.some(item => item.id === 'chad-ranks'));
+});

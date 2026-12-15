@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 158 80" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#533887"/><stop offset=".35" stop-color="#ba539d"/>
+      <stop offset=".62" stop-color="#ff887d"/><stop offset=".79" stop-color="#ffcd82"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff4b9"/><stop offset="1" stop-color="#ffac63"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#ffda84"/><stop offset="1" stop-color="#ff9274" stop-opacity="0"/>
+    </radialGradient>
+    <path id="star" d="M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6" fill="#fff29f"/>
+  </defs>
+  <path fill="url(#dusk)" d="M0 0h158v80H0z"/>
+  <circle cx="47" cy="53" r="46" fill="url(#halo)"/>
+  <circle cx="47" cy="53" r="18" fill="url(#sun)"/>
+  <path fill="#ffb38c" d="M0 28h15v2h15v2H0zm116 4h18v-3h24v6h-42zM91 37h34v1H91z"/>
+  <path stroke="#ff9679" stroke-width="1.3" d="M26 53h42M26 57h42M26 61h42"/>
+  <path fill="#ca608c" d="M0 52h11v-6h3v9h5v-7h4v8h9v3h5v-7h3v-4h4v14h7v-7h4v6h6V50h7v-7h4v13h4v-4h8v4h74v24H0"/>
+  <path fill="#693975" d="M0 46h5v4h8v-6h6v11h4v6h4V51h6v11h4v6h8V58h6v6h9v-4h6V50h4v-3h6v14h6V47h7v-5h3v-7h8v18h5v-9h12v-5h41v41H0"/>
+  <path fill="#322160" d="M0 39h9v20h4v-7h11v14h4v-5h10v10h15v-2h5v-4h9v6h4V56h9v4h6V49h8v6h8v-8h5V33h2v-6h1V16h1v11h3v6h3v12h5v-7h11v10h25v32H0"/>
+  <path fill="#1e1744" d="M0 61h9v-5h9v14h13v-5h4v9h13v-4h5v10H0zm78 19V68h10v-9h10v9h9V50h5V38h5v17h13V30h28v50z"/>
+  <path stroke="#ff9872" stroke-width="1.2" d="M1 43h7M15 54h7M32 68h2M73 59h5m-5 3h5m-5 3h2M88 51h3m-3 3h3m-3 3h3M107 33h10M110 21h1"/>
+  <path stroke="#c090ff" d="M1 48h6m-6 3h6m3 9h7m-7 4h7m9 0h4m0 7h1m29-3h2m1 0h2m-4 4h1M88 63h8m-8 3h8m-8 3h8m13-34v11m4-6h3m-3 4h3m0-26h5"/>
+  <path fill="none" stroke="#fff3d4" stroke-linecap="round" stroke-dasharray="3 4" stroke-width="1.6" d="M-5 21C17 19 34 55 56 35"/>
+  <use href="#star" x="23" y="14"/>
+  <use href="#star" x="97" y="34"/>
+  <use href="#star" transform="translate(111 11) scale(.7)"/>
+  <use href="#star" transform="translate(36 22) scale(.5)"/>
+  <path stroke="#fff" stroke-width="1.4" d="M9 12h1m34-5h1m19 6h1m49 4h1m16-10h1"/>
+</svg>

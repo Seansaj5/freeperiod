@@ -6,6 +6,7 @@ import { h } from './ui.js';
 import { icon } from './icons.js';
 import { openThemeSheet } from './theme-sheet.js';
 import { mountAccount } from './account-ui.js';
+import { mountTimer } from './timer/index.js';
 import { mountChatButton } from './chat/button.js';
 import { startAmbient } from './ambient.js';
 import { startReveal } from './motion.js';
@@ -41,6 +42,7 @@ export function mountShell({ search = 'link' } = {}) {
   applyAccent();
   applyTheme();
   mountThemeButtons();
+  mountTimer(document.querySelector('.fp-hdr-tools'));
   // sounds (silent until the first click/key, then per theme)
   armSfx(); wireSfx();
   mountAccount($('account'));
@@ -59,7 +61,7 @@ export function mountShell({ search = 'link' } = {}) {
     });
     addEventListener('keydown', (e) => {
       const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-      if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.fp-backdrop')) { e.preventDefault(); box.focus(); }
+      if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.fp-backdrop,dialog[open]')) { e.preventDefault(); box.focus(); }
     });
   }
   // scroll reveal ([data-reveal]): armed once the page script has drawn its first content (a microtask: no paint in between)

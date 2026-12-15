@@ -1,5 +1,6 @@
 // Play page: one game full-window in an iframe, plus account features
 // (cloud-save sync before load, login hand-off into the frame, recent list, play time).
+import { mountTimer } from './timer/index.js';
 import { startTunnel } from './neural-tunnel.js';
 import * as session from './session.js';
 import { syncGame, watch } from './saves.js';
@@ -7,6 +8,8 @@ import { touchRecent, addPlay, flush as flushMeta } from './meta.js';
 import { resolveGame } from './status.js';
 import { dailyCheckin } from './streak.js';
 import { startActivity, cleanRoom, withJoin, friendInRoom } from './chat/activity.js';
+import { h } from './ui.js';
+import { roomCode, roomInfo, consumeJoin, inviteLink } from './rooms/model.js';
 import { hasFullscreenApi } from './viewport.js';
 import { armSfx, wireSfx } from './sfx.js';
 
@@ -21,6 +24,13 @@ const id = params.get('g');
 const joinRoom = cleanRoom(params.get('room'));
 const found = (window.GAMES || []).find((g) => g.id === id);
 const stage = $('stage');
+// Consume immediately, before save sync. A reload, another game, or *any*
+// extra parameter (including a chat ?room=) invalidates this handoff.
+let confirmed;
+try {
+  confirmed = consumeJoin(found, window.sessionStorage, location.href, document.referrer,
+    performance.getEntriesByType('navigation')[0]?.type || 'navigate');
+} catch { /* no session storage */ }
 
 if (!found) {
   $('now-poster').remove();
@@ -44,6 +54,7 @@ if (!found) {
 
 async function run(rawGame) {
   const game = resolveGame(rawGame);
+  mountTimer(document.querySelector('.bar .tools'));
   // first: the header poster is where the clicked card's poster lands (the page's first frame is the transition's end)
   const poster = $('now-poster');
   poster.addEventListener('error', () => poster.classList.add('broken'), { once: true });
@@ -52,6 +63,57 @@ async function run(rawGame) {
   let joinUrl = '';   // set when the Join link's room checks out; used by the first load only
   let gameOrigin = '';
   try { gameOrigin = new URL(gameUrl, location.href).origin; } catch { /* leave empty: no hand-off */ }
+
+  // Only a current, first-party game frame can enable Invite. Joining a room
+  // is not proof of membership. Wait for the game's own report.
+  const invite = $('room-invite');
+  let currentRoom = null, rooms, joinTimer, fallback, roomRequest = 0;
+  const waiting = $('room-wait');
+  waiting.querySelector('button').addEventListener('click', () => start());
+  waiting.querySelector('.dismiss').addEventListener('click', () => { waiting.hidden = true; });
+  function reportRoom(value, reset = false) {
+    clearTimeout(joinTimer);
+    waiting.hidden = true;
+    const code = roomInfo(game) && gameOrigin === location.origin ? roomCode(game.id, value) : null;
+    if (currentRoom === code && !reset) return;
+    roomRequest++;
+    rooms?.closeRooms();
+    fallback?.close();
+    currentRoom = code;
+    invite.hidden = !code;
+  }
+  // The player can always start, even if the optional room UI is unavailable.
+  async function openRoomTools(code, manual = false) {
+    const request = ++roomRequest;
+    let panel;
+    try {
+      rooms = await import('./rooms/index.js');
+      if (request !== roomRequest) return;
+      panel = await (manual ? rooms.manualJoin(game, code) : rooms.shareRoom(game, code));
+    } catch {
+      if (request !== roomRequest) return;
+      const menu = roomInfo(game).menu;
+      const field = h('textarea', { readonly: true, autofocus: true, rows: manual ? 1 : 2,
+        'aria-label': manual ? 'Room code' : 'Invite link' });
+      field.value = manual ? code : inviteLink(game, code, location.href);
+      panel = fallback = h('dialog', { class: 'room-backup', 'aria-labelledby': 'room-backup-title' },
+        h('h2', { id: 'room-backup-title' }, manual ? 'Enter your room code' : 'Room ' + code),
+        h('p', {}, manual ? (menu ? 'Choose ' + menu + ', then enter' : 'On the title screen, enter') + ' this code and press Join.'
+          : 'Copy the invite link or share the room code with a friend.'),
+        field, h('form', { method: 'dialog' }, h('button', { class: 'tool main' }, 'Back to game')));
+      document.body.append(panel);
+      panel.showModal();
+      field.select();
+      panel.addEventListener('close', () => {
+        panel.remove();
+        if (fallback === panel) fallback = null;
+      }, { once: true });
+    }
+    panel?.addEventListener('close', () => {
+      if (manual && !chatOverlay.isOpen && !document.querySelector('dialog[open]')) frame?.focus();
+    }, { once: true });
+  }
+  invite.addEventListener('click', () => { if (currentRoom) openRoomTools(currentRoom); });
 
   // Chat overlay: only loaded once chat is set up (an empty config means nothing else is fetched).
   let chatOverlay = { isOpen: false };
@@ -141,6 +203,7 @@ async function run(rawGame) {
         session.logout();
       }
     } else if (d.type === 'fp:room') {
+      reportRoom(d.room);
       activity.setRoom(cleanRoom(d.room)); // the room code the game is in now (null = none)
     }
   });
@@ -151,6 +214,7 @@ async function run(rawGame) {
     clearInterval(timer);
     helloSeen = false;
     tokenSent = false;
+    reportRoom(null, true);
     activity.setRoom(null); // a reloaded game starts outside any room until it says otherwise
     if (frame) {
       intro.destroy();
@@ -162,6 +226,13 @@ async function run(rawGame) {
     whyEl.textContent = '';
     frame = document.createElement('iframe');
     frame.src = joinUrl || gameUrl;
+    // A Brawl socket can open without returning a welcome or close code.
+    // Offer an exit without guessing the result or interrupting the game.
+    if (joinUrl && confirmed && game.id === 'brawl-period') {
+      frame.addEventListener('load', () => {
+        if (frame === current && !currentRoom) joinTimer = setTimeout(() => { waiting.hidden = false; }, 12000);
+      }, { once: true });
+    }
     joinUrl = '';
     frame.title = game.title;
     frame.allow = 'fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; microphone';
@@ -191,7 +262,7 @@ async function run(rawGame) {
       await intro.finish();
       if (frame !== current) return;
       loader.classList.add('gone');
-      if (!chatOverlay.isOpen) frame.focus();
+      if (!chatOverlay.isOpen && !document.querySelector('dialog[open]')) frame.focus();
     }, { once: true });
   }
   let playing = false, playTimer;
@@ -244,8 +315,13 @@ async function run(rawGame) {
     // the room leaves the address bar: F5 must not drop the player back into it
     try { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch { /* keep it */ }
   }
+  // An explicit Join in Play together uses the same native game flow.
+  // The chat friend check above is the only handler for ?room= links.
+  const handoff = confirmed && !params.has('room') && roomInfo(game) && gameOrigin === location.origin;
+  if (handoff && !confirmed.manual) joinUrl = withJoin(game.url, confirmed.code);
   ready = true;
   start();
+  if (handoff && confirmed.manual) openRoomTools(confirmed.code, true);
 }
 
 // "Rotate your phone" over the stage for a game that plays sideways (games.js orientation: 'landscape'). play.html's CSS

@@ -5,7 +5,7 @@ import { RULES } from '../shared/party.js';
 import { SUITS, TOPS, drawAstro, drawNova, heartUrl, emblemUrl, crownUrl, Blast } from './pix.js';
 import { Sky } from './sky.js';
 import { sfx, unlock, setSound, setMusic, startMusic } from './audio.js';
-import { LocalSession, NetSession } from './net.js';
+import { LocalSession, NetSession } from './net.js?v=rooms1';
 import { account, refreshAccount, isOwnerAcct, onLocalhost } from './account.js';
 import { SERVER_URL } from './config.js';
 

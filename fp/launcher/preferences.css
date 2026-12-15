@@ -1,0 +1,68 @@
+/* Home-only additions to Themes. Keep the picker compact enough to preview both skies. */
+.launcher .fp-theme-sheet .fp-tp { height: 76px; }
+.launcher .fp-theme-sheet .fp-sheet-body { gap: 14px; }
+.home-options { padding-block: 10px 15px; border-block: 1px solid var(--line); }
+.home-options > small:empty { display: none; }
+.home-options select {
+  min-width: 0; max-width: 58%; min-height: 44px; padding: 0 11px; border: 1px solid var(--line-2);
+  color: var(--text); background: var(--panel-2); border-radius: 10px; font: 600 16px var(--font-ui); cursor: pointer;
+}
+.home-backdrops { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.home-backdrops button {
+  padding: 0; display: grid; grid-template-columns: minmax(0,1fr); border-radius: 12px;
+  border: 2px solid var(--line-2); background: var(--panel); overflow: hidden; cursor: pointer;
+}
+.home-backdrops button[aria-pressed=true] { border-color: var(--lime); box-shadow: 0 0 0 2px rgb(var(--lime-rgb)/.17); }
+.home-backdrops button:is(:hover,:focus-visible) { border-color: var(--cyan); }
+.home-backdrops :is(i,canvas,span) { grid-area: 1/1; }
+.home-backdrops :is(i,canvas) { display: block; width: 100%; height: 74px; object-fit: cover; }
+.home-backdrops i {
+  background: radial-gradient(ellipse at 70% 23%, rgb(var(--lime-rgb)/.43), transparent 60%),
+    radial-gradient(ellipse at 22% 73%, rgb(var(--cyan-rgb)/.4),transparent 55%), var(--bg);
+}
+.home-backdrops span {
+  align-self: end; z-index: 1; text-align: left; color: white; padding: 18px 10px 7px;
+  font-size: 14px; font-weight: 700; background: linear-gradient(transparent,#070818ee);
+}
+.home-backdrops canvas, .scene .home-sunset { background: url('sunset.svg') center / cover; image-rendering: pixelated; }
+.launcher .spotlight[data-backdrop=sunset] .scene { height: 100%; }
+.launcher .spotlight[data-backdrop=sunset]::after {
+  display: block; height: 100%; background:
+    radial-gradient(ellipse 36% 52% at center, #150e3ebf, transparent 95%),
+    linear-gradient(#09071bd6,transparent 29%,transparent 79%,var(--bg));
+}
+.launcher .spotlight[data-backdrop=sunset] .mast h1 { filter: drop-shadow(0 4px 14px #100726cc); }
+.launcher .spotlight[data-backdrop=sunset] .mast p { color: white; }
+.launcher .spotlight[data-backdrop=sunset] .mast .game-together { background: #110e28bf; border-color: #ffffff57; }
+.launcher .spotlight[data-backdrop=sunset] .mast .game-together:hover { background: #322557; }
+.launcher:has(.home-sunset) .arcade-footer > span { visibility: hidden; }
+@media (max-width: 620px) {
+  /* Starting on the mast has no previous game's invisible copy to size the stage. */
+  .launcher .spotlight:has(:where(#feature:empty)) .stage { min-height: clamp(390px,55svh,525px); }
+  .launcher .spotlight[data-backdrop=sunset]::after {
+    background: radial-gradient(ellipse 75% 40% at center,#150e3ec4,transparent 97%),
+      linear-gradient(#09071bd9,transparent 25%,transparent 83%,var(--bg));
+  }
+  .launcher .spotlight[data-backdrop=sunset] .mast { padding-bottom: 19%; }
+}
+@media (max-width: 420px) {
+  .home-backdrops { gap: 8px; }
+  .home-backdrops span { font-size: 13px; padding-inline: 6px; }
+  .home-options select { padding-inline: 5px; font-size: 16px; }
+  .home-options .fp-pref { gap: 5px; font-size: 14px; }
+  .launcher .fp-theme-sheet .fp-tp { height: 67px; }
+}
+/* The fixed bottom navigation takes a large share of short landscape screens.
+   Fit the mast above it and let the daily ticket follow on its own row. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
+  .launcher #spotlight:not([data-game]) .stage {
+    height: max(225px, calc(100svh - 67px - var(--sa-b)));
+    min-height: 0; padding: 0; overflow: hidden;
+  }
+  .launcher #spotlight:not([data-game]) .mast { padding: 0 0 6svh; }
+  .launcher #spotlight .mast h1 { font-size: clamp(42px, 15svh, 70px); }
+  .launcher #spotlight .mast p { margin-top: 6px; font-size: 15px; }
+  .launcher #spotlight .mast .game-together { min-height: 44px; margin-top: 14px; }
+  .launcher #spotlight:not([data-game]) + .daily { grid-area: auto; margin: 12px auto 0; }
+  .launcher #spotlight:not([data-game]) + .daily .flight-ticket { width: min(100%, 520px); margin-inline: auto; }
+}

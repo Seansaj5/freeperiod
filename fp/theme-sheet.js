@@ -4,6 +4,8 @@ import { h, openSheet } from './ui.js';
 import { readyThemes, ACCENTS, getTheme, setTheme, themeAccent, getAccent, setAccent, getEffects, setEffects, getSounds, setSounds, onPrefs } from './theme.js';
 
 let open = null;
+let launcherSection;
+export function setLauncherSection(build) { launcherSection = build; }
 
 function preview(t) {
   return h('span', { class: 'fp-tp', 'data-theme': t.id, 'aria-hidden': 'true' },
@@ -28,6 +30,7 @@ export function openThemeSheet() {
   sheet.body.append(
     grid,
     h('div', { class: 'fp-theme-sec' }, h('h3', { text: 'Accent' }), swatches),
+    ...(launcherSection ? [launcherSection()] : []),
     h('div', { class: 'fp-theme-sec' },
       h('div', { class: 'fp-pref' }, h('span', {}, 'Sounds', h('small', { text: 'Clicks and whooshes around the site' })), sfx),
       h('div', { class: 'fp-pref' }, h('span', {}, 'Effects', h('small', { text: 'Animated backgrounds and the cursor trail' })), fx)));

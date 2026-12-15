@@ -1,0 +1,453 @@
+import { h } from '../ui.js';
+import { icon } from '../icons.js';
+import { onChange, userKey } from '../session.js';
+import { getEffects, getSounds, onPrefs } from '../theme.js';
+import { flightDay, flightLog, flightStatus, flightProgress, flightPaint, savePaint, saveFlight, STAR_COUNT } from './status.js';
+import { HZ, TICKS, course, newFlight, advance, readChallenge, bestChallenge, challengeHash } from './engine.js';
+import { renderer, liveries, planeSprite } from './art.js';
+
+let css, dispose, ticket = 0;
+function styles() {
+  return css ||= new Promise((resolve, reject) => {
+    const link = h('link', { rel: 'stylesheet', href: new URL('flight.css', import.meta.url) });
+    link.onload = resolve;
+    link.onerror = () => { css = null; link.remove(); reject(new Error('Paper Flight styles unavailable')); };
+    document.head.append(link);
+  });
+}
+
+export function closeFlight() {
+  ticket++;
+  dispose?.();
+}
+
+export function openFlight(hash = '') {
+  return openRoute(hash);
+}
+
+async function openRoute(hash, personal = null) {
+  closeFlight();
+  const request = ticket;
+  await styles();
+  if (ticket === request) dispose = mount(hash, personal);
+}
+
+const dateLabel = day => new Date(day + 'T12:00Z').toLocaleDateString('en-US', {
+  month: 'short', day: 'numeric', timeZone: 'UTC',
+});
+const clock = tick => '0:' + String(Math.ceil((TICKS - tick) / HZ)).padStart(2, '0');
+const button = (cls, label, onclick, name) => h('button', { type: 'button', class: cls, onclick },
+  name && icon(name), label);
+const tool = (label, onclick, child) => h('button', {
+  type: 'button', class: 'pf-tool', 'aria-label': label, title: label, onclick,
+}, child);
+const star = () => h('span', { class: 'pf-star', 'aria-hidden': 'true' }, '★');
+const focus = el => el.focus({ preventScroll: true });
+
+// A little map of the actual run for the results ticket. Rings are missed stars.
+function trace(run, ghost) {
+  const chart = h('canvas', { width: 720, height: 112, class: 'pf-chart', 'aria-hidden': 'true' });
+  const c = chart.getContext('2d');
+  const x = tick => 8 + tick * 704 / TICKS;
+  const y = value => 8 + value * .096;
+  function line(pilot, color) {
+    c.beginPath();
+    for (let t = 1; t <= TICKS; t += 2) c.lineTo(x(t), y(pilot.trail[t]));
+    c.strokeStyle = color;
+    c.lineWidth = 3;
+    c.stroke();
+  }
+  if (ghost) line(ghost, '#56ede9');
+  line(run, '#f7ecff');
+  run.stars.forEach((s, i) => {
+    c.beginPath();
+    c.arc(x(s.tick), y(s.y), 5, 0, Math.PI * 2);
+    c.fillStyle = run.hits[i] ? '#ffdc53' : '#281c46';
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = run.hits[i] ? '#ffdc53' : '#ad94c8';
+    c.stroke();
+  });
+  return chart;
+}
+
+function mount(hash, personal) {
+  const owner = userKey();
+  const challenge = personal || readChallenge(hash);
+  const invalid = !!hash && hash !== '#flight' && !challenge;
+  let day = challenge?.day || flightDay();
+  let dateTimer;
+  const ghostInput = challenge?.replay.input;
+  const canvas = h('canvas', { class: 'pf-art', 'aria-hidden': 'true' });
+  const dialog = h('dialog', { class: 'pf-flight', 'aria-label': 'Paper Flight', 'data-sfx': 'none' });
+  const stage = h('div', { class: 'pf-stage', tabindex: '-1' });
+  const exit = tool('Close Paper Flight', closeFlight, icon('x'));
+  const sound = tool('Flight sounds', toggleSound);
+  const hangar = tool('Plane colors', showHangar, icon('palette'));
+  const pauseButton = tool('Pause flight (P)', pause, h('i', { class: 'pf-pause' }));
+  const route = h('div', { class: 'pf-route' }, icon(challenge ? 'ghost' : 'calendar'),
+    (personal ? 'My best' : challenge ? 'Challenge' : 'Daily') + ' · ' + dateLabel(day));
+  const todayLink = button('pf-link pf-today', 'Today’s flight', () => openFlight(), 'sunrise');
+  const score = h('b');
+  const rival = h('b');
+  const counter = h('div', { class: 'pf-count' }, star(), score, h('small', {}, '/' + STAR_COUNT),
+    challenge && h('span', { class: 'pf-rival' }, icon('ghost'), rival));
+  const timer = h('div', { class: 'pf-time' });
+  const progress = h('div', { class: 'pf-progress' });
+  const bar = h('div', { class: 'pf-bar' }, route, counter, timer, hangar, sound, pauseButton, exit);
+  const panel = h('div', { class: 'pf-panel' });
+  const announce = h('span', { class: 'sr-only', role: 'status' });
+  const hint = h('div', { class: 'pf-hint' });
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const controls = touch ? 'Hold anywhere to climb. Release to dive.' : 'Hold Space or click to climb. Release to dive.';
+  const media = matchMedia('(prefers-reduced-motion: reduce)');
+  const stop = new AbortController();
+  const listen = (el, type, fn) => el.addEventListener(type, fn, { signal: stop.signal });
+  const unsubscribe = onChange(() => { if (owner !== userKey()) closeFlight(); });
+  const unprefs = onPrefs(preferences);
+  let mode = 'ready', run, ghost, result, pointer = null, space = false;
+  let art, bounds, frame, last = 0, elapsed = 0, drift = 0;
+  let soundOn = false, audio, fx = false;
+  let returnTo, paintIndex = flightPaint();
+  function unlocked() {
+    const { best, finished } = flightProgress();
+    return finished ? best : -1;
+  }
+  if (!liveries[paintIndex] || liveries[paintIndex].threshold > unlocked()) paintIndex = 0;
+
+  function preferences() {
+    fx = getEffects() && !media.matches;
+    sound.hidden = !getSounds() || !(window.AudioContext || window.webkitAudioContext);
+    if (sound.hidden) soundOn = false;
+    sound.replaceChildren(icon(soundOn ? 'speaker' : 'speakerOff'));
+    sound.setAttribute('aria-pressed', String(soundOn));
+    paint();
+  }
+
+  function toggleSound() {
+    soundOn = !soundOn;
+    if (soundOn) {
+      try {
+        audio ||= new (window.AudioContext || window.webkitAudioContext)();
+        audio.resume().catch(() => {});
+      } catch { soundOn = false; }
+    }
+    preferences();
+    note(0);
+    if (mode === 'play') focus(stage);
+  }
+
+  function note(index) {
+    if (!soundOn || !audio) return;
+    try {
+      const oscillator = audio.createOscillator(), gain = audio.createGain();
+      const t = audio.currentTime;
+      oscillator.frequency.value = [523, 659, 784, 880, 1047, 1319][index % 6];
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(.049, t + .009);
+      gain.gain.exponentialRampToValueAtTime(.0001, t + .24);
+      oscillator.connect(gain).connect(audio.destination);
+      oscillator.start(t);
+      oscillator.stop(t + .26);
+    } catch { /* keep playing silently */ }
+  }
+
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    const pixel = Math.max(1.55, w / 456, h / 480);
+    canvas.width = Math.round(w / pixel);
+    canvas.height = Math.round(h / pixel);
+    art = renderer(canvas);
+    art.select(liveries[paintIndex]);
+    bounds = {
+      top: Math.round(Math.max(bar.offsetHeight + 16, .17 * h) / pixel),
+      bottom: Math.round(Math.max(42, .145 * h) / pixel),
+    };
+    paint();
+  }
+
+  function paint() {
+    if (!art) return;
+    const time = fx ? drift : 0;
+    if (mode === 'ready') art.ready(time);
+    else if (mode === 'play' || mode === 'paused') art.play(run, ghost, time, fx, bounds);
+    else art.background(time);
+    cancelAnimationFrame(frame);
+    if (!document.hidden && (mode === 'play' || (fx && mode === 'ready'))) frame = requestAnimationFrame(loop);
+  }
+
+  function loop(now) {
+    const dt = last ? Math.max(0, now - last) : 0;
+    last = now;
+    if (dt > 600 && mode === 'play') return pause();
+    drift += Math.min(dt, 100) / 1000;
+    if (mode === 'play') {
+      elapsed += dt * HZ / 1000;
+      while (elapsed >= 1 && run.tick < TICKS) {
+        const before = run.score;
+        advance(run, space || pointer !== null);
+        if (ghost) advance(ghost, ghostInput[ghost.tick]);
+        if (run.score > before) note(run.combo - 1);
+        elapsed--;
+      }
+      hud();
+      if (run.tick === TICKS) {
+        result = saveFlight(day, run.score, flightDay(), challengeHash(day, run));
+        return finish();
+      }
+    }
+    paint();
+  }
+
+  function hud() {
+    const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    set(score, String(run.score));
+    if (ghost) set(rival, String(ghost.score));
+    set(timer, clock(run.tick));
+    progress.style.transform = 'scaleX(' + (1 - run.tick / TICKS) + ')';
+    const hit = run.hits[run.next - 1];
+    const pickup = hit && run.tick - hit < 29;
+    counter.classList.toggle('pf-hit', !!pickup);
+    set(hint, run.tick < 3 * HZ ? controls : pickup ? (run.combo > 1 ? run.combo + ' in a row!' : '+1 star') : '');
+  }
+
+  function show(next, content, first) {
+    mode = next;
+    watchDay();
+    stage.dataset.state = mode;
+    last = 0;
+    pointer = null;
+    space = false;
+    hangar.hidden = mode !== 'ready' && mode !== 'finished';
+    route.hidden = mode === 'play';
+    counter.hidden = timer.hidden = pauseButton.hidden = progress.hidden = hint.hidden = mode !== 'play';
+    if (content) panel.replaceChildren(content);
+    else panel.replaceChildren();
+    panel.hidden = !content;
+    panel.scrollTop = 0;
+    focus(first || stage);
+    paint();
+  }
+
+  // Only a fresh launch may change course. Paused runs, results (including their
+  // share links), and both kinds of ghost keep their date across New York midnight.
+  function syncDay() {
+    const today = flightDay();
+    if (!challenge && day !== today) {
+      day = today;
+      route.replaceChildren(icon('calendar'), 'Daily · ' + dateLabel(day));
+    }
+    todayLink.hidden = day === today;
+  }
+
+  function watchDay() {
+    clearTimeout(dateTimer);
+    if (document.hidden || mode !== 'ready') return;
+    syncDay();
+    // Check on the minute even with effects off. Start also checks synchronously
+    // because a sleeping browser can delay this timer.
+    dateTimer = setTimeout(watchDay, 60000 - Date.now() % 60000);
+  }
+
+  function ready() {
+    const start = button('pf-primary', 'Start flight', startFlight, 'play');
+    const log = button('pf-second', 'Flight log', showLog, 'calendar');
+    const target = challenge?.replay.score;
+    const goal = target === STAR_COUNT ? 'Match ' : 'Beat ';
+    const objective = challenge
+      ? h('strong', { class: 'pf-target' }, icon('ghost'), goal + (personal ? 'your best' : 'the ghost') +
+        ' · ' + target + (target === 1 ? ' star' : ' stars'))
+      : h('strong', {}, 'Catch 40 stars in 30 seconds');
+    const content = h('div', { class: 'pf-ready' },
+      invalid && h('p', { class: 'pf-alert' }, 'Invalid ghost link. Try today’s flight.'),
+      objective, h('p', {}, controls), h('div', { class: 'pf-flight-actions' }, start, log),
+      challenge && todayLink);
+    announce.textContent = objective.textContent + '. ' + controls;
+    show('ready', content, start);
+  }
+
+  function startFlight() {
+    syncDay();
+    const stars = course(day);
+    run = newFlight(stars);
+    ghost = challenge ? newFlight(stars) : null;
+    elapsed = 0;
+    resume();
+  }
+
+  function resume() {
+    hud();
+    announce.textContent = 'Flying. ' + controls + ' Press P to pause.';
+    show('play');
+    last = performance.now();
+  }
+
+  function pause() {
+    if (mode !== 'play') return;
+    const go = button('pf-primary', 'Resume', resume, 'play');
+    show('paused', h('div', { class: 'pf-flight-card' },
+      h('h2', {}, 'Paused'), h('strong', {}, star(), ' ' + run.score + ' · ' + clock(run.tick) + ' left'),
+      h('p', {}, controls), h('div', { class: 'pf-flight-actions' }, go,
+        button('pf-second', 'Restart', startFlight))), go);
+    announce.textContent = 'Flight paused.';
+  }
+
+  function showHangar() {
+    returnTo = mode === 'finished' ? finish : ready;
+    const best = unlocked();
+    const picks = liveries.map((livery, i) => {
+      const locked = livery.threshold > best;
+      const label = locked ? (livery.threshold ? livery.threshold + ' stars' : 'Finish a flight')
+        : i === paintIndex ? 'Selected' : 'Choose';
+      return h('button', { class: 'pf-color', type: 'button', disabled: locked,
+        'aria-pressed': String(i === paintIndex), onclick: () => {
+          paintIndex = i;
+          art.select(livery);
+          savePaint(i);
+          returnTo();
+        } }, planeSprite(livery.colors), h('b', {}, livery.name), h('small', {}, locked && icon('lock'), label));
+    });
+    const back = button('pf-second', 'Back', returnTo, 'chevL');
+    show('hangar', h('div', { class: 'pf-flight-card pf-hangar' },
+      h('h2', {}, 'Plane colors'),
+      h('div', { class: 'pf-paints' }, picks),
+      h('p', {}, 'Unlock colors on this device. Every plane flies the same.'), back), picks[paintIndex]);
+  }
+
+  function showLog() {
+    returnTo = mode === 'finished' ? finish : ready;
+    const back = button('pf-second', 'Back', returnTo, 'chevL');
+    const rows = flightLog().sort((a, b) => b.day.localeCompare(a.day));
+    const streak = flightStatus().streak;
+    show('log', h('div', { class: 'pf-flight-card pf-log' },
+      h('h2', {}, 'Flight log'),
+      h('strong', {}, icon('flame'), streak + ' day streak'),
+      rows.length ? h('ol', {}, rows.map(row => {
+        const race = bestChallenge(row);
+        const play = race && button('pf-race', 'Race best', () => openRoute('', race), 'ghost');
+        if (play) play.setAttribute('aria-label', 'Race best for ' + dateLabel(row.day));
+        return h('li', {},
+          h('span', {}, dateLabel(row.day), h('small', {}, row.runs + (row.runs === 1 ? ' run' : ' runs'))),
+          h('b', {}, star(), ' ' + row.best + '/40'), play);
+      })) :
+        h('p', {}, 'Finish a flight to start your log.'),
+      h('p', {}, 'Bests stay on this device. Daily routes change at midnight in New York.'),
+      h('div', { class: 'pf-flight-actions' }, back,
+        challenge && button('pf-link', 'Today’s flight', () => openFlight(), 'sunrise'))), back);
+  }
+
+  function finish() {
+    const retry = button('pf-primary', 'Fly again', startFlight, 'play');
+    const link = new URL('./', location.href);
+    link.hash = challengeHash(day, run);
+    const feedback = h('div', { class: 'pf-feedback', role: 'status' },
+      'Your link replays this flight without your name.');
+    function manual() {
+      const input = h('input', { readonly: true, 'aria-label': 'Ghost link', value: link.href });
+      feedback.replaceChildren(input);
+      input.select();
+    }
+    const copy = button('pf-second', 'Copy ghost link', async () => {
+      try {
+        await navigator.clipboard.writeText(link.href);
+        feedback.textContent = 'Copied! Send the link to race your ghost.';
+      } catch { manual(); }
+    }, 'users');
+    const share = navigator.share && tool('Share ghost link', async () => {
+      try {
+        await navigator.share({ title: 'Paper Flight', text: 'I caught ' + run.score + ' stars. Race my ghost!', url: link.href });
+      } catch (e) { if (e.name !== 'AbortError') manual(); }
+    }, icon('arrow'));
+    const heading = personal ? (run.score === ghost.score ? 'Best matched!' : run.score > ghost.score ? 'New best!' : 'Best stands')
+      : ghost ? (run.score === ghost.score ? 'A tie!' : run.score > ghost.score ? 'Ghost beaten!' : 'Ghost wins')
+      : run.score === STAR_COUNT ? 'Perfect flight!' : result.record ? 'New best!' : 'Flight complete';
+    const summary = ghost ? (personal ? 'My ghost ' : 'Ghost ') + ghost.score : 'Best chain ' + run.longest;
+    const gained = liveries.filter(l => l.threshold > result.previous && l.threshold <= run.score);
+    const unlock = gained.length === 1 ? gained[0].name + ' unlocked!' : gained.length + ' colors unlocked!';
+    const card = h('div', { class: 'pf-flight-card pf-result' },
+      h('h2', {}, heading),
+      h('div', { class: 'pf-total' }, star(), String(run.score), h('small', {}, '/40')),
+      gained.length > 0 && button('pf-link pf-unlock', unlock, showHangar, 'palette'),
+      trace(run, ghost),
+      h('p', { class: 'pf-stats' }, h('b', {}, 'Best ' + result.best), h('b', { class: ghost ? 'pf-target' : '' }, summary),
+        h('b', {}, flightStatus().streak + ' day streak')),
+      h('div', { class: 'pf-flight-actions' }, retry, copy, share), feedback,
+      h('div', { class: 'pf-links' }, button('pf-link', 'Flight log', showLog, 'calendar'),
+        (challenge || day !== flightDay()) && button('pf-link', 'Today’s flight', () => openFlight(), 'sunrise')),
+      !result.saved && h('p', {}, 'Storage unavailable. Log kept for this tab only.'));
+    show('finished', card, retry);
+    announce.textContent = heading + '. ' + run.score + ' of 40 stars. ' + summary;
+  }
+
+  listen(stage, 'pointerdown', e => {
+    if (mode !== 'play' || pointer !== null || e.button !== 0 || e.target.closest('button')) return;
+    e.preventDefault();
+    pointer = e.pointerId;
+    stage.setPointerCapture(pointer);
+    focus(stage);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    listen(stage, type, e => { if (pointer === e.pointerId) pointer = null; });
+  }
+  listen(stage, 'contextmenu', e => { if (mode === 'play') e.preventDefault(); });
+  listen(dialog, 'keydown', e => {
+    e.stopPropagation();
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (mode === 'play') pause();
+      else if (mode === 'log' || mode === 'hangar') returnTo();
+      else closeFlight();
+    } else if (e.code === 'KeyP' && !e.repeat) {
+      if (mode === 'play') pause();
+      else if (mode === 'paused') resume();
+    } else if (e.code === 'Space' && (e.target === stage || e.target.classList.contains('pf-primary'))) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (mode === 'ready' || mode === 'finished') startFlight();
+      else if (mode === 'paused') resume();
+      if (mode === 'play') space = true;
+    }
+  });
+  listen(dialog, 'keyup', e => { if (e.code === 'Space') space = false; });
+  listen(dialog, 'cancel', e => {
+    e.preventDefault();
+    if (mode === 'play') pause();
+    else closeFlight();
+  });
+  listen(dialog, 'click', e => { if (e.target === dialog) closeFlight(); });
+  listen(window, 'blur', pause);
+  listen(window, 'pagehide', pause);
+  listen(document, 'visibilitychange', () => {
+    if (document.hidden) pause();
+    watchDay();
+    last = 0;
+    paint();
+  });
+  listen(media, 'change', preferences);
+  stage.append(canvas, panel, progress, hint, bar, announce);
+  dialog.append(stage);
+  document.body.append(dialog);
+  dialog.showModal();
+  preferences();
+  ready();
+  resize();
+  const observer = new ResizeObserver(resize);
+  observer.observe(stage);
+
+  return () => {
+    dispose = null;
+    observer.disconnect();
+    unsubscribe();
+    unprefs();
+    stop.abort();
+    clearTimeout(dateTimer);
+    cancelAnimationFrame(frame);
+    audio?.close().catch(() => {});
+    dialog.close();
+    dialog.remove();
+    window.dispatchEvent(new Event('fp:flight-close'));
+  };
+}

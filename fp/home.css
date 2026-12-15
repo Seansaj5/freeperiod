@@ -21,7 +21,6 @@ body.launcher {
 :root[data-theme] .launcher .top .fp-chip:not(.on) { border-radius: 22px; overflow: hidden; }
 :root[data-theme] .launcher .top .fp-chip.on { color: #fff; background: #11111db0; }
 .launcher .top .fp-hdr-tools button { color: #efeffa; }
-
 /* Game art */
 .spotlight { position: relative; isolation: isolate; overflow: hidden; }
 .spotlight .scene, .scene > *, .spotlight::after { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -42,7 +41,12 @@ body.launcher {
   display: flex; align-items: center; padding: calc(var(--header-height) + 32px) 0 45px;
   min-height: clamp(504px, 66svh, 750px);
 }
-.feature-copy { display: flex; align-items: flex-start; flex-direction: column; }
+.feature-copy {
+  display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 12px; align-items: center;
+}
+.feature-copy > :is(.game-title,.game-facts,.game-description) { grid-column: 1/-1; }
+.launcher .mast .game-together { pointer-events: auto; margin-top: 24px; flex: none; }
+
 .game-title {
   margin: 0; font: 800 clamp(54px, 7vw, 108px)/.99 'Outfit',sans-serif; color: white; letter-spacing: -.05em;
   width: clamp(310px, 34vw, 555px); aspect-ratio: 538 / 177; filter: drop-shadow(0 9px 22px #07071755);
@@ -58,19 +62,19 @@ body.launcher {
   font: 400 clamp(17px, 1.36vw, 20px)/1.5 'Outfit',sans-serif; text-shadow: 0 2px 10px #06091d;
 }
 .launch-actions { display: flex; gap: 12px; }
-.launcher :is(.game-go, .game-more, .game-fav) {
+.launcher :is(.game-go, .game-together, .game-more, .game-fav) {
   color: white; background: #ffffff14; border: 1px solid #ffffff47; border-radius: 99px; cursor: pointer;
   min-height: 54px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   font: 600 17px/1 'Outfit',sans-serif; padding: 0 25px;
 }
 .launcher .game-go { background: #fff; border-color: transparent; font-weight: 700; color: #0b0a16; padding-inline: 30px; }
-.launch-actions .ic { width: 21px; height: 21px; }
+.game-fav .ic, .game-together .ic, .launch-actions .ic { width: 21px; height: 21px; }
 .launcher .game-go .ic { width: 17px; height: 17px; }
 .launcher .game-fav { width: 54px; padding: 0; }
 .launcher .game-fav[aria-pressed=true] { color: #ffd477; background: #21182597; }
 .launcher .game-fav[aria-pressed=true] svg { fill: currentColor; }
 .launcher .game-go:hover { background: #eae4ff; }
-.launcher :is(.game-fav,.game-more):hover { background: #ffffff29; border-color: #ffffff8c; }
+.launcher :is(.game-fav,.game-together,.game-more):hover { background: #ffffff29; border-color: #ffffff8c; }
 
 /* Keep the shelf in place while the branded backdrop replaces the game. */
 .spotlight:not([data-game])::after { display: none; }
@@ -157,12 +161,59 @@ body.launcher {
 .orbit .pilot-1 { width: 10%; left: 62%; top: 4%; --spin: 19deg; }
 .orbit .pilot-2 { width: 12%; left: 26%; top: 56%; --spin: 21deg; }
 .orbit .pilot-3 { width: 18%; left: 69%; top: 40%; --spin: -16deg; }
+@media (min-width: 801px) {
+  .orbit .pilot-3 { width: 16%; top: 34%; }
+}
 .pixel-title {
   font: 400 clamp(45px, 4.94vw, 81px)/1.12 'Nova pixels',monospace; letter-spacing: -.04em;
   color: #ffda55; text-shadow: 0 .065em #f48c2e, 0 .115em #62254f;
 }
 .pixel-title span { display: block; }
 .pixel-title span + span { color: #72dfff; text-shadow: 0 .065em #3485db, 0 .115em #442581; }
+
+/* The ticket shares the hero's bottom edge but sits outside the poster drag surface. */
+.launcher main { display: grid; grid-template-columns: minmax(0,1fr); }
+.launcher .spotlight, .launcher .daily { grid-area: 1 / 1; }
+.launcher .daily { position: relative; align-self: end; margin-bottom: 30px; pointer-events: none; }
+.flight-ticket {
+  --stub: 50px;
+  display: grid; grid-template-columns: minmax(0,1fr) auto var(--stub); align-items: center;
+  position: relative; margin-left: auto; padding: 0; width: clamp(312px,27vw,388px); height: clamp(74px,6vw,84px);
+  cursor: pointer; pointer-events: auto; text-align: left; color: #fff;
+  background: linear-gradient(108deg,#2c1a55 40%,#422365 75%,#77418b);
+  border: none; border-radius: 16px; overflow: hidden;
+  mask-image: radial-gradient(circle at calc(100% - var(--stub)) top,transparent 6px,#000 6.7px),
+    radial-gradient(circle at calc(100% - var(--stub)) bottom,transparent 6px,#000 6.7px);
+  mask-composite: intersect;
+}
+.flight-ticket::after {
+  content: ''; pointer-events: none; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #fbe3ff47;
+}
+.flight-ticket:is(:hover,:focus-visible)::after { box-shadow: inset 0 0 0 2px #ffe1bd; }
+.flight-ticket:focus-visible { outline-offset: -4px; }
+.ticket-art {
+  position: relative; height: 100%; background: url('./launcher/sunset.svg') center / 100% 100% no-repeat;
+  mask-image: linear-gradient(90deg,#000 56%,transparent);
+}
+.ticket-plane {
+  position: absolute; left: 25%; top: 16%; width: min(43%,69px); height: auto;
+  filter: drop-shadow(0 2px 2px #47103ba1);
+}
+.ticket-copy { display: grid; position: relative; gap: 3px; margin-left: -12px; padding-right: 21px; }
+.ticket-copy span { color: #ffda98; font: 750 11px/1.3 'Outfit',sans-serif; text-transform: uppercase; letter-spacing: .14em; }
+.ticket-copy strong { font: 800 clamp(22px,1.78vw,27px)/1.12 'Outfit',sans-serif; transform: skew(-7deg); letter-spacing: -.035em; }
+.ticket-stub { display: grid; place-items: center; height: 100%; border-left: 2px dashed #f9dbff66; background: #ffd8ff0f; }
+.ticket-stub svg { width: 23px; }
+.flight-ticket[aria-busy=true], .game-together[aria-busy=true] { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx=on] .ticket-plane { animation: paper-glide 3.8s ease-in-out infinite alternate; }
+  :root[data-fx=on] :is(.ticket-plane,.ticket-stub svg,.flight-ticket) { transition: transform .36s var(--ease); }
+  :root[data-fx=on] .flight-ticket:is(:hover,:focus-visible) { transform: translateY(-2px) rotate(-.5deg); }
+  :root[data-fx=on] .flight-ticket:is(:hover,:focus-visible) .ticket-plane { transform: translate(10%,-8%) rotate(-7deg); }
+  :root[data-fx=on] .flight-ticket:is(:hover,:focus-visible) .ticket-stub svg { transform: translateX(3px); }
+}
+@keyframes paper-glide { from { translate: -3% 7%; rotate: 2deg; } to { translate: 3% -5%; rotate: -2deg; } }
 
 /* Library */
 .launcher .collection { position: relative; margin-top: 5px; }
@@ -244,6 +295,9 @@ body.launcher {
   .tile-copy span { font-size: 13px; }
   .quick-play { width: 40px; height: 40px; }
 }
+@media (min-width: 621px) and (max-width: 1100px) {
+  .launcher .launch-actions :is(.game-go,.game-together,.game-more) { padding-inline: 16px; font-size: 16px; gap: 8px; }
+}
 @media (max-width: 1050px) {
   body.launcher { --inset: max(4vw,var(--sa-l),var(--sa-r)); }
   .game-title { width: 37vw; }
@@ -261,13 +315,29 @@ body.launcher {
   .game-title { width: 310px; }
   .spotlight .scene { --crop-x: 52%; --crop-y: 50%; }
   .game-description { max-width: 32ch; }
-  .launcher :is(.game-go, .game-more) { min-height: 48px; font-size: 16px; padding-inline: 19px; }
+  .launcher :is(.game-go, .game-together, .game-more) { min-height: 48px; font-size: 16px; padding-inline: 19px; }
   .launcher .game-fav { min-height: 48px; width: 48px; }
   .shelf-game { border-radius: 16px; }
   .choose-game img { border-radius: 9px; }
   .tile-copy strong { font-size: 17px; }
   .tile-copy span { font-size: 13px; }
   .quick-play { height: 40px; width: 40px; }
+}
+@media (min-width: 801px) and (max-width: 900px) {
+  .launcher .launch-actions :is(.game-go,.game-together,.game-more) { padding-inline: 12px; font-size: 15px; gap: 6px; }
+  .feature-copy, .launch-actions { column-gap: 8px; }
+  .flight-ticket { width: 285px; --stub: 44px; }
+}
+@media (max-width: 800px) {
+  .launcher .daily { grid-area: auto; margin-block: 6px 0; }
+  .flight-ticket { width: 100%; height: 72px; }
+  .ticket-art { background-size: cover; background-position: left 57%; }
+  .ticket-plane { left: min(29%,90px); width: min(46%,68px); }
+}
+@media (min-width: 621px) and (max-width: 800px) {
+  .launcher .daily { margin-top: -26px; }
+  .flight-ticket { --stub: 65px; grid-template-columns: 42% 1fr var(--stub); }
+  .ticket-copy { margin-left: 12px; }
 }
 @media (max-width: 720px) {
   .shelf { grid-template-columns: minmax(0,1fr); gap: 12px; }
@@ -293,8 +363,12 @@ body.launcher {
   .game-facts span { gap: 6px; }
   .game-facts .ic { width: 17px; height: 17px; }
   .game-description { margin: 8px 0 15px; font-size: 16px; line-height: 1.42; max-width: 38ch; }
-  .launch-actions { gap: 10px; width: 100%; }
-  .launcher :is(.game-go,.game-more) { padding-inline: 15px; gap: 7px; flex: 1; white-space: nowrap; }
+  #feature { width: 100%; }
+  .feature-copy { grid-template-columns: 1fr auto; }
+  .feature-copy .game-title { grid-column: 1; }
+  .feature-copy .game-fav { grid-area: 1 / 2; background: #100e22a6; }
+  .launch-actions { grid-column: 1/-1; gap: 8px; }
+  .launcher :is(.game-go,.game-together,.game-more) { padding-inline: 9px; gap: 6px; flex: 1 0 auto; white-space: nowrap; }
   .orbit { width: min(93vw,45svh); left: 50%; top: 43%; }
   .pixel-title { font-size: min(9.2vw,45px); }
   .shelf-tools { gap: 6px; margin-bottom: 14px; }
@@ -303,9 +377,28 @@ body.launcher {
   .shelf-filter .ic { display: none; }
   .arcade-footer { font-size: 13px; margin-top: 26px; }
 }
-@media (max-width: 360px) {
+@media (max-width: 620px) and (max-height: 620px) and (orientation: portrait) {
+  .spotlight { --art-height: 46svh; }
+  .stage { padding-top: 29svh; }
+  .game-description { font-size: 15px; line-height: 1.36; }
+}
+@media (max-width: 415px) {
+  .launch-actions { gap: 6px; }
+  .launcher .launch-actions :is(.game-go,.game-together,.game-more) { padding-inline: 7px; font-size: 15px; gap: 4px; }
+  .launcher .launch-actions .ic { width: 17px; height: 17px; }
+}
+@media (max-width: 425px) {
+  .launcher .top-in:has(.fp-timer-btn[data-running=true]) .logo .wordmark { display: none; }
+}
+@media (max-width: 379px) {
+  .launch-actions .play-now { display: none; }
   .launcher .top .logo .wordmark { display: none; }
-  .launcher .launch-actions :is(.game-go, .game-more) { padding-inline: 12px; font-size: 15px; gap: 6px; }
+}
+@media (max-width: 360px) {
+  .flight-ticket { --stub: 42px; height: 68px; }
+  .ticket-copy { padding-right: 12px; }
+  .ticket-copy strong { font-size: 21px; }
+  .launch-actions .game-more .ic { display: none; }
   .shelf-tabs { gap: 14px; }
   .shelf-filter { font-size: 15px; }
   .tile-copy strong { font-size: 16px; }
@@ -316,10 +409,10 @@ body.launcher {
   :root[data-fx=on] .feature-copy > * { animation: launcher-reveal .44s var(--ease) backwards; }
   :root[data-fx=on] .feature-copy > :nth-child(2) { animation-delay: 55ms; }
   :root[data-fx=on] .feature-copy > :nth-child(3) { animation-delay: 90ms; }
-  :root[data-fx=on] .feature-copy > :nth-child(4) { animation-delay: 130ms; }
+  :root[data-fx=on] .feature-copy > :nth-child(n+4) { animation-delay: 130ms; }
   :root[data-fx=on] .scene > * { animation: scene-in .62s var(--ease) backwards; }
-  :root[data-fx=on] .launcher :is(.game-go,.game-more,.game-fav,.quick-play,.shelf-game) { transition: transform .2s var(--ease), background .25s, box-shadow .25s; }
-  :root[data-fx=on] .launcher :is(.game-go,.game-more,.game-fav,.quick-play):hover { transform: translateY(-2px); }
+  :root[data-fx=on] .launcher :is(.game-go,.game-together,.game-more,.game-fav,.quick-play,.shelf-game) { transition: transform .2s var(--ease), background .25s, box-shadow .25s; }
+  :root[data-fx=on] .launcher :is(.game-go,.game-together,.game-more,.game-fav,.quick-play):hover { transform: translateY(-2px); }
   :root[data-fx=on] .launcher .game-fav[aria-pressed=true] svg { animation: star-in .3s var(--ease); }
   :root[data-fx=on] .orbit canvas { animation: drift-pilot 5s ease-in-out alternate infinite; }
   :root[data-fx=on] .orbit .pilot-0, :root[data-fx=on] .orbit .pilot-3 { animation-delay: -3s; }
@@ -366,4 +459,36 @@ body.launcher {
 }
 @media (max-width: 360px) {
   #suggest-game .ic { display: none; }
+}
+
+.footer-actions { display: flex; gap: 22px; }
+.footer-actions button { min-height: 44px; }
+@media (max-width: 440px) {
+  .arcade-footer { justify-content: center; flex-wrap: wrap; }
+  .arcade-footer > span { width: 100%; text-align: center; }
+}
+.launcher .updates-sheet { width: min(530px,100%); background: var(--panel); }
+.updates-sheet .fp-sheet-head { margin-bottom: 0; }
+.updates-sheet time { color: var(--muted); font-size: 14px; }
+.updates-sheet ul { list-style: none; margin: 0; padding: 0; }
+.updates-sheet li + li { border-top: 1px solid var(--line); }
+.update-row {
+  display: flex; align-items: center; width: 100%; gap: 14px; padding: 15px 0; border: 0;
+  color: var(--text); background: none; text-align: left; font: 400 14px/1.4 'Outfit',sans-serif;
+}
+button.update-row { cursor: pointer; }
+.update-note { color: var(--soft); }
+.update-note strong { display: block; color: var(--text); margin-bottom: 2px; font-size: 17px; letter-spacing: -.02em; }
+.update-icon {
+  display: grid; place-items: center; flex: none; border-radius: 14px; width: 46px; height: 46px;
+  background: rgb(var(--lime-rgb) / .11); color: var(--lime);
+}
+.update-icon:has(img) { background: url('./launcher/sunset.svg') 25% center / auto 100%; }
+.update-icon img { width: 34px; filter: drop-shadow(0 2px 1px #31143e80); }
+.update-icon .ic { width: 23px; height: 23px; }
+.update-row > .ic { width: 18px; height: 18px; flex: none; color: var(--muted); }
+:is(button,a).update-row:hover :is(strong,.ic) { color: var(--lime); }
+@media (max-width: 400px) {
+  .update-row { padding: 12px 0; gap: 9px; }
+  .update-icon { width: 38px; height: 38px; }
 }

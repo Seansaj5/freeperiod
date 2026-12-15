@@ -4,6 +4,7 @@
 // each step re-evaluates.
 import * as store from './store.js';
 import * as session from './session.js';
+import { flightProgress } from './flight/status.js';
 import { getMeta, pullMerge } from './meta.js';
 import { peekStreak, onStreak, checkin } from './streak.js';
 import { saveFacts } from './profile.js';
@@ -15,7 +16,8 @@ import { setTrophyDot } from './shell.js';
 
 const KEY = 'fp.trophies';
 const games = () => (Array.isArray(window.GAMES) ? window.GAMES.map((g) => g.id) : []);
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => document.documentElement.dataset.fx === 'off' ||
+  (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 // ---------- the record: { [account or '' for a guest]: { got, src, unseen } } ----------
 function records() { const r = store.json(KEY, null); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; }
@@ -32,7 +34,7 @@ function localFacts() {
   const m = getMeta(), s = saveFacts(), st = peekStreak(), ids = games();
   return {
     games: ids, play: m.play, favs: m.favs.filter((id) => ids.includes(id)), recent: m.recent, times: ids.map((id) => m.recent[id]),
-    cc: s.cc, signedIn: !!session.getToken(),
+    cc: s.cc, flight: flightProgress(), signedIn: !!session.getToken(),
     streak: st ? { days: st.days, best: st.best } : null,
     chat: facts.chat, localReady,
   };
@@ -48,27 +50,64 @@ function trophyToast(t, { summary = 0 } = {}) {
       h('small', { text: summary ? 'Trophies' : 'Trophy unlocked' }),
       h('b', { text: summary ? `${summary} ${summary === 1 ? 'trophy' : 'trophies'} unlocked` : t.title }),
       h('span', { text: summary ? 'See them all on your Trophies page.' : t.desc })));
+  if (reduced()) {
+    el.style.animation = 'none';
+    el.firstElementChild.style.animation = 'none';
+  }
   toastBox.append(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 5200);
 }
 // Facts arrive in steps, so unlocks are gathered for a moment and celebrated together: up to 3 toasts, then one line for
 // the rest and for trophies found already won (a new device, or a source seen for the first time).
-const pending = { fresh: [], quiet: [], timer: 0 };
+const pending = { fresh: [], quiet: [], timer: 0, user: null, deferred: null };
 function celebrate(fresh, quiet, results) {
+  const user = session.userKey();
+  if (pending.user !== user) {
+    pending.user = user;
+    pending.fresh = [];
+    pending.quiet = [];
+  }
   pending.fresh.push(...fresh); pending.quiet.push(...quiet);
   clearTimeout(pending.timer);
-  pending.timer = setTimeout(() => {
-    const byId = new Map(results.map((t) => [t.id, t]));
-    const items = [...new Set(pending.fresh)].map((id) => byId.get(id)).filter(Boolean);
-    const quietN = new Set(pending.quiet).size;
-    const one = quietN === 1 ? byId.get(pending.quiet[0]) : null;
+  if (pending.deferred) removeEventListener('fp:flight-close', pending.deferred);
+  pending.timer = setTimeout(flush, 1200);
+
+  function announce(t, delay, summary = 0) {
+    function show() {
+      if (user !== session.userKey()) return;
+      if (document.querySelector('.pf-flight[open]')) addEventListener('fp:flight-close', show, { once: true });
+      else trophyToast(t, { summary });
+    }
+    setTimeout(show, delay);
+  }
+
+  function flush() {
+    if (user !== session.userKey()) return;
+    // Record each medal immediately, but gather wins across retries before displaying them.
+    if (document.querySelector('.pf-flight[open]')) {
+      pending.deferred = flush;
+      addEventListener('fp:flight-close', flush, { once: true });
+      return;
+    }
+    pending.deferred = null;
+    const byId = new Map(results.map(t => [t.id, t]));
+    const wins = ids => [...new Set(ids)].map(id => byId.get(id)).filter(Boolean);
+    const items = wins(pending.fresh), found = wins(pending.quiet);
     pending.fresh = []; pending.quiet = [];
-    items.slice(0, 3).forEach((t, i) => setTimeout(() => trophyToast(t), i * 900));
-    const rest = Math.max(0, items.length - 3) + quietN;
+    const all = [...items, ...found];
+    if (all.length > 1 && all.some(t => t.group === 'Paper Flight') &&
+        matchMedia('(max-width: 820px), (max-height: 500px)').matches) {
+      const rank = { bronze: 1, silver: 2, gold: 3 };
+      const top = all.reduce((a, b) => rank[a.tier] >= rank[b.tier] ? a : b);
+      announce(top, 0, all.length);
+      return;
+    }
+    items.slice(0, 3).forEach((t, i) => announce(t, i * 900));
+    const rest = Math.max(0, items.length - 3) + found.length;
     const at = Math.min(3, items.length) * 900;
-    if (rest === 1 && !items.length && one) setTimeout(() => trophyToast(one), at);
-    else if (rest > 0) setTimeout(() => trophyToast(null, { summary: rest }), at);
-  }, 1200);
+    if (rest === 1 && !items.length && found.length) announce(found[0], at);
+    else if (rest > 0) announce(null, at, rest);
+  }
 }
 
 // ---------- evaluate + listeners ----------
@@ -121,7 +160,12 @@ export function startTrophies({ sync = true } = {}) {
     refresh();
     if (sync && session.getToken()) pullMerge().then(metaSettled, metaSettled);
   });
-  addEventListener('storage', (e) => { if (e.key === 'fp.meta' || e.key === 'closecall.v1') refresh(); });
+  addEventListener('fp:flight', () => refresh());
+  addEventListener('storage', (e) => {
+    if (e.key === 'fp.meta' || e.key === 'closecall.v1') refresh();
+    // The tab running the game owns the unlock toasts.
+    if (e.key === KEY || e.key?.startsWith('fp.flight.')) refresh({ celebrateNew: false });
+  });
   watchChat();
 }
 

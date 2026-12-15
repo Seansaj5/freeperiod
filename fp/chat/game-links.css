@@ -1,0 +1,51 @@
+/* Standalone game links in channel, DM and overlay feeds. */
+.cx-body a.cx-game-link {
+  --ink: #c2b4ff;
+  container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch; width: min(100%, 365px); margin: 5px 0; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--ink) 17%, #0c0d19), #141421);
+  border: 1px solid color-mix(in srgb, var(--ink) 38%, #191a2c);
+  color: #f9f9ff; line-height: 1.2; font-family: var(--font-ui,'Outfit',sans-serif);
+}
+.cx-body a.cx-game-link:hover { text-decoration: none; border-color: var(--ink); }
+.cx-body .cx-game-link[data-art=close-call] { --ink: #ff91b4; }
+.cx-body .cx-game-link[data-art=nova-party] { --ink: #a6c2ff; }
+.cx-body .cx-game-link[data-art=brawl-period] { --ink: #cbf562; }
+.cx-body .cx-game-link[data-art=flight] { --ink: #ffca83; }
+.cx-game-art { width: 84px; background-position: 73% center; background-size: cover; background-repeat: no-repeat; }
+[data-art=close-call] .cx-game-art { background-image: url('../../assets/close-call-hero.jpg'); }
+[data-art=brawl-period] .cx-game-art { background-image: url('../../assets/brawl-period-hero.jpg'); background-position: 58% center; }
+[data-art=nova-party] .cx-game-art {
+  background: url('../../games/nova-party/icon.svg') center / 52px no-repeat,
+    radial-gradient(circle 1px at 15px 8px, #9ebfff 60%, transparent) 0 0/23px 29px, #070a1c;
+}
+[data-art=flight] .cx-game-art { background: url('../launcher/plane.svg') center / 63% auto no-repeat, url('../launcher/sunset.svg') 75% center / cover; }
+.cx-game-title, .cx-game-stub { display: grid; align-content: center; gap: 6px; padding: 13px; }
+.cx-game-title strong { font-size: 17px; letter-spacing: -.025em; }
+.cx-game-title > span { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ink); font-weight: 700; }
+.cx-game-title svg { width: 13px; height: 13px; }
+.cx-game-stub { text-align: center; min-width: 86px; background: #0003; border-left: 1px dashed #fff4; }
+.cx-game-stub > span { font-size: 11px; color: #d6d4ed; text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+.cx-game-stub b { font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: .05em; color: var(--ink); }
+@container (max-width: 315px) {
+  .cx-game-art { width: 61px; }
+  .cx-game-title, .cx-game-stub { padding: 11px 8px; }
+  .cx-game-title strong, .cx-game-stub b { font-size: 15px; }
+  .cx-game-stub { min-width: 68px; }
+}
+@container (max-width: 242px) {
+  .cx-game-art { display: none; }
+  .cx-game-title { grid-column: 1 / 3; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-fx=on] .cx-body a.cx-game-link { transition: border-color .18s; }
+  html[data-fx=on] .cx-game-title svg { transition: transform .18s; }
+  html[data-fx=on] .cx-game-link:hover svg { transform: translate(2px,-2px); }
+}
+:root[data-theme=minimal] .cx-body a.cx-game-link { text-decoration: none; }
+@container (max-width: 265px) {
+  .cx-game-art { width: 48px; }
+  .cx-game-title, .cx-game-stub { padding-inline: 6px; }
+  .cx-game-title svg { display: none; }
+  .cx-game-stub b { font-size: 14px; }
+}

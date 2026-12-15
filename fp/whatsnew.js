@@ -3,15 +3,21 @@
 //   date   YYYY-MM-DD (the day it went up)
 //   game   'free-period' or a games.js id (its accent and poster dress the line)
 //   title  a few words; text: one short sentence; href: optional link (a page or play.html?g=<id>)
-// "New" marks lines this device has not seen yet (fp.whatsnew.seen). A first visit marks at most the 5 newest lines of
-// the last 3 days.
+// The home sheet shows only the latest date, on demand. Add an action key for a launcher shortcut.
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'fp-paper-flight', date: '2026-12-15', game: 'free-period', action: 'flight', title: 'Paper Flight',
+    text: 'Race a friend’s ghost on a new course every day. Collect stars to unlock plane colors and trophies.' },
+  { id: 'fp-play-together', date: '2026-12-15', game: 'free-period', action: 'rooms', title: 'Play together',
+    text: 'Host or join with a code. Paste an invite link on its own in Messages to send a room pass.' },
+  { id: 'fp-break-timer', date: '2026-12-15', game: 'free-period', action: 'timer', title: 'Break timer',
+    text: 'Set a reminder before you play. When time’s up, dismiss it or add five minutes without leaving the game.' },
+  { id: 'fp-start-game', date: '2026-12-15', game: 'free-period', action: 'themes', title: 'Make Games your own',
+    text: 'Choose your starting game in Themes, or open straight to a background like Sunset skyline.' },
   { id: 'bp-launch', date: '2026-12-14', game: 'brawl-period', title: 'Brawl Period is out', text: 'A pixel platform fighter: Web Dude vs Dr. Evil. Fight bots, friends on one keyboard, or online with a room code.', href: 'play.html?g=brawl-period' },
   { id: 'cc-sky-plaza', date: '2026-12-14', game: 'close-call', title: 'Close Call takes to the sky', text: 'Hit the ramps in Sky Plaza with eight cars to choose from.', href: 'play.html?g=close-call' },
   { id: 'fp-redesign', date: '2026-12-14', game: 'free-period', title: 'A new look for Free Period', text: 'Jump straight into Close Call or Nova Party from the redesigned home page.' },
-  { id: 'chad-ranks', date: '2026-12-08', game: 'free-period', title: 'Ranney Chad Rankings', text: 'The official list is up: rows from GIGACHAD down, with arrows for who climbed and who slipped. Sign in to see it.', href: 'chad.html' },
   { id: 'cc-neon-keys', date: '2026-11-23', game: 'close-call', title: 'Close Call: Neon Keys', text: "A new road: a neon beach city at dusk with palms, flamingos and causeways. Plus a clean view from every driver's seat.", href: 'play.html?g=close-call' },
   { id: 'nova-rematch', date: '2026-11-20', game: 'nova-party', title: 'Nova Party: play again', text: 'Rooms get Play again and win crowns. A life bar earns hearts (max 5), plus shouts, awards and a reverse twist.', href: 'play.html?g=nova-party' },
   { id: 'nova-launch', date: '2026-11-16', game: 'nova-party', title: 'Nova Party is out', text: 'A pixel party game: name an answer and pass the nova before it blows. Rare answers score big.', href: 'play.html?g=nova-party' },
@@ -26,6 +32,8 @@ export const WHATS_NEW = Object.freeze([
   { id: 'chat-live', date: '2026-11-10', game: 'free-period', title: 'Messages', text: 'Catch up with friends in channels and DMs, share GIFs and customize your profile.', href: 'chat.html' },
   { id: 'fp-accounts', date: '2026-11-09', game: 'free-period', title: 'Accounts and cloud saves', text: 'Sign in to keep your favorites, play time and saves across devices.' },
 ]);
+
+export const latestUpdates = WHATS_NEW.filter(item => item.date === WHATS_NEW[0].date);
 
 const KEY = 'fp.whatsnew.seen';
 const DAY = 864e5;

@@ -12,6 +12,9 @@ import { mountSuggest } from './suggest.js?v=pitch1';
 import { openPitch } from './pitch.js?v=pitch1';
 import { checkin, showPending } from './streak.js';
 import { mountFriendsNow } from './chat/activity.js';
+import { setLauncherSection } from './theme-sheet.js';
+import { readHome, homeOptions, openingGame, mountSunset } from './launcher/preferences.js';
+import { mountLauncher } from './launcher/index.js?v=flight1';
 import { libraryGames, shelfSelection } from './library.js?v=arcade2';
 
 const games = (window.GAMES || []).map(resolveGame);
@@ -154,32 +157,43 @@ function paintFavorite() {
   fav.title = on ? 'Remove from favorites' : 'Add to favorites';
 }
 
-function select(game) {
+function togetherButton() {
+  return h('button', { type: 'button', class: 'game-together', 'aria-haspopup': 'dialog', title: 'Host or join a room',
+    onclick: showRooms }, icon('users'), 'Play together');
+}
+
+function select(game, refresh = false) {
   for (const choice of $('grid').querySelectorAll('[data-choice]')) {
     const selected = choice.dataset.choice === game?.id;
     choice.setAttribute('aria-pressed', String(selected));
     choice.title = selected ? 'Return to background' : choice.getAttribute('aria-label');
   }
-  if (game === active) return;
+  if (game === active && !refresh) return;
   active = game;
   const spotlight = $('spotlight');
+  ambient?.stop();
+  ambient = null;
+  sky.remove();
+  delete spotlight.dataset.backdrop;
   spotlight.setAttribute('aria-label', game ? 'Featured game' : 'Free Period');
   $('mast').hidden = !!game;
   $('feature').inert = !game;
   if (!game) {
     delete spotlight.dataset.game;
     $('scene').replaceChildren();
+    if (readHome(games).backdrop === 'sunset') {
+      spotlight.dataset.backdrop = 'sunset';
+      ambient = mountSunset($('scene'));
+      return;
+    }
     // The shell checks for a permanent sky on its first frame. Mount ours only on demand.
     requestAnimationFrame(() => {
-      if (active || sky.isConnected) return;
+      if (active || sky.isConnected || spotlight.dataset.backdrop) return;
       document.body.prepend(sky);
       ambient = startAmbient({ parent: sky });
     });
     return;
   }
-  ambient?.stop();
-  ambient = null;
-  sky.remove();
   spotlight.dataset.game = game.id;
   $('scene').replaceChildren(sceneFor(game));
   const favorite = h('button', { type: 'button', id: 'favorite', class: 'game-fav', 'aria-label': 'Favorite ' + game.title,
@@ -189,11 +203,12 @@ function select(game) {
     game.tags.includes('Multiplayer') && h('span', {}, icon('users'), 'Multiplayer'),
     h('span', { id: 'playing', hidden: true }));
   const actions = h('div', { class: 'launch-actions' },
-    h('a', { class: 'game-go', 'aria-label': 'Play ' + game.title, href: playLink(game) }, icon('play'), 'Play now'),
+    h('a', { class: 'game-go', 'aria-label': 'Play ' + game.title, href: playLink(game) }, icon('play'), h('span', {}, 'Play', h('span', { class: 'play-now' }, ' now'))),
+    togetherButton(),
     (game.preview || game.previewMp4) && h('button', { type: 'button', class: 'game-more', 'aria-haspopup': 'dialog',
-      onclick: () => openPreview(game) }, icon('eye'), 'Preview'), favorite);
+      onclick: () => openPreview(game) }, icon('eye'), 'Preview'));
   $('feature').replaceChildren(h('div', { class: 'feature-copy' }, gameTitle(game), facts,
-    h('p', { class: 'game-description', text: game.tagline }), actions));
+    h('p', { class: 'game-description', text: game.tagline }), actions, favorite));
   paintFavorite();
   paintActivity();
 }
@@ -221,7 +236,7 @@ const tabs = ['All games', 'Favorites', 'Recent'].map((label, i) => h('button', 
   },
 }, i ? icon(i === 1 ? 'star' : 'clock') : null, label));
 
-function render({ first = false } = {}) {
+function render({ first = false, opening = false } = {}) {
   const query = search.value.trim();
   shown = libraryGames(games, getMeta(), scope, query);
   $('count').textContent = shown.length + (shown.length === 1 ? ' game' : ' games');
@@ -233,7 +248,9 @@ function render({ first = false } = {}) {
       search.value = ''; tabs[0].click(); tabs[0].focus();
     } }));
   }
-  select(shelfSelection(shown, active, { first }));
+  select(opening ? openingGame(games, readHome(games).start, {
+    query, shown, explicit: new URLSearchParams(location.search).get('g'),
+  }) : shelfSelection(shown, active, { first }));
 }
 
 function refreshMeta() {
@@ -250,7 +267,7 @@ search.addEventListener('keydown', e => {
 // Handle a completed click only. A menu can close on pointerdown before the click arrives.
 let closingMenu = false;
 addEventListener('pointerdown', () => {
-  closingMenu = !!document.querySelector('.fp-backdrop,.fp-me');
+  closingMenu = !!document.querySelector('.fp-backdrop,.fp-me,dialog[open]');
 }, { capture: true, passive: true });
 document.addEventListener('click', e => {
   if (!active || closingMenu || e.defaultPrevented || getSelection()?.isCollapsed === false) return;
@@ -259,7 +276,7 @@ document.addEventListener('click', e => {
 });
 
 addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('.fp-backdrop,.fp-me')) return;
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('.fp-backdrop,.fp-me,dialog[open]')) return;
   if (e.key === '/') { e.preventDefault(); search.focus(); return; }
   if (e.key === 'Escape' && active) {
     if ($('feature').contains(document.activeElement)) {
@@ -300,13 +317,17 @@ addEventListener('storage', e => { if (e.key === 'fp.meta') refreshMeta(); });
 addEventListener('pagehide', () => flush({ keepalive: true }));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkin(); });
 
+const showRooms = mountLauncher({ games, getActive: () => active, onSessionChange: session.onChange });
+$('mast').append(togetherButton());
+setLauncherSection(() => homeOptions(games, game => {
+  if (!game || shown.includes(game)) select(game, !game);
+}));
 mountShell({ search: 'home' });
 mountFriendsNow($('friends-now'), { games });
 startTrophies({ sync: false });
 $('chips').replaceChildren(...tabs);
 search.value = (new URLSearchParams(location.search).get('q') || '').slice(0, 60);
-render();
-if (!active) select(games[0]);
+render({ opening: true });
 for (const game of games) if (game.status) watchStatus(game, status => {
   live.set(game.id, status?.state === 'online' && status.players > 0 ? status.players + ' playing' : '');
   if (game === active) paintActivity();

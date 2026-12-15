@@ -21,8 +21,10 @@
   <link rel="stylesheet" href="themes.css?v=wave1" />
   <script src="fp/theme-boot.js?v=wave1"></script>
   <link rel="stylesheet" href="ribbon.css?v=wave2" />
+  <link rel="stylesheet" href="fp/timer/timer.css?v=break1" />
   <link rel="preload" href="assets/close-call-hero.jpg" as="image" fetchpriority="high" />
-  <link rel="stylesheet" href="fp/home.css?v=motion1" />
+  <link rel="stylesheet" href="fp/home.css?v=break1" />
+  <link rel="stylesheet" href="fp/launcher/preferences.css?v=break1" />
   <link rel="stylesheet" href="fp/pitch.css?v=pitch1" />
   <link rel="stylesheet" href="fp/arcade-effects.css?v=1" />
 </head>
@@ -75,6 +77,21 @@
       </div>
     </section>
 
+    <div class="launcher-width daily">
+      <button type="button" class="flight-ticket" id="flight-ticket" aria-haspopup="dialog">
+        <span class="ticket-art" aria-hidden="true">
+          <img class="ticket-plane" src="fp/launcher/plane.svg" width="64" height="40" alt="" />
+        </span>
+        <span class="ticket-copy">
+          <span id="flight-status">Daily · 30 sec</span>
+          <strong>Paper Flight</strong>
+        </span>
+        <span class="ticket-stub" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-7 7 7-7 7" /></svg>
+        </span>
+      </button>
+    </div>
+
     <section class="launcher-width collection" aria-label="Game library">
       <div class="shelf-tools">
         <div class="shelf-tabs" id="chips" role="group" aria-label="Filter games"></div>
@@ -94,13 +111,20 @@
 
   <footer class="launcher-width arcade-footer">
     <span>Games made by us, for us.</span>
-    <button type="button" id="feedback" aria-haspopup="dialog">Send feedback</button>
+    <div class="footer-actions">
+      <button type="button" id="whatsnew" aria-haspopup="dialog">What’s new</button>
+      <button type="button" id="feedback" aria-haspopup="dialog">Send feedback</button>
+    </div>
   </footer>
 
   <script src="games.js?v=brawl1"></script>
   <script type="importmap">
     {
       "imports": {
+        "./fp/trophies.js": "./fp/trophies.js?v=flight1",
+        "./fp/trophy-data.js": "./fp/trophy-data.js?v=flight1",
+        "./fp/theme-sheet.js": "./fp/theme-sheet.js?v=break1",
+        "./fp/shell.js": "./fp/shell.js?v=break1",
         "./fp/chat/data.js": "./fp/chat/data.js?v=messages2",
         "./fp/account-ui.js": "./fp/account-ui.js?v=messages2",
         "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages2",
@@ -118,7 +142,7 @@
       }
     }
   </script>
-  <script type="module" src="fp/home.js?v=motion1"></script>
+  <script type="module" src="fp/home.js?v=break1"></script>
   <script type="module" src="fp/arcade-effects.js?v=1"></script>
 </body>
 </html>

@@ -76,7 +76,9 @@ export class NetSession {
       ws.onclose = () => {
         clearTimeout(timer); clearInterval(this.pinger);
         if (!done) fail('Could not reach the multiplayer server.');
-        else this.on.close && this.on.close();
+        // A rejected join closes its socket too. Keep the server's explanation
+        // and only run the dropped-room/rejoin flow after a welcome.
+        else if (this.lobby) this.on.close && this.on.close();
       };
       ws.onmessage = (e) => {
         let m; try { m = JSON.parse(e.data); } catch { return; }

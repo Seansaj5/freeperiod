@@ -1,50 +1,34 @@
-// The home page's What's new panel (the list lives in fp/whatsnew.js).
-import { h } from './ui.js';
+// Opened from the footer or a direct #whats-new link. Open the same controls used elsewhere on Games.
+import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
-import { WHATS_NEW, newIds, readSeen, markSeen, dayLabel } from './whatsnew.js';
+import { latestUpdates, dayTime } from './whatsnew.js?v=break1';
 
-const SHOW = 4;
+const shortcuts = {
+  flight: ['#flight-ticket', 'sparkle'],
+  rooms: ['#feature:not([inert]) .game-together, #mast:not([hidden]) .game-together', 'users'],
+  timer: ['.fp-timer-btn', 'clock'],
+  themes: ['.fp-theme-btn', 'palette'],
+};
 
-export function mountWhatsNew(el, { games = [] } = {}) {
-  if (!el) return;
-  const fresh = newIds(WHATS_NEW, readSeen());
-  const byGame = new Map(games.map((g) => [g.id, g]));
-  let open = false;
-  function item(n) {
-    const g = byGame.get(n.game);
-    const accent = g && /^#[0-9a-f]{3,8}$/i.test(g.accent || '') ? g.accent : 'var(--lime)';
-    const isNew = fresh.has(n.id);
-    const body = [
-      h('span', { class: 'wn-dot', 'aria-hidden': 'true' }),
-      h('span', { class: 'wn-main' },
-        h('span', { class: 'wn-top' },
-          h('b', { class: 'wn-title', text: n.title }),
-          isNew ? h('span', { class: 'wn-new', text: 'New' }) : null),
-        h('span', { class: 'wn-text', text: n.text }),
-        h('span', { class: 'wn-meta' }, h('span', { class: 'wn-game', text: g ? g.title : 'Free Period' }), h('span', { text: dayLabel(n.date) }))),
-    ];
-    return h('li', { class: 'wn-item' + (isNew ? ' is-new' : ''), style: '--wn:' + accent },
-      n.href ? h('a', { class: 'wn-row', href: n.href }, body) : h('div', { class: 'wn-row' }, body));
-  }
-  function draw() {
-    const list = open ? WHATS_NEW : WHATS_NEW.slice(0, SHOW);
-    const more = WHATS_NEW.length > SHOW
-      ? h('button', { type: 'button', class: 'hp-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; draw(); } },
-        open ? 'Show less' : `Show all ${WHATS_NEW.length}`)
-      : null;
-    el.replaceChildren(
-      h('div', { class: 'hp-head' },
-        h('span', { class: 'hp-ic', 'aria-hidden': 'true' }, icon('sparkle')),
-        h('h2', { id: 'whatsnew-h', text: "What's new" }),
-        fresh.size ? h('span', { class: 'hp-badge', text: fresh.size + ' new' }) : null),
-      h('ol', { class: 'wn-list' }, list.map(item)),
-      more);
-  }
-  draw();
-  // seen once it has been on screen a moment: the next visit only marks what came after
-  const seen = () => setTimeout(() => markSeen(WHATS_NEW), 2500);
-  if (typeof IntersectionObserver === 'function') {
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); seen(); } });
-    io.observe(el);
-  } else seen();
+export function openWhatsNew() {
+  const sheet = openSheet({ title: 'What’s new' });
+  sheet.el.classList.add('updates-sheet');
+  const date = latestUpdates[0].date;
+  const label = new Date(dayTime(date)).toLocaleDateString('en-US', {
+    month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+  sheet.body.append(h('time', { datetime: date }, label),
+    h('ul', {}, latestUpdates.map(({ action, title, text, href }) => {
+      const [selector, glyph] = shortcuts[action] || [];
+      const control = selector && document.querySelector(selector);
+      const row = control ? h('button', { type: 'button', 'aria-haspopup': 'dialog',
+        onclick: () => { sheet.close(); control.focus({ preventScroll: true }); control.click(); } }) : href ? h('a', { href }) : h('div');
+      row.className = 'update-row';
+      row.append(h('span', { class: 'update-icon', 'aria-hidden': 'true' },
+        action === 'flight' ? h('img', { src: 'fp/launcher/plane.svg', alt: '' }) : icon(glyph || 'sparkle')),
+        h('span', { class: 'update-note' }, h('strong', {}, title), text));
+      if (control || href) row.append(icon('chevR'));
+      return h('li', {}, row);
+    })));
+  return sheet.close;
 }

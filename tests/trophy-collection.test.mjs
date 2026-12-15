@@ -8,8 +8,8 @@ const results = evaluate({ games: ['close-call', 'nova-party'], play: { 'close-c
 
 test('trophy groups preserve earned dates and counts independently of status filters', () => {
   const all = collection(results, got);
-  assert.deepEqual(all.counts, { all: 16, won: 2, locked: 14 });
-  assert.deepEqual(all.groups.map(g => [g.name, g.won, g.total]), [['Free Period', 2, 14], ['Close Call', 0, 2]]);
+  assert.deepEqual(all.counts, { all: 19, won: 2, locked: 17 });
+  assert.deepEqual(all.groups.map(g => [g.name, g.won, g.total]), [['Free Period', 2, 14], ['Close Call', 0, 2], ['Paper Flight', 0, 3]]);
   const won = collection(results, got, { status: 'won' });
   assert.equal(won.count, 2);
   assert.equal(won.groups[0].total, 14);
@@ -30,7 +30,7 @@ test('closest to unlock uses actual progress, with unknown and completed trophie
 
 test('recent wins use the saved date and leave locked trophies in the catalog', () => {
   const { groups, count } = collection(results, got, { sort: 'recent' });
-  assert.equal(count, 16);
+  assert.equal(count, 19);
   assert.deepEqual(groups[0].list.slice(0, 2).map(t => t.id), ['favorite', 'first-game']);
   assert.ok(groups[0].list.slice(2).every(t => !t.done));
 });

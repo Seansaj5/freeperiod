@@ -9,7 +9,17 @@ import { QUICK_REACTIONS, emojiName } from '../emoji-data.js';
 import { stopFrames, icon, avatar, nameEl, nameOf, roleMark, hotOnHover, timeShort, fullStamp, dayKey, dayLabel, mediaSrc, finePointer } from './common.js';
 import { openEmojiPicker, closeEmojiPicker } from './emoji-picker.js';
 import { CAP, matchTemp, splitPending, capWindow, groupWithPrevious } from '../feedlogic.js';
+import { gameLink } from '../game-links.js';
 import { messageSearch } from './message-search.js';
+
+function gameTicket(card) {
+  return h('a', { class: 'cx-game-link', href: card.href, target: '_blank', rel: 'noopener noreferrer',
+    dataset: { art: card.art }, title: card.title + ' · Open in a new tab' },
+    h('span', { class: 'cx-game-art', 'aria-hidden': 'true' }),
+    h('span', { class: 'cx-game-title' }, h('strong', {}, card.title),
+      h('span', {}, card.action, icon('open'))),
+    h('span', { class: 'cx-game-stub' }, h('span', {}, card.label), h('b', {}, card.value)));
+}
 
 const PAGE = 50;
 const tkey = (t) => (t.dm ? 'd:' + t.dm : 'c:' + t.channel);
@@ -20,6 +30,7 @@ export const networkFailure = (e) => (typeof navigator !== 'undefined' && naviga
   || !!(e && (e.code === 'network' || e.name === 'TypeError' || /fetch|network/i.test(e.message || '')));
 
 export function mountMessages(el, ctx) {
+  const home = new URL('./', location.href).href;
   el.classList.add('cx-feedwrap');
   const list = h('div', { class: 'cx-feed-list', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions' });
   const scroller = h('div', { class: 'cx-feed', tabindex: '-1' }, list);
@@ -344,7 +355,8 @@ export function mountMessages(el, ctx) {
     if (editing === m.id) return editBox(m);
     const body = h('div', { class: 'cx-body' });
     if (m.body) {
-      body.append(renderTokens(parseMessage(m.body, { users: ctx.usernames(), me: me().username || '', emoji: emojiMap() }), document));
+      const card = !ctx.isBlocked(m.author_id) && gameLink(m, home, window.GAMES);
+      body.append(card ? gameTicket(card) : renderTokens(parseMessage(m.body, { users: ctx.usernames(), me: me().username || '', emoji: emojiMap() }), document));
       const plain = m.body.trim();
       if (plain.length <= 24 && JUMBO.test(plain) && [...plain.replace(/\s/g, '')].length <= 12) body.classList.add('jumbo');
     }
