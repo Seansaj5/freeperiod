@@ -5,6 +5,8 @@ import { CHAT } from '../config.js';
 import { mediaUrl } from '../data.js';
 import { paintName, badgesFor, badgeInfo, badgeLabel, badgeSvg, FRAMES } from '../flair.js';
 import { mountFrame } from '../frames.js';
+import { relativeDay } from '../feedlogic.js';
+export { dayKey } from '../feedlogic.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
@@ -27,6 +29,8 @@ const ICONS = {
   edit: ['M4.5 19.5h4l10.2-10.2a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4.5 15.5z', 'M13.5 6.5l4 4'],
   trash: ['M4.5 7h15', 'M10 11v6', 'M14 11v6', 'M6.5 7l.9 12.1a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7', 'M9.5 7V4.5h5V7'],
   down: ['M12 5v14', 'M6 13l6 6 6-6'],
+  palette: ['M12 3a9 9 0 1 0 0 18h.7a2 2 0 0 0 1.7-3l-.6-1a1.5 1.5 0 0 1 1.3-2.3h2.6c2.3 0 3.3-1.6 3.3-3.6C21 6.8 17 3 12 3Z', 'M7 11h.01M10 7.5h.01M14.5 7.5h.01M17.4 10.5h.01'],
+  calendar: ['M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7A1.5 1.5 0 0 1 5 5.5Z', 'M8 3.5v4m8-4v4M4 10.5h16M8 15h.01m4 0h.01m4 0h.01'],
   search: ['M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z', 'M20 20l-4.2-4.2'],
   login: ['M14 4h3.5A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5H14', 'M9.5 16.5 14 12 9.5 7.5', 'M14 12H4'],
   alert: ['M12 8.5v4.5', 'M12 16.6h.01', 'M10.3 4.1 2.6 17.6A2 2 0 0 0 4.3 20.6h15.4a2 2 0 0 0 1.7-3L13.7 4.1a2 2 0 0 0-3.4 0z'],
@@ -152,7 +156,7 @@ export function avatar(p, { size = 40, status = null, cls = '', frame = false, l
   if (localSrc && localSrc.startsWith('blob:')) put(localSrc);
   else if (p && p.avatar_path) mediaSrc({ bucket: 'public-media', path: p.avatar_path }).then((src) => { if (src) put(src); });
   else if (p && p.is_bot && !localSrc) put(BOT_ART);
-  if (frame && p && FRAMES.includes(p.frame)) mountFrame(el, p.frame, { size, motion: frame }); // handle lives on the .fp-frame node (stopFrames)
+  if (frame && p && FRAMES.includes(p.frame)) mountFrame(el, p.frame, { size, motion: frame, accent: p.name_color, role: p.role }); // handle lives on the .fp-frame node (stopFrames)
   if (status) el.append(h('span', { class: 'cx-av-dot ' + status }));
   return el;
 }
@@ -240,19 +244,13 @@ export function timeoutText(until) {
 }
 
 // ---------- time ----------
-const DAY = 864e5;
 export const asDate = (t) => (t instanceof Date ? t : new Date(t));
 export function timeShort(t) { return asDate(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
 export function fullStamp(t) { return asDate(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }); }
-export function dayKey(t) { const d = asDate(t); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
-export function dayLabel(t) {
-  const d = asDate(t), now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (d.getTime() >= start) return 'Today';
-  if (d.getTime() >= start - DAY) return 'Yesterday';
-  const opts = { weekday: 'long', month: 'long', day: 'numeric' };
-  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
-  return d.toLocaleDateString([], opts);
+export function dayLabel(t, now = new Date()) {
+  const date = asDate(t).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const relative = relativeDay(t, now);
+  return relative ? relative + ' · ' + date : date;
 }
 
 // ---------- media: only our Supabase storage URLs ever reach an <img> ----------

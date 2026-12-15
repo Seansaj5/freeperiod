@@ -84,6 +84,13 @@
 [data-frame="circuit"] .bl { opacity: 0.25; animation: fpf-blink 2.52s linear infinite; }
 @keyframes fpf-blink { 0%, 100% { opacity: 0.15; } 8% { opacity: 1; } 30% { opacity: 0.15; } }
 
+/* The owner-only armor uses a slow reflection on its four emeralds. */
+.fp-frame .fp-jewel-glint { animation: fpf-jewel 5.2s ease-in-out infinite; }
+@keyframes fpf-jewel {
+  0%, 36%, 100% { opacity: .12; transform: scale(.42); }
+  16% { opacity: 1; transform: scale(1.25) rotate(26deg); }
+}
+
 /* glitch: RGB channels slip in bursts, slices flash */
 [data-frame="glitch"] .l2 { transform: translate(-1.4%, 0.5%); animation: fpf-gl-r 2.6s steps(1, end) infinite; }
 [data-frame="glitch"] .l3 { transform: translate(1.4%, -0.5%); animation: fpf-gl-c 2.6s steps(1, end) infinite; }

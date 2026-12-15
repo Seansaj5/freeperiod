@@ -26,7 +26,7 @@ let kit = null;
 export function chatKit() {
   if (!chatConfigured()) return Promise.reject(new Error('chat is off'));
   if (!kit) {
-    kit = Promise.all([import('./chat/client.js'), import('./chat/data.js'), import('./chat/views/common.js'), import('./chat/flair.js'), css('../chat.css'), css('./chat/flair.css')])
+    kit = Promise.all([import('./chat/client.js'), import('./chat/data.js'), import('./chat/views/common.js'), import('./chat/flair.js'), css('../chat.css?v=messages1'), css('./chat/flair.css?v=messages1')])
       .then(([client, data, common, flair]) => ({ client, data, common, flair }));
     kit.catch(() => { kit = null; });
   }

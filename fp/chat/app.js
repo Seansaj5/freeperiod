@@ -52,14 +52,14 @@ const tkey = (t) => (t.dm ? 'd:' + t.dm : 'c:' + t.channel);
 // Name styles (fonts, gradients) and frames live in flair.css; the overlay page does not link it, so load it once here.
 function ensureFlairCss() {
   if (typeof document === 'undefined') return;
-  const href = new URL('./flair.css', import.meta.url).href;
+  const href = new URL('./flair.css?v=messages1', import.meta.url).href;
   if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => l.href === href)) return;
   document.head.append(h('link', { rel: 'stylesheet', href }));
 }
 
-export function mountChatApp(root, { compact = false } = {}) {
+export function mountChatApp(root, { compact = false, ribbon = null } = {}) {
   ensureFlairCss();
-  // .cx-app.server (the Free Period server: the animated background) or .cx-app.dms (DMs and friends: plain gray).
+  // drawSide switches between .server (channels) and .dms (private conversations and friends).
   root.classList.add('cx', 'cx-app', 'server');
   if (compact) root.classList.add('compact');
   const offEl = h('div', { class: 'cx-off', hidden: true });
@@ -185,7 +185,7 @@ export function mountChatApp(root, { compact = false } = {}) {
 
   // ---------- views ----------
   const rail = mountRail(railEl, { homeLink: !compact, onServer: () => setMode('server'), onDMs: () => setMode('dms'), onFriends: () => setMode('friends') });
-  const side = mountChannels(sideEl, { onPick: (c) => openChannel(c, true), onManage: () => openChannelManager(modCx), onTools: (anchor) => openServerTools(anchor), onMe: (anchor) => openCard(myProfile(), anchor), onSettings: () => openEditor(),
+  const side = mountChannels(sideEl, { ribbon, onPick: (c) => openChannel(c, true), onManage: () => openChannelManager(modCx), onTools: (anchor) => openServerTools(anchor), onMe: (anchor) => openCard(myProfile(), anchor), onSettings: () => openEditor(),
     onToggleCat: (id) => toggleCategory(id),
     onAddChannel: (categoryId) => { if (st === 'ready' && myRole() === 'owner') openChannelManager(modCx, { categoryId }); },
     onVoice: (c) => joinVoice(c),
@@ -282,10 +282,12 @@ export function mountChatApp(root, { compact = false } = {}) {
   const headLock = h('span', { class: 'cx-head-lock', title: 'Only Sean and mods post here', hidden: true }, icon('lock'));
   const headTopic = h('p', { class: 'cx-head-topic' });
   const addBtn = h('button', { type: 'button', class: 'cx-iconbtn cx-head-add', 'aria-label': 'Add people', title: 'Add people', hidden: true, onclick: () => addToGroup() }, icon('userPlus'));
+  const searchBtn = h('button', { type: 'button', class: 'cx-iconbtn cx-head-search', 'aria-label': 'Search messages', title: 'Search messages',
+    'aria-expanded': 'false', hidden: true, onclick: () => messages.openSearch(searchBtn) }, icon('search'), compact ? null : h('span', { text: 'Search' }));
   const pinsBtn = h('button', { type: 'button', class: 'cx-iconbtn cx-head-pins', 'aria-label': 'Pinned messages', title: 'Pinned messages', hidden: true, onclick: () => openPins() }, icon('pin'));
   const membersBtn = h('button', { type: 'button', class: 'cx-iconbtn cx-members-btn', 'aria-label': 'Members', title: 'Members', 'aria-pressed': 'false',
     onclick: () => setMembers(!root.classList.contains('members-open')) }, icon('users'), h('span', { class: 'cx-members-n' }));
-  headEl.append(backBtn, h('div', { class: 'cx-head-title' }, headPic, headEmoji, headName, headLock), headTopic, h('span', { class: 'cx-head-gap' }), pinsBtn, addBtn, membersBtn);
+  headEl.append(backBtn, h('div', { class: 'cx-head-title' }, headPic, headEmoji, headName, headLock), headTopic, h('span', { class: 'cx-head-gap' }), searchBtn, pinsBtn, addBtn, membersBtn);
   headPic.addEventListener('click', () => { const dm = curDMObj(); const one = dm && !dm.is_group && dmOthers(dm, myId())[0]; if (one) openCard(one, headPic); });
   function drawHead() {
     headPic.hidden = true; addBtn.hidden = true; headLock.hidden = true;
@@ -312,7 +314,7 @@ export function mountChatApp(root, { compact = false } = {}) {
     } else if (cur) { headEmoji.textContent = cur.emoji || '#'; headName.textContent = channelLabel(cur); headLock.hidden = !cur.owner_only; headTopic.textContent = cur.topic || ''; }
     else { headEmoji.textContent = ''; headName.textContent = st === 'waking' ? 'Connecting…' : st === 'off' ? '' : 'Free Period'; headTopic.textContent = ''; }
     membersBtn.hidden = guest() || st !== 'ready' || mode === 'friends' || (mode === 'dms' && !curDM);
-    pinsBtn.hidden = !((st === 'ready' || st === 'guest') && ((mode === 'server' && cur) || (mode === 'dms' && curDM)));
+    searchBtn.hidden = pinsBtn.hidden = !((st === 'ready' || st === 'guest') && ((mode === 'server' && cur) || (mode === 'dms' && curDM)));
     const dm = mode === 'dms' ? curDMObj() : null;
     drawHelp();
     membersBtn.lastChild.textContent = dm ? String((dm.members || []).length) : online.size ? String(online.size) : '';
@@ -364,9 +366,17 @@ export function mountChatApp(root, { compact = false } = {}) {
       polling: [icon('clock'), 'Live updates are blocked on this network — checking every few seconds', 'Messages you send still go out right away.'],
       guest: [icon('sparkle'), 'You’re reading as a guest', 'Announcements and rules are open to everyone. Log in to chat, react and see every channel.'],
     }[kind];
+    // The full page gets a short greeting. Keep the overlay compact while playing.
+    if (kind === 'guest' && !compact) {
+      const greeting = h('strong', { class: 'cx-greeting' }, h('em', { text: 'Join' }), ' ', h('em', { text: 'the' }), ' ', h('em', { text: 'conversation' }));
+      banner.replaceChildren(...[ribbon, h('div', { class: 'cx-banner-text' }, greeting,
+        h('span', { text: 'You’re reading as a guest. Log in to chat in every channel and message friends.' })),
+        h('button', { type: 'button', class: 'cx-btn', onclick: openLogin }, icon('login'), 'Log in to chat')].filter(Boolean));
+      return;
+    }
     const action = kind === 'guest' ? h('button', { type: 'button', class: 'cx-btn', onclick: openLogin }, icon('login'), 'Log in to chat')
       : kind === 'error' ? h('button', { type: 'button', class: 'cx-btn ghost', onclick: () => ensureChatSession() }, icon('retry'), 'Try again') : null;
-    banner.replaceChildren(...[h('span', { class: 'cx-banner-ic', 'aria-hidden': 'true' }, B[0]),
+    banner.replaceChildren(...[kind === 'waking' ? ribbon : null, h('span', { class: 'cx-banner-ic', 'aria-hidden': 'true' }, B[0]),
       h('div', { class: 'cx-banner-text' }, h('strong', { text: B[1] }), h('span', { text: B[2] })), action].filter(Boolean));
   }
 

@@ -4,7 +4,7 @@
 // The badge row is Discord-style icons (common.js badgePills); in the popout the owner also gets a "Give badges" section
 // with a switch per owner-granted badge (grant_badge, 0011): only the owner ever sees it.
 import { h } from '../../ui.js';
-import { cardTheme, isHex, badgeInfo, badgeSvg, GRANTED_BADGES, SYMBIOTE_EFFECTS } from '../flair.js';
+import { cardTheme, isHex, badgeInfo, badgeSvg, GRANTED_BADGES, SYMBIOTE_EFFECTS, isSovereign } from '../flair.js';
 import { mountEffect } from '../effects.js';
 import { roleOfProfile, timedOut, isStaffRole, canGrantBadges } from '../perms.js';
 import { icon, avatar, stopFrames, nameEl, nameOf, badgePills, hideBadgeTip, mediaSrc, timeoutLeft, finePointer } from './common.js';
@@ -56,8 +56,9 @@ export function mountCard(el, profile, opts = {}) {
     if (o.localBanner && o.localBanner.startsWith('blob:')) put(o.localBanner);
     else if (p.banner_path) mediaSrc({ bucket: 'public-media', path: p.banner_path }).then((src) => { if (src && bannerKey === key) put(src); });
   }
+  const sovereign = () => isSovereign({ role: p.role, accent: p.name_color });
   function drawAvatar() {
-    const key = (o.localAvatar || p.avatar_path || '') + '|' + (p.frame || '') + '|' + !!o.online + '|' + nameOf(p) + '|' + p.id;
+    const key = (o.localAvatar || p.avatar_path || '') + '|' + (p.frame || '') + '|' + (p.frame === 'circuit' && sovereign()) + '|' + !!o.online + '|' + nameOf(p) + '|' + p.id;
     if (key === avKey) return;
     avKey = key;
     stopFrames(avBox);
@@ -65,13 +66,13 @@ export function mountCard(el, profile, opts = {}) {
   }
   function drawEffect() {
     const id = p.effect || null;
-    // the symbiote effects take the name color as their accent (a change of color redraws them; other effects keep running)
-    const accent = SYMBIOTE_EFFECTS.includes(id) && isHex(p.name_color) ? p.name_color : '';
+    // Only effects that respond to the name color need a new canvas when it changes.
+    const accent = (SYMBIOTE_EFFECTS.includes(id) || (id === 'lightning' && sovereign())) && isHex(p.name_color) ? p.name_color : '';
     const key = id ? id + '|' + accent : null;
     if (key === fxKey) return;
     fxKey = key;
     if (fx) { fx.stop(); fx = null; }
-    if (id) fx = mountEffect(el, id, { ...(o.effectSeed != null ? { seed: o.effectSeed } : {}), accent: accent || undefined });
+    if (id) fx = mountEffect(el, id, { ...(o.effectSeed != null ? { seed: o.effectSeed } : {}), accent: accent || undefined, role: p.role });
   }
   function draw() {
     const theme = cardTheme(p);

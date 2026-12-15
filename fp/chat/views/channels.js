@@ -10,7 +10,7 @@ import { mountVoiceBar } from './voicebar.js';
 
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
-export function mountChannels(el, { onPick, onManage, onTools, onMe, onSettings, onToggleCat, onAddChannel, onVoice, onVoiceUser, onVoiceMenu, onMic, onDeaf, onVoiceLeave } = {}) {
+export function mountChannels(el, { ribbon = null, onPick, onManage, onTools, onMe, onSettings, onToggleCat, onAddChannel, onVoice, onVoiceUser, onVoiceMenu, onMic, onDeaf, onVoiceLeave } = {}) {
   el.classList.add('cx-side');
   const head = h('header', { class: 'cx-srv' });
   const list = h('nav', { class: 'cx-chlist', 'aria-label': 'Channels' });
@@ -109,8 +109,8 @@ export function mountChannels(el, { onPick, onManage, onTools, onMe, onSettings,
           h('span', { text: guest ? 'Log in to message people.' : 'Click someone’s name to message them.' })));
       } else {
         head.className = 'cx-srv';
-        head.replaceChildren(...[h('div', { class: 'cx-srv-in' },
-          h('h2', { class: 'cx-srv-name' }, 'FREE ', h('b', { text: 'PERIOD' })),
+        head.replaceChildren(...[status === 'ready' ? ribbon : null, h('div', { class: 'cx-srv-in' },
+          h('h2', { class: 'cx-srv-name' }, 'Free ', h('b', { text: 'Period' })),
           h('p', { class: 'cx-srv-sub' },
             guest ? 'Reading as a guest' : status !== 'ready' ? h('span', { class: 'cx-srv-wait', text: status === 'waking' ? 'Connecting…' : status === 'asleep' ? 'Napping' : 'Offline' })
               : h('span', { class: 'cx-srv-on' }, h('i', { 'aria-hidden': 'true' }), online + ' online'),
@@ -126,11 +126,12 @@ export function mountChannels(el, { onPick, onManage, onTools, onMe, onSettings,
           const groups = groupSidebar({ channels: shown, categories, collapsed, current, roster, unread, guest, showEmpty: canManage && !guest });
           const ctx = { roster, vs, people };
           const kids = [];
+          if (ribbon && groups.length && !groups[0].category) kids.push(h('div', { class: 'cx-cat-label', text: guest ? 'Public channels' : 'Channels' }));
           for (const g of groups) {
             if (g.category) kids.push(catHead(g, canManage && !guest));
             for (const c of g.channels) kids.push(...(c.kind === 'voice' ? voiceRows(c, ctx) : [row(c, { current, unread, guest })]));
           }
-          if (guest) kids.push(h('div', { class: 'cx-guest-more' }, h('span', { text: 'General, the game channels and DMs open up when you log in.' })));
+          if (guest && !ribbon) kids.push(h('div', { class: 'cx-guest-more' }, h('span', { text: 'General, the game channels and DMs open up when you log in.' })));
           list.replaceChildren(...kids);
         }
       }

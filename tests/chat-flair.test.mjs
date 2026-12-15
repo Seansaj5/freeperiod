@@ -351,3 +351,39 @@ test('the new effects (tendrils, goo, inferno) run 12 s at card and tile sizes a
     }
   } finally { globalThis.document = had; }
 });
+
+test('only the stored owner role with the matching accent gets the armored circuit and emerald storm', () => {
+  const special = { role: 'owner', accent: '#64ffad' };
+  const ordinary = frameMarkup('circuit');
+  const armor = frameMarkup('circuit', special);
+  const storm = (opts) => effectMaker('lightning')(() => .5, opts);
+  assert.notEqual(armor, ordinary);
+  assert.match(armor, /fp-armor/);
+  assert.doesNotMatch(armor, /NaN|undefined|Infinity|\[object/);
+  const ids = [...armor.matchAll(/ id="([^"]+)"/g)].map((x) => x[1]);
+  assert.ok(ids.every((id) => id.startsWith('@@')));
+  for (const [, ref] of armor.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(ref));
+  for (const role of ['guest', 'member', 'mod', 'admin', 'Owner', 'owner ', '', null, undefined]) {
+    const fake = { ...special, role, username: 'owner', display_name: 'owner', is_mod: true, owner: true };
+    assert.equal(frameMarkup('circuit', fake), ordinary);
+    assert.equal(storm(fake).fps, storm().fps);
+  }
+  assert.equal(frameMarkup('circuit', { ...special, accent: '#64ffaa' }), ordinary);
+  assert.equal(storm({ ...special, accent: '#64ffaa' }).fps, storm().fps);
+  assert.equal(frameMarkup('lightning', special), frameMarkup('lightning'));
+  assert.equal(storm(special).fps, 30);
+  const had = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => fakeCtx().ctx }) };
+  try {
+    for (const [w, h] of [[340, 530], [140, 86], [40, 40]]) {
+      const fx = storm(special), { ctx, calls } = fakeCtx();
+      fx.init(w, h);
+      for (let i = 0; i < 180; i++) {
+        fx.step(1 / 30, i / 30);
+        if (!(i % 10)) fx.draw(ctx, w, h, i / 30);
+      }
+      fx.still(6); fx.draw(ctx, w, h, 6);
+      assert.ok(calls.n > 500);
+    }
+  } finally { globalThis.document = had; }
+});

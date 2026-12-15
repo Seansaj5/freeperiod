@@ -116,6 +116,39 @@ function myChat() {
   return u && p && typeof p.username === 'string' && p.username.toLowerCase() === u.username.toLowerCase() ? p : null;
 }
 
+// The profile page can reuse the account chip's authenticated profile, including changes from either editor.
+export function onAccountProfile(fn) {
+  const emit = () => fn(myChat(), chat.kit);
+  chatListeners.add(emit);
+  emit();
+  return () => chatListeners.delete(emit);
+}
+
+let editorOpening = false;
+export async function openAccountEditor() {
+  if (editorOpening) return;
+  const k = chat.kit, p = myChat();
+  const current = () => k && p && k.client.chatState() === 'ready' && k.client.me()?.id === p.id && myChat()?.id === p.id;
+  if (!current()) return toast('Your profile is still connecting. Try again in a moment.', 'err');
+  editorOpening = true;
+  try {
+    const [{ openProfileEditor }, blockedIds] = await Promise.all([import('./chat/views/profile-editor.js'), k.data.listBlocks().catch(() => [])]);
+    const blocked = (await Promise.all((blockedIds || []).slice(0, 50).map((id) => k.data.getProfile(id).catch(() => null)))).filter(Boolean);
+    if (!current()) return;
+    const editor = openProfileEditor({
+      me: myChat,
+      blockedProfiles: () => blocked,
+      unblock: async (id) => { await k.data.block(id, false); const i = blocked.findIndex((b) => b.id === id); if (i >= 0) blocked.splice(i, 1); },
+      applyProfile: (row) => { if (current() && row?.id === p.id) { readSeq++; chat.profile = row; chatChanged(); } },
+    });
+    if (editor) {
+      const off = session.onChange(() => { if (!current()) editor.close(); });
+      editor.signal.addEventListener('abort', off, { once: true });
+    }
+  } catch { toast('Couldn’t open the editor. Try it in Messages.', 'err'); }
+  finally { editorOpening = false; }
+}
+
 // ---------- the chip ----------
 function chipFace(user) {
   const st = streakNow();
@@ -270,7 +303,7 @@ export function mountAccount(el, { live = !!(document.body && document.body.clas
       const mine = pop;
       import('./chat/effects.js').then((fx) => {
         if (pop !== mine || !head.isConnected) return;
-        try { mine.fx = fx.mountEffect(head, p.effect, { accent: chat.kit.flair.isHex(p.name_color) ? p.name_color : undefined }); } catch { /* no effect */ }
+        try { mine.fx = fx.mountEffect(head, p.effect, { role: p.role, accent: chat.kit.flair.isHex(p.name_color) ? p.name_color : undefined }); } catch { /* no effect */ }
       }).catch(() => {});
     }
     pop.el.replaceChildren(...[
@@ -335,20 +368,9 @@ export function mountAccount(el, { live = !!(document.body && document.body.clas
           h('button', { type: 'button', class: 'fp-btn fp-me-save', onclick: () => save(emoji, text.value) }, 'Save'))));
     text.focus();
   }
-  async function openEditor() {
-    const k = chat.kit, p = myChat();
-    if (!k || !p) return;
+  function openEditor() {
     closeCard({ focus: false });
-    try {
-      const [{ openProfileEditor }, blockedIds] = await Promise.all([import('./chat/views/profile-editor.js'), k.data.listBlocks().catch(() => [])]);
-      const blocked = (await Promise.all((blockedIds || []).slice(0, 50).map((id) => k.data.getProfile(id).catch(() => null)))).filter(Boolean);
-      openProfileEditor({
-        me: () => myChat() || p,
-        blockedProfiles: () => blocked,
-        unblock: async (id) => { await k.data.block(id, false); const i = blocked.findIndex((b) => b.id === id); if (i >= 0) blocked.splice(i, 1); },
-        applyProfile: (row) => { if (row) { chat.profile = row; chatChanged(); } },
-      });
-    } catch { toast('Couldn’t open the editor. Try it in Messages.', 'err'); }
+    openAccountEditor();
   }
   function openCard() {
     if (pop || !session.getUser()) return;

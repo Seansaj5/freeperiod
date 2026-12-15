@@ -1,3 +1,7 @@
+@import url("fp/chat/messages-design.css");
+@import url("fp/chat/message-dates.css");
+@import url("fp/chat/profile-studio.css");
+
 /* Free Period chat: the Messages page (chat.html), the chat app (.cx, also used by the play-page overlay) and the home
    header Messages button. Same near-black + lime/cyan look as style.css / ui.css (loaded after them).
    No backdrop-filter on anything that scrolls. */

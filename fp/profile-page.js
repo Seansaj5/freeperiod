@@ -8,14 +8,14 @@ import { startTrophies, onTrophies, trophyMedal } from './trophy-data.js';
 import { chatConfigured, chatKit, chatReady, pickProfile } from './chat-profile.js';
 import { h, fmtTime } from './ui.js';
 import { icon } from './icons.js';
-import { openAuthSheet } from './account-ui.js';
+import { openAuthSheet, openAccountEditor, onAccountProfile } from './account-ui.js';
 
 mountShell();
 const root = document.getElementById('pf-root');
 const GAMES = Array.isArray(window.GAMES) ? window.GAMES : [];
 const num = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0);
 const fmt = (v) => num(v).toLocaleString('en-US');
-let offTrophies = null;
+let offTrophies = null, offProfile = null, stopCard = null;
 let target = new URLSearchParams(location.search).get('u') || '';
 const isMe = () => !!session.getUser() && target.toLowerCase() === session.getUser().username.toLowerCase();
 
@@ -58,9 +58,13 @@ function card(p, chat, kit) {
       chat && chat.about ? h('p', { class: 'pf-about', text: chat.about }) : null,
       h('div', { class: 'pf-chips' }, chips),
       h('div', { class: 'pf-actions' },
-        isMe() && chatConfigured() ? h('a', { class: 'fp-mini', href: 'chat.html' }, 'Edit in Messages') : null,
+        isMe() && chat && kit ? h('button', { class: 'fp-mini', type: 'button', onclick: openAccountEditor }, icon('edit'), 'Edit profile') : null,
         h('button', { type: 'button', class: 'fp-mini', onclick: copyLink }, 'Copy link'))));
-  if (chat && kit && chat.effect) import('./chat/effects.js').then((fx) => { try { fx.mountEffect(el, chat.effect, { accent: kit.flair.isHex(chat.name_color) ? chat.name_color : undefined }); } catch { /* no effect */ } }).catch(() => {});
+  let effect = null, disposed = false;
+  stopCard = () => { disposed = true; effect?.stop(); kit?.common.stopFrames(el); };
+  if (chat && kit && chat.effect) import('./chat/effects.js').then((fx) => {
+    if (!disposed) effect = fx.mountEffect(el, chat.effect, { role: chat.role, accent: kit.flair.isHex(chat.name_color) ? chat.name_color : undefined });
+  }).catch(() => {});
   return el;
 }
 async function copyLink() {
@@ -102,6 +106,9 @@ function meSecs() {
 let seq = 0;
 async function load() {
   const my = ++seq;
+  offProfile?.(); offProfile = null;
+  offTrophies?.(); offTrophies = null;
+  stopCard?.(); stopCard = null;
   if (!target) {
     const u = session.getUser();
     if (u) { target = u.username; history.replaceState(null, '', 'profile.html?u=' + encodeURIComponent(target)); }
@@ -132,6 +139,14 @@ async function load() {
     root.replaceChildren(h('div', { class: 'pf', style: side ? null : 'grid-template-columns:minmax(0,380px);justify-content:center' }, card(p, chat, kit), side));
   };
   draw(null, null);
+  if (isMe()) {
+    offProfile = onAccountProfile((chat, kit) => {
+      if (my !== seq || !isMe()) return;
+      stopCard?.();
+      root.querySelector('.pf-card')?.replaceWith(card(p, chat, kit));
+    });
+    return;
+  }
   // the chat profile (members only, decided by the database); the page is already up without it
   if (!chatConfigured() || !session.getToken()) return;
   try {

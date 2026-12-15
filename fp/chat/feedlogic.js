@@ -40,3 +40,32 @@ export function capWindow(msgs, max, trimNewest, keepId = null) {
   const gone = new Set(dropped);
   return { keep: msgs.filter((m) => !gone.has(m)), dropped: trimNewest ? dropped.reverse() : dropped };
 }
+
+// Use the reader's calendar throughout (including the date picker). An ISO timestamp's
+// first ten characters describe the UTC date, which can differ from the local one.
+export function dayKey(t) {
+  const d = t instanceof Date ? t : new Date(t);
+  return [String(d.getFullYear()).padStart(4, '0'), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+}
+
+// A local day can have 23 or 25 hours. Advance the calendar, not the timestamp.
+export function dayRange(key) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const start = new Date(key + 'T00:00:00');
+  if (dayKey(start) !== key) return null;
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
+export function relativeDay(t, now = new Date()) {
+  const key = dayKey(t);
+  if (key === dayKey(now)) return 'Today';
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  return key === dayKey(yesterday) ? 'Yesterday' : '';
+}
+
+// Extra headers at midnight and the unread boundary keep the next sender identifiable.
+export function groupWithPrevious(a, b, blocked = false) {
+  return !!a && !blocked && !a.failed && !b.reply_to && a.author_id === b.author_id
+    && b._t >= a._t && b._t - a._t < 5 * 60e3 && dayKey(a._t) === dayKey(b._t);
+}

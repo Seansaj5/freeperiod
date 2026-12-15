@@ -12,10 +12,17 @@ export function mountRail(el, { onServer, onDMs, onFriends, homeLink = true } = 
   };
   const dms = make('dms', 'Direct messages', icon('chat'), () => onDMs && onDMs());
   const friends = make('friends', 'Friends', icon('users'), () => onFriends && onFriends());
-  const server = make('server', 'Free Period server', bellLogo('cx-rail-bell'), () => onServer && onServer());
+  const server = make('server', 'Free Period server', homeLink ? h('img', { src: 'favicon.svg?v=wave1', width: 32, height: 24, alt: '' }) : bellLogo('cx-rail-bell'), () => onServer && onServer());
   el.classList.add('cx-rail');
   el.setAttribute('aria-label', 'Chats');
-  el.replaceChildren(...[dms, friends, h('span', { class: 'cx-rail-sep', 'aria-hidden': 'true' }), server,
+  const separator = h('span', { class: 'cx-rail-sep', 'aria-hidden': 'true' });
+  if (homeLink) {
+    for (const [button, label] of [[server, 'Server'], [dms, 'DMs'], [friends, 'Friends']]) {
+      button.append(h('span', { class: 'cx-rail-label', text: label, 'aria-hidden': 'true' }));
+    }
+  }
+  const tabs = homeLink ? [server, separator, dms, friends] : [dms, friends, separator, server];
+  el.replaceChildren(...[...tabs,
     homeLink ? h('a', { class: 'cx-rail-btn home', href: './', title: 'Back to the games', 'aria-label': 'Back to the games' },
       h('span', { class: 'cx-rail-pip', 'aria-hidden': 'true' }), icon('games')) : null].filter(Boolean));
 

@@ -13,6 +13,7 @@
 import { getChat, me as sessionMe } from './client.js';
 import { planUpload, reencode as reencodePicture } from './media.js';
 import { GRANTED_BADGES } from './flair.js';
+import { dayRange } from './feedlogic.js';
 
 // ---------- errors ----------
 export class ChatError extends Error {
@@ -160,12 +161,37 @@ export async function listChannels() {
   return check(await sb().from('channels').select('*').order('position').order('id'));
 }
 
-export async function loadMessages(target, { before, limit = 50 } = {}) {
-  let q = sb().from('messages').select(MSG_SELECT);
-  q = target && target.dm ? q.eq('dm_id', target.dm) : q.eq('channel_id', target && target.channel);
+function inConversation(target, fields) {
+  if (!target || (!target.dm && target.channel == null)) throw fail('not_allowed');
+  const q = sb().from('messages').select(fields);
+  return target.dm ? q.eq('dm_id', target.dm) : q.eq('channel_id', target.channel);
+}
+
+// fromId includes the requested row and its immediate successors, even deep in history.
+export async function loadMessages(target, { before, fromId, limit = 50 } = {}) {
+  let q = inConversation(target, MSG_SELECT);
   if (before != null) q = q.lt('id', before);
-  const rows = check(await q.order('id', { ascending: false }).limit(Math.max(1, Math.min(100, limit | 0 || 50))));
-  return (rows || []).reverse().map(present);
+  if (fromId != null) q = q.gte('id', fromId);
+  const rows = check(await q.order('id', { ascending: fromId != null }).limit(Math.max(1, Math.min(100, limit | 0 || 50)))) || [];
+  return (fromId != null ? rows : rows.reverse()).map(present);
+}
+
+// Search uses the same signed-in (or guest) client, RLS and conversation scope as the feed.
+// Page on the unfiltered IDs so even a whole page of blocked authors can be skipped.
+export async function searchMessages(target, { text = '', date = '', before, isBlocked = () => false } = {}) {
+  const term = String(text).trim().slice(0, 200);
+  const range = date ? dayRange(date) : null;
+  if ((date && !range) || (!date && !term)) return { items: [], before: null };
+  let q = inConversation(target, 'id, author_id, created_at, body, deleted, ' + AUTHOR).eq('deleted', false);
+  if (range) q = q.gte('created_at', range.start).lt('created_at', range.end);
+  // PostgREST treats * as a wildcard. Use a single-character match there and check it literally below.
+  if (term) q = q.ilike('body', '%' + likeSafe(term).replace(/\*/g, '_') + '%');
+  if (before != null) q = q.lt('id', before);
+  const rows = check(await q.order('id', { ascending: false }).limit(26)) || [];
+  const page = rows.slice(0, 25);
+  const items = page.filter((m) => !m.deleted && !isBlocked(m.author_id)
+    && (!term.includes('*') || String(m.body || '').toLowerCase().includes(term.toLowerCase())));
+  return { items, before: rows.length > page.length ? page[page.length - 1].id : null };
 }
 
 // The pinned messages of a conversation, newest first (staff pin in channels, anyone in a DM; RLS decides who reads).

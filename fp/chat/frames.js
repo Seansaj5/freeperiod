@@ -3,7 +3,7 @@
 // The frame box is the avatar box grown 15% on every side; inside each SVG the avatar is the circle (50,50) r 50.
 // Animations run only on transform/opacity of whole layers where possible (cheap on Chromebooks), pause off-screen
 // (one shared IntersectionObserver) and stay still with prefers-reduced-motion (each frame's still pose is its base style).
-import { FRAMES } from './flair.js';
+import { FRAMES, isSovereign } from './flair.js';
 
 const C = 50;
 const n2 = (v) => Math.round(v * 100) / 100;
@@ -186,6 +186,50 @@ const L = (cls, body, defs = '') =>
   `<svg class="fl ${cls}" viewBox="-15 -15 130 130" aria-hidden="true" focusable="false">${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
 
 const LIME = '#c6ff3d', CYAN = '#3de0ff';
+
+// Emerald Sovereign: beveled chrome plates shelter the rotating conductor. The four
+// jewel mounts stay aligned to the avatar and the facets catch light independently.
+function emeraldArmor() {
+  const chrome = `<linearGradient id="@@steel" x1="12%" y1="4%" x2="76%" y2="96%">
+    <stop stop-color="#effff6"/><stop offset=".16" stop-color="#96b9ae"/>
+    <stop offset=".34" stop-color="#344e4d"/><stop offset=".48" stop-color="#d8ece5"/>
+    <stop offset=".53" stop-color="#67817e"/><stop offset=".59" stop-color="#233938"/>
+    <stop offset=".8" stop-color="#a4c1be"/><stop offset="1" stop-color="#26373d"/>
+  </linearGradient>
+  <linearGradient id="@@brass" x2="0" y2="1"><stop stop-color="#fff2bd"/><stop offset=".38" stop-color="#ca993a"/>
+    <stop offset=".65" stop-color="#76521e"/><stop offset="1" stop-color="#ffea95"/></linearGradient>`;
+  const band = (angle) => {
+    const a = angle - 17, b = angle + 17;
+    return arc(59, a, b) + `L${pt(P(55, b + 2))}A55 55 0 0 0 ${pt(P(55, a - 2))}Z`;
+  };
+  let plates = '', ridge = '', detail = '', gems = '', sparkles = '';
+  for (let i = 0; i < 8; i++) {
+    const a = 22.5 + 45 * i;
+    plates += band(a);
+    ridge += arc(58.8, a - 13, a + 13);
+    detail += arc(57.3, a - 10, a + 10);
+  }
+  for (let i = 0; i < 4; i++) {
+    gems += `<g transform="rotate(${90 * i} 50 50)">
+      <path d="M29 -7L42 -8L50 -14L58 -8L71 -7L58 -3L50 4L42 -3Z" fill="url(#@@steel)" stroke="#102626" stroke-width="1.2"/>
+      <path d="M29 -7L42 -8L50 -14L58 -8L71 -7L57 -6L50 -10L43 -6Z" fill="#e7fff4"/>
+      <path d="M50 -14L58 -7L50 4L42 -7Z" fill="url(#@@brass)" stroke="#3b311b" stroke-width=".6"/>
+      <path d="M50 -11L55 -6L50 1L45 -6Z" fill="#004635"/>
+      <path d="M50 -10L54 -6L50 -4L46 -6Z" fill="#69ffbb"/>
+      <path d="M50 -4L54 -6L50 0Z" fill="#14b675"/>
+      <path d="M50 -10L50 -4L46 -6Z" fill="#e8ffce"/>
+    </g>`;
+    const [x, y] = P(56.5, 90 * i - 91);
+    sparkles += `<path class="fp-jewel-glint fb" style="animation-delay:${-i * 1.3}s" d="${glint(x, y, 5)}" fill="#ffffd5"/>`;
+  }
+  const light = [0, 180].map((a) => trail(51.8, a - 75, a, '#dcffee', 2, 9)).join('');
+  return L('fp-armor', ring(54, '#09261e', 10) + ring(51.8, '#0ac273', 3) + ring(49.8, '#c6ffd7', .8) +
+    `<path d="${plates}" fill="url(#@@steel)" stroke="#0a1d21" stroke-width=".8"/>` +
+    `<path d="${ridge}" fill="none" stroke="#deffef" stroke-width=".75"/>` +
+    `<path class="d" d="${detail}" fill="none" stroke="#244e4b" stroke-width=".85"/>` +
+    ring(54.3, 'url(#@@brass)', 1.2) + gems, chrome) +
+    L('l2', light) + L('d fp-gleam', sparkles);
+}
 
 // Each builder returns the frame's markup (a stack of <svg> layers). '@@' becomes a unique id prefix per mount.
 const BUILD = {
@@ -680,10 +724,12 @@ const markup = new Map();
 let uid = 0;
 
 /** The raw markup of frame `id` ('@@' marks where mountFrame puts a unique id prefix), or null for an unknown id. */
-export function frameMarkup(id) {
+export function frameMarkup(id, opts) {
   if (!FRAMES.includes(id) || !Object.prototype.hasOwnProperty.call(BUILD, id)) return null;
-  if (!markup.has(id)) markup.set(id, BUILD[id]());
-  return markup.get(id);
+  const armor = id === 'circuit' && isSovereign(opts);
+  const key = armor ? 'circuit:sovereign' : id;
+  if (!markup.has(key)) markup.set(key, armor ? emeraldArmor() : BUILD[id]());
+  return markup.get(key);
 }
 let io = null;
 
@@ -700,6 +746,7 @@ function observer() {
 
 /**
  * Puts frame `id` over the avatar element `el` (replacing any frame it had). null / unknown id just removes the frame.
+ * opts.accent and opts.role come from the displayed profile.
  * opts.size: avatar size in px (default: measured); opts.motion: 'auto' (default), 'hover' (still until the avatar is
  * hovered or the frame has .is-hot) or 'off' (always still).
  * @returns {{ el: HTMLElement|null, stop(): void }}
@@ -707,7 +754,7 @@ function observer() {
 export function mountFrame(el, id, opts = {}) {
   const old = el.querySelector(':scope > .fp-frame');
   if (old && old._fpStop) old._fpStop();
-  const art = frameMarkup(id);
+  const art = frameMarkup(id, opts);
   if (art === null) { el.classList.remove('fp-has-frame'); return { el: null, stop() {} }; }
   const root = document.createElement('span');
   root.className = 'fp-frame';

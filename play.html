@@ -169,6 +169,27 @@
   </button>
 
   <script src="games.js?v=wave1"></script>
-  <script type="module" src="fp/play.js?v=wave1"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "./fp/chat/data.js": "./fp/chat/data.js?v=messages1",
+        "./fp/account-ui.js": "./fp/account-ui.js?v=messages1",
+        "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages1",
+        "./fp/chat/app.js": "./fp/chat/app.js?v=messages1",
+        "./fp/chat/frames.js": "./fp/chat/frames.js?v=messages1",
+        "./fp/chat/effects.js": "./fp/chat/effects.js?v=messages1",
+        "./fp/chat/flair.js": "./fp/chat/flair.js?v=messages1",
+        "./fp/chat/feedlogic.js": "./fp/chat/feedlogic.js?v=messages1",
+        "./fp/chat/views/rail.js": "./fp/chat/views/rail.js?v=messages1",
+        "./fp/chat/views/channels.js": "./fp/chat/views/channels.js?v=messages1",
+        "./fp/chat/views/messages.js": "./fp/chat/views/messages.js?v=messages1",
+        "./fp/chat/views/common.js": "./fp/chat/views/common.js?v=messages1",
+        "./fp/chat/views/profile-editor.js": "./fp/chat/views/profile-editor.js?v=messages1",
+        "./fp/chat/views/profile-card.js": "./fp/chat/views/profile-card.js?v=messages1",
+        "./fp/chat/overlay.js": "./fp/chat/overlay.js?v=messages1"
+      }
+    }
+  </script>
+  <script type="module" src="fp/play.js?v=messages1"></script>
 </body>
 </html>

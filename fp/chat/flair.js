@@ -14,6 +14,10 @@ export const EFFECTS = Object.freeze(['sparkles', 'snow', 'embers', 'glitch', 's
   'tendrils', 'goo', 'inferno']);
 /** The symbiote set's profile effects (living black goo) take the name color as their accent; its frames come in colors. */
 export const SYMBIOTE_EFFECTS = Object.freeze(['tendrils', 'goo']);
+
+// Resolve against the displayed profile's server-written role, never the viewer or a display name.
+// The public circuit and lightning IDs alone always select the ordinary artwork.
+export const isSovereign = (opts) => opts?.role === 'owner' && opts.accent === '#64ffad';
 /**
  * Earned flair: worn only once unlocked by a daily login streak. The Bing Ball server writes earned ids into
  * game_stats.flair (members can't write game_stats) and the database refuses equipping one that isn't there

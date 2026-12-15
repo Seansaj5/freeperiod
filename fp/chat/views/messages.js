@@ -8,10 +8,10 @@ import { loadMessages, react as sendReact, editMessage, deleteMessage, pin as pi
 import { QUICK_REACTIONS, emojiName } from '../emoji-data.js';
 import { stopFrames, icon, avatar, nameEl, nameOf, roleMark, hotOnHover, timeShort, fullStamp, dayKey, dayLabel, mediaSrc, finePointer } from './common.js';
 import { openEmojiPicker, closeEmojiPicker } from './emoji-picker.js';
-import { CAP, matchTemp, splitPending, capWindow } from '../feedlogic.js';
+import { CAP, matchTemp, splitPending, capWindow, groupWithPrevious } from '../feedlogic.js';
+import { messageSearch } from './message-search.js';
 
 const PAGE = 50;
-const GROUP_MS = 5 * 60e3;
 const tkey = (t) => (t.dm ? 'd:' + t.dm : 'c:' + t.channel);
 const JUMBO = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|️|‍|⃣|[#*0-9]|\s)+$/u;
 const err = (e) => { try { return dataError(e) || 'Something went wrong'; } catch { return 'Something went wrong'; } };
@@ -46,6 +46,25 @@ export function mountMessages(el, ctx) {
   // The live member list first (name, flair and role changes show on old messages too), then the row's own join.
   const authorOf = (m) => ctx.profile(m.author_id) || m.author || { id: m.author_id, username: 'someone' };
   const sortKey = (a, b) => a._t - b._t || (Number(a.id) || 0) - (Number(b.id) || 0);
+
+  const search = messageSearch(el, { target: () => store?.target, isBlocked: ctx.isBlocked, authorOf, jump: goTo });
+  let navigation = 0;
+  let dayTimer, today = dayKey(Date.now());
+  function syncDay() {
+    clearTimeout(dayTimer);
+    const now = new Date(), key = dayKey(now);
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    dayTimer = setTimeout(syncDay, next - now + 50);
+    if (today === key) return;
+    today = key;
+    // Update in place: preserve focus, editing and the user's position in the log.
+    for (const d of days.values()) {
+      const time = d.querySelector('time');
+      time.textContent = dayLabel(Number(d.dataset.stamp), now);
+    }
+  }
+  syncDay();
+  document.addEventListener('visibilitychange', syncDay);
 
   // ---------- data ----------
   function norm(m) {
@@ -108,11 +127,19 @@ export function mountMessages(el, ctx) {
   async function reloadLatest(s) {
     if (!s || s.reloading) return;
     s.reloading = true;
+    const windowIds = s.ids;
     let got;
-    try { got = await loadMessages(s.target, { limit: PAGE }); } catch { s.reloading = false; return; }
+    try { got = await loadMessages(s.target, { limit: PAGE }); }
+    catch {
+      if (windowIds !== s.ids) return;
+      s.reloading = false;
+      if (store === s) { stick = false; drawJump(); toast('Couldn’t load recent messages', 'err'); }
+      return;
+    }
+    if (windowIds !== s.ids) return;
     s.reloading = false;
     if (!Array.isArray(got)) return;
-    s.msgs = []; s.ids.clear();
+    s.msgs = []; s.ids = new Map(); s.loading = false; s.olderErr = false;
     addAll(s, got);
     s.hasMore = got.length >= PAGE; s.newerCut = false; s.unseen = 0;
     if (s === store) { paint(); toBottom(); ctx.onRead && ctx.onRead(s.target); }
@@ -121,6 +148,7 @@ export function mountMessages(el, ctx) {
   // ---------- scroll ----------
   const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90;
   function toBottom(smooth) {
+    if (store?.newerCut) { reloadLatest(store); return; }
     stick = true;
     if (smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches) scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
     else scroller.scrollTop = scroller.scrollHeight;
@@ -147,10 +175,11 @@ export function mountMessages(el, ctx) {
     const s = store;
     if (!s || s.loading || !s.hasMore) return;
     s.loading = true; s.olderErr = false; paintTop();
-    const oldest = s.msgs[0];
+    const oldest = s.msgs[0], windowIds = s.ids;
     let got;
     try { got = await loadMessages(s.target, { before: oldest ? oldest.id : undefined, limit: PAGE }); }
-    catch { s.loading = false; s.olderErr = true; if (s === store) paintTop(); return; }
+    catch { if (windowIds !== s.ids) return; s.loading = false; s.olderErr = true; if (s === store) paintTop(); return; }
+    if (windowIds !== s.ids) return;
     s.loading = false;
     got = Array.isArray(got) ? got : [];
     if (got.length < PAGE) s.hasMore = false;
@@ -199,31 +228,44 @@ export function mountMessages(el, ctx) {
     const fresh = topNode(store);
     if (first && (first.classList.contains('cx-older') || first.classList.contains('cx-start'))) first.replaceWith(fresh); else list.prepend(fresh);
   }
-  function canGroup(a, b) {
-    return !!a && a.author_id === b.author_id && b._t - a._t < GROUP_MS && !b.reply_to && !a.failed
-      && ctx.isBlocked(a.author_id) === ctx.isBlocked(b.author_id) && !ctx.isBlocked(b.author_id);
-  }
-  function dayDivider(t) {
-    const k = dayKey(t);
-    let d = days.get(k);
-    const label = dayLabel(t);
-    if (!d || d._label !== label) { d = h('div', { class: 'cx-daydiv', role: 'separator' }, h('span', { text: label })); d._label = label; days.set(k, d); }
+  function dayDivider(t, key) {
+    let d = days.get(key);
+    if (!d) {
+      const button = h('button', { type: 'button', class: 'cx-day-search', title: 'Find messages from this date',
+        'aria-expanded': 'false', onclick: (e) => search.open(e.currentTarget, key) },
+      icon('calendar'), h('time', { datetime: key, text: dayLabel(t) }));
+      d = h('div', { class: 'cx-daydiv', dataset: { stamp: t } }, button);
+      days.set(key, d);
+    }
     return d;
+  }
+  function timestamp(t, grouped) {
+    const date = new Date(t);
+    const exact = date.toLocaleString([], { dateStyle: 'full', timeStyle: 'long' });
+    const label = date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric',
+      year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+    return h('button', { class: 'cx-stamp', type: 'button', title: exact, 'aria-label': exact, onclick: () => toast(exact) },
+      h('time', { class: grouped ? 'cx-gtime' : 'cx-time', datetime: date.toISOString(), title: exact },
+        grouped ? null : h('span', { class: 'cx-stamp-date', text: label + ' · ' }), timeShort(t)));
   }
   function paint() {
     const s = store;
     if (!s) return;
     const nodes = [topNode(s)];
-    let prev = null;
-    for (const m of [...s.msgs, ...s.temps]) {
-      let grouped = canGroup(prev, m);
-      if (!prev || dayKey(prev._t) !== dayKey(m._t)) { nodes.push(dayDivider(m._t)); grouped = false; }
+    let prev = null, lastKey = '';
+    const ordered = s.temps.length ? [...s.msgs, ...s.temps].sort(sortKey) : s.msgs;
+    for (const m of ordered) {
+      const key = dayKey(m._t);
+      let grouped = groupWithPrevious(prev, m, ctx.isBlocked(m.author_id));
+      if (key !== lastKey) { nodes.push(dayDivider(m._t, key)); lastKey = key; }
       if (s.newFrom != null && m.id === s.newFrom) { nodes.push(newDiv); grouped = false; }
       nodes.push(rowEl(m, grouped));
       prev = m;
     }
     // Patch the list instead of replacing it: unchanged rows stay put (no re-announcing in the live log, less layout work).
     const keep = new Set(nodes);
+    for (const [key, d] of days) if (!keep.has(d)) days.delete(key);
+    search.refresh();
     for (const ch of [...list.children]) if (!keep.has(ch)) { stopFrames(ch); ch.remove(); }
     let at = list.firstChild;
     for (const n of nodes) { if (at === n) { at = at.nextSibling; continue; } list.insertBefore(n, at); }
@@ -260,14 +302,14 @@ export function mountMessages(el, ctx) {
     if (head && m.reply_to != null) row.append(replyRef(m));
     const gutter = h('div', { class: 'cx-gutter' });
     if (head) gutter.append(h('button', { type: 'button', class: 'cx-av-btn', 'aria-label': nameOf(a), onclick: (e) => ctx.onProfile && ctx.onProfile(a, e.currentTarget) }, avatar(a, { size: 40, frame: 'hover' })));
-    else gutter.append(h('time', { class: 'cx-gtime', datetime: new Date(m._t).toISOString(), title: fullStamp(m._t), text: timeShort(m._t) }));
+    else gutter.append(timestamp(m._t, true));
     const main = h('div', { class: 'cx-msg-main' });
     if (head) {
       const nm = nameEl(a, 'button', 'cx-name');
       nm.type = 'button';
       nm.addEventListener('click', () => ctx.onProfile && ctx.onProfile(a, nm));
       main.append(h('div', { class: 'cx-meta' }, nm, roleMark(a),
-        h('time', { class: 'cx-time', datetime: new Date(m._t).toISOString(), title: fullStamp(m._t), text: timeShort(m._t) }), // the day divider above says which day
+        timestamp(m._t, false),
         m.pinned ? h('span', { class: 'cx-pinned', title: 'Pinned' }, icon('pin'), 'Pinned') : null));
     } else if (m.pinned) main.append(h('span', { class: 'cx-pinned solo', title: 'Pinned' }, icon('pin'), 'Pinned'));
     main.append(bodyEl(m));
@@ -357,18 +399,50 @@ export function mountMessages(el, ctx) {
     const a = orig ? authorOf(orig) : null;
     const sn = snippet(orig);
     const blocked = orig && ctx.isBlocked(orig.author_id) && !revealed.has(orig.id);
-    return h('button', { type: 'button', class: 'cx-replyref', 'aria-label': 'Jump to the message this replies to', onclick: () => orig && jumpTo(orig.id ?? m.reply_to) },
+    return h('button', { type: 'button', class: 'cx-replyref', 'aria-label': 'Jump to the message this replies to', onclick: () => goTo(m.reply_to) },
       h('span', { class: 'cx-rr-line', 'aria-hidden': 'true' }),
       a && !blocked ? avatar(a, { size: 16 }) : h('span', { class: 'cx-rr-q' }, icon('reply')),
       a && !blocked ? nameEl(a, 'span', 'cx-rr-name') : null,
       sn.pic && !blocked ? icon('image', 'cx-rr-pic') : null,
       h('span', { class: 'cx-rr-text' + (sn.muted || blocked ? ' muted' : ''), text: blocked ? 'Blocked message' : sn.text }));
   }
-  function jumpTo(id) {
+  // Load both sides of a distant result directly. The two halves include the original
+  // context, so search never inserts disconnected matches into the current timeline.
+  async function goTo(id, active = () => true) {
+    const s = store, request = ++navigation;
+    if (!s?.loaded) return false;
+    const current = () => request === navigation && store === s && active();
+    if (!s.ids.has(id)) {
+      if (editing != null) { toast('Finish editing before jumping to older messages.'); return false; }
+      const limit = PAGE;
+      let older, newer;
+      try {
+        [older, newer] = await Promise.all([
+          loadMessages(s.target, { before: id, limit }),
+          loadMessages(s.target, { fromId: id, limit }),
+        ]);
+      } catch {
+        if (current()) toast('Couldn’t open that message. Try again.', 'err');
+        return false;
+      }
+      if (!current()) return false;
+      if (!newer.length || String(newer[0].id) !== String(id)) { toast('That message isn’t in this chat any more'); return false; }
+      // In-flight page requests are tied to the previous id map and cannot overwrite this window.
+      s.msgs = []; s.ids = new Map(); s.loading = false; s.reloading = false; s.olderErr = false;
+      s.hasMore = older.length === limit;
+      s.newerCut = newer.length === limit;
+      addAll(s, [...older, ...newer]);
+      stick = false;
+      paint();
+    }
     const row = list.querySelector('[data-mid="' + CSS.escape(String(id)) + '"]');
-    if (!row) { toast('That message is further back. Scroll up to find it.'); return; }
-    row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (!row) { toast('That message isn’t in this chat any more'); return false; }
+    row.scrollIntoView({ block: 'center', behavior: 'instant' });
+    stick = nearBottom() && !s.newerCut;
+    drawJump();
     row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+    scroller.focus({ preventScroll: true });
+    return true;
   }
 
   function attsEl(m) {
@@ -552,6 +626,7 @@ export function mountMessages(el, ctx) {
   const api = {
     // Show a conversation. unread: how many unread it had (for the "New" divider).
     async open(target, channel, { unread = 0 } = {}) {
+      navigation++; search.close(false);
       if (store) store.scroll = stick ? null : scroller.scrollTop;
       const key = tkey(target);
       let s = stores.get(key);
@@ -600,17 +675,11 @@ export function mountMessages(el, ctx) {
       if (s.hasMore && scroller.scrollHeight <= scroller.clientHeight + 40) loadOlder();
     },
     current: () => (store ? store.target : null),
-    async jumpTo(id, tries = 8) {
-      for (let i = 0; i <= tries; i++) {
-        if (store && store.ids.has(id)) { requestAnimationFrame(() => jumpTo(id)); return true; }
-        if (!store || !store.loaded || !store.hasMore) break;
-        await loadOlder();
-      }
-      toast('That message isn’t in this chat any more');
-      return false;
-    },
+    jumpTo: (id) => goTo(id),
+    openSearch: (button) => search.open(button),
     atBottom: () => stick,
     waiting(kind) {
+      navigation++; search.close(false);
       store = null;
       jump.hidden = true;
       el.classList.add('waiting');
@@ -640,6 +709,7 @@ export function mountMessages(el, ctx) {
     },
     update(m) {
       if (!m || m.id == null) return;
+      if ('deleted' in m || 'body' in m) search.refresh(m);
       const [s, old] = find(m.id);
       if (!old) return;
       for (const k of ['body', 'edited_at', 'deleted', 'pinned', 'attachments', 'mentions_everyone']) if (k in m) old[k] = m[k];
@@ -725,9 +795,10 @@ export function mountMessages(el, ctx) {
     },
     repaint() { if (store) { const keep = stick; paint(); if (keep) scroller.scrollTop = scroller.scrollHeight; } },
     // The overlay closes: nothing of the feed stays open on top of the game.
-    closePopups() { if (closeLightbox) closeLightbox(); closeEmojiPicker(); },
+    closePopups() { search.close(false); if (closeLightbox) closeLightbox(); closeEmojiPicker(); },
     // Restart of the app's stores. Unsent messages of the signed-in account (uid) stay; anyone else's are cancelled. Returns how many were dropped.
     reset(uid = '') {
+      navigation++; search.close(false); days.clear(); revealed.clear();
       let dropped = 0;
       for (const arr of pendingByTarget.values()) {
         const { drop } = splitPending(arr, uid);
@@ -737,6 +808,9 @@ export function mountMessages(el, ctx) {
       return dropped;
     },
     destroy() {
+      navigation++; search.close(false); days.clear();
+      clearTimeout(dayTimer);
+      document.removeEventListener('visibilitychange', syncDay);
       if (feedRO) feedRO.disconnect();
       if (closeLightbox) closeLightbox();
       closeEmojiPicker();

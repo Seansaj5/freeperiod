@@ -67,7 +67,7 @@ export function mountChatOverlay(bar) {
 
   const loadMods = () => {
     if (!mods) {
-      mods = Promise.all([import('./client.js'), import('./data.js'), import('./unread.js'), import('./toast.js'), ensureCss('../../chat.css'), ensureCss('./overlay.css')])
+      mods = Promise.all([import('./client.js'), import('./data.js'), import('./unread.js'), import('./toast.js'), ensureCss('../../chat.css?v=messages1'), ensureCss('./overlay.css')])
         .then(([client, data, unread, toast]) => ({ client, data, unread, toast }));
       mods.catch(() => { mods = null; });
     }
@@ -208,7 +208,7 @@ export function mountChatOverlay(bar) {
     if (my !== epoch) return;
     if (app) app.resume();
     else {
-      const { mountChatApp } = await import('./app.js');
+      const { mountChatApp } = await import('./app.js?v=messages1');
       watchVoice();
       if (my !== epoch) return;
       if (!app) {

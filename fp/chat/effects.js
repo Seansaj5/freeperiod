@@ -3,7 +3,7 @@
 // One requestAnimationFrame loop per card; it stops while the card is off-screen (shared IntersectionObserver) and,
 // with prefers-reduced-motion, draws a single settled frame instead of animating. No blur filters: soft glows are
 // small pre-rendered gradient sprites drawn with drawImage.
-import { EFFECTS } from './flair.js';
+import { EFFECTS, isSovereign } from './flair.js';
 
 const TAU = Math.PI * 2;
 const AREA = 300 * 420; // densities are tuned for the 300 x 420 card and scale with its area
@@ -136,6 +136,153 @@ function dripPath(ctx, x, y0, len, r) {
   ctx.arc(x, cy, r, Math.atan2(-ay, -ax), Math.atan2(-ay, ax), true);
   ctx.bezierCurveTo(x + neck, y0 + len * 0.38, x + top * 0.35, y0 + Math.min(len * 0.12, r * 2), x + top, y0 - 4);
   ctx.closePath();
+}
+
+// Two engraved rings turn in opposite directions. Rasterize the fine ticks, facets
+// and intersecting squares once, including for the small effect picker.
+function sealLayer(inner) {
+  const key = inner ? 'seal-in' : 'seal-out';
+  if (sprites.has(key)) return sprites.get(key);
+  const c = canvas(256, 256), g = c.getContext('2d');
+  g.translate(128, 128);
+  g.strokeStyle = inner ? '#79ffbf' : '#ffdf84';
+  g.lineWidth = 2;
+  for (const r of inner ? [52, 92] : [99, 116]) {
+    g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+  }
+  if (inner) {
+    for (let i = 0; i < 2; i++) { g.strokeRect(-65, -65, 130, 130); g.rotate(TAU / 8); }
+    g.strokeStyle = '#ffe098'; g.lineWidth = 3;
+    for (let i = 0; i < 8; i++) {
+      g.beginPath(); g.moveTo(-6, -52); g.lineTo(0, -74); g.lineTo(6, -52); g.stroke();
+      g.rotate(TAU / 8);
+    }
+  } else {
+    g.fillStyle = '#ffe7a5';
+    for (let i = 0; i < 48; i++) {
+      if (i % 6 === 0) {
+        g.beginPath(); g.moveTo(0, -126); g.lineTo(7, -108); g.lineTo(0, -96); g.lineTo(-7, -108); g.closePath(); g.fill();
+      } else g.fillRect(-1.2, -113, 2.4, i % 3 === 0 ? 11 : 6);
+      g.rotate(TAU / 48);
+    }
+  }
+  sprites.set(key, c);
+  return c;
+}
+
+// The storm surrounds the banner and travels down the margins. No full-card
+// flashes: each fork grows, drifts and fades over its own lifetime.
+function emeraldStorm(rand) {
+  let wisps, motes, bolts, mask, x, y, radius, cap, scale, width, height;
+  function fork(ax, ay, bx, by, steps, spread) {
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+    let offset = 0;
+    return Array.from({ length: steps + 1 }, (_, i) => {
+      const u = i / steps, v = Math.sin(Math.PI * u) * Math.min(spread, len * .26);
+      offset = i === steps ? 0 : offset * .54 + (rand() - .5) * v;
+      return [ax + dx * u - dy / len * offset, ay + dy * u + dx / len * offset, v * .13, rand() * TAU];
+    });
+  }
+  function strike(w, h, side, born, edge) {
+    const left = side === 0, sign = left ? 1 : -1;
+    const end = side * w;
+    const ax = edge ? end : x - sign * radius * .85;
+    const ay = edge ? cap * .7 : y - radius * (.22 + .46 * rand());
+    const bx = edge ? end + sign * 7 * scale : end;
+    const by = edge ? h * (.57 + rand() * .4) : cap * (.04 + rand() * .35);
+    const line = fork(ax, ay, bx, by, 26, (edge ? 16 : 35) * scale);
+    const branches = [6, 12, 19].map((i) => {
+      const [a, b] = line[i];
+      return fork(a, b, a + (edge ? sign : -sign) * (8 + rand() * 28) * scale,
+        b + (rand() - .4) * 90 * scale, 9, scale * 12);
+    });
+    return { line, branches, side, born, edge, life: 1.8 + rand() * 1.2 };
+  }
+  function arcPath(g, points, t, progress) {
+    g.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length && i <= progress * points.length; i++) {
+      const [a, b, size, phase] = points[i];
+      g.lineTo(a + Math.sin(t * 6 + phase) * size, b + Math.cos(t * 7 + phase) * size);
+    }
+  }
+  return {
+    fps: 30,
+    init(w, h) {
+      width = w; height = h;
+      cap = Math.min(120, h * .88);
+      scale = Math.min(1.3, w / 310, cap / 100);
+      radius = Math.min(45, w * .155, cap * .44);
+      x = w * (h < 130 ? .64 : .82); y = cap * .49;
+      mask = null;
+      wisps = Array.from({ length: 14 }, (_, i) => ({ side: i % 2, speed: .045 + rand() * .06, start: rand(), curl: rand() * TAU }));
+      motes = Array.from({ length: 36 }, (_, i) => ({ side: i % 2, speed: .08 + rand() * .18, start: rand(), offset: rand(), r: .6 + rand() * 1.5 }));
+      bolts = [0, 1, 2, 3].map((i) => strike(w, h, i % 2, -.35 - i * .36, i >= 2));
+    },
+    step(dt, t) {
+      for (let i = 0; i < bolts.length; i++) {
+        const b = bolts[i];
+        if (t - b.born > b.life) bolts[i] = strike(width, height, b.side, t, b.edge);
+      }
+    },
+    still(t) { for (const b of bolts) b.born = t - b.life * .48; },
+    draw(g, w, h, t) {
+      const haze = glow('#00db82'), mint = glow('#8affc2', .08);
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      for (const p of wisps) {
+        const u = (p.start + t * p.speed) % 1, cy = (1.18 - u * 1.36) * h;
+        const edge = p.side * w, reach = (1 - p.side * 2) * scale * (20 + 14 * Math.sin(t * 1.2 + p.curl));
+        g.globalAlpha = .21 * Math.sin(u * Math.PI);
+        g.drawImage(haze, edge - 53 * scale, cy - 86 * scale, 106 * scale, 172 * scale);
+        g.beginPath(); g.moveTo(edge, cy);
+        g.bezierCurveTo(edge + reach, cy - 25 * scale, edge - reach / 2, cy - 52 * scale, edge + reach, cy - 92 * scale);
+        g.bezierCurveTo(edge - reach * .3, cy - 52 * scale, edge + reach * .8, cy - 26 * scale, edge, cy);
+        g.fillStyle = '#3affaa'; g.fill();
+      }
+      g.lineJoin = g.lineCap = 'round';
+      for (const b of bolts) {
+        const u = (t - b.born) / b.life;
+        const intensity = Math.sin(u * Math.PI) ** 2;
+        g.beginPath();
+        arcPath(g, b.line, t, Math.min(1, u * 5));
+        for (const branch of b.branches) arcPath(g, branch, t, Math.min(1, (u - .15) * 6));
+        for (const [width, power, color] of [[9, .15, '#00ff88'], [4, .38, '#1bff83'], [1.35, 1, '#daffe7']]) {
+          g.lineWidth = width * scale; g.globalAlpha = power * intensity; g.strokeStyle = color; g.stroke();
+        }
+      }
+      for (const p of motes) {
+        const u = (p.start + t * p.speed) % 1;
+        const a = p.side * w + (1 - p.side * 2) * (4 + 36 * p.offset + 5 * Math.sin(u * 10)) * scale;
+        const b = h * (1 - u), r = p.r * scale;
+        g.globalAlpha = Math.sin(u * Math.PI) ** 2;
+        g.drawImage(mint, a - 4 * r, b - 4 * r, 8 * r, 8 * r);
+        g.fillStyle = p.offset < .5 ? '#ffe096' : '#dcfff3'; g.fillRect(a, b, r, 2 * r);
+      }
+      g.save(); g.translate(x, y);
+      const r = radius * (1 + .025 * Math.sin(t * 1.6));
+      g.globalAlpha = .5; g.drawImage(haze, -1.5 * r, -1.5 * r, 3 * r, 3 * r);
+      g.rotate(t * .18); g.globalAlpha = .86;
+      g.drawImage(sealLayer(false), -r, -r, 2 * r, 2 * r);
+      g.rotate(-t * .46); g.globalAlpha = .76;
+      g.drawImage(sealLayer(true), -r, -r, 2 * r, 2 * r);
+      g.rotate(t * .86); g.globalAlpha = .96;
+      g.strokeStyle = '#fff8aa'; g.lineWidth = 1.4 * scale;
+      g.beginPath(); g.arc(0, 0, r * .91, -.8, 0); g.stroke();
+      starPath(g, r * .91, 0, 6 * scale, 0); g.fillStyle = '#fff8cc'; g.fill();
+      starPath(g, 0, 0, r * .33, t * .18); g.fillStyle = '#b6ffd5'; g.fill();
+      g.restore();
+      // Feather the entire center below the banner, including on public profile pages.
+      if (!mask) {
+        mask = g.createLinearGradient(0, 0, w, 0);
+        const stop = Math.min(.18, 24 / w);
+        mask.addColorStop(0, 'transparent'); mask.addColorStop(stop, '#000');
+        mask.addColorStop(1 - stop, '#000'); mask.addColorStop(1, 'transparent');
+      }
+      g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out';
+      g.fillStyle = mask; g.fillRect(0, cap, w, h - cap);
+      g.restore();
+    },
+  };
 }
 
 // ---- the effects: make(rand, opts) -> { fps?, init(w, h), step(dt, t), draw(ctx, w, h, t), still?(t) } ----
@@ -331,7 +478,8 @@ const MAKE = {
     };
   },
 
-  lightning(rand) {
+  lightning(rand, opts) {
+    if (isSovereign(opts)) return emeraldStorm(rand);
     let W = 0, H = 0, bolt = null, spark = null, next = 0.7, nextSpark = 0.3, sky = null;
     const zig = (x0, y0, x1, y1, depth, rough) => {
       let pts = [[x0, y0], [x1, y1]];
@@ -704,7 +852,7 @@ const motionQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefe
 
 /**
  * Lays profile effect `id` over `el` (the profile card), replacing any effect it had. null / unknown id removes it.
- * opts.seed fixes the random layout (screenshots, tests); opts.accent (#rrggbb) tints the symbiote effects' rim light.
+ * opts.seed fixes the random layout (screenshots, tests). opts.accent and opts.role belong to the displayed profile.
  * @returns {{ el: HTMLCanvasElement|null, stop(): void }}
  */
 export function mountEffect(el, id, opts = {}) {
@@ -718,7 +866,7 @@ export function mountEffect(el, id, opts = {}) {
   el.classList.add('fp-has-effect');
   el.append(cv);
   const ctx = cv.getContext('2d');
-  const fx = MAKE[id](seeded(opts.seed ?? Math.random() * 4294967296), { accent: opts.accent });
+  const fx = MAKE[id](seeded(opts.seed ?? Math.random() * 4294967296), { accent: opts.accent, role: opts.role });
   const mq = motionQuery();
   let W = 0, H = 0, dpr = 1, raf = 0, last = 0, t = 0, acc = 0, visible = true, stopped = false;
   let reduced = !!(mq && mq.matches);
