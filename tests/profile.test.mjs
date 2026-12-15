@@ -30,8 +30,9 @@ test('profile stats skip archived saves without changing their contents', () => 
 test('feedback lists current games and uses supported server categories', async () => {
   const { ABOUT, suggestionBody } = await import('../fp/suggest.js');
   const { LABELS } = await import('../fp/inbox.js');
-  assert.deepEqual(ABOUT.map(([name]) => name), ['Free Period', 'Close Call', 'Nova Party', 'New game idea']);
+  assert.deepEqual(ABOUT.map(([name]) => name), ['Free Period', 'Close Call', 'Nova Party', 'Brawl Period', 'New game idea']);
   assert.deepEqual(suggestionBody('fp-novaparty', 'more rounds'), { category: 'fp-site', text: '[Nova Party] more rounds' });
+  assert.deepEqual(suggestionBody('fp-brawlperiod', 'more stages'), { category: 'fp-site', text: '[Brawl Period] more stages' });
   assert.deepEqual(suggestionBody('fp-closecall', 'more cars'), { category: 'fp-closecall', text: 'more cars' });
   assert.equal(LABELS['fp-horrorexe'], 'Archived game');
 });

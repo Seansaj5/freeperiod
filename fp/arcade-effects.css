@@ -50,3 +50,7 @@
   .practice-keys button { font-size: 11px; }
   .practice-nova .practice-keys { grid-template-columns: repeat(3,minmax(0,1fr)) minmax(0,1.7fr); }
 }
+
+/* Match Brawl Period's pixel lettering and two player colors. */
+.pixel-title.brawl-title { color: #c4f53d; text-shadow: 0 .065em #629334, 0 .115em #182444; aspect-ratio: auto; }
+.pixel-title.brawl-title span + span { color: #ff86ee; text-shadow: 0 .065em #c42ab6, 0 .115em #3f155d; }

@@ -3,10 +3,11 @@ import * as session from './session.js';
 import { call, WAKE_TIMEOUT } from './api.js';
 import { h, toast, errText } from './ui.js';
 
-export const ABOUT = [['Free Period', 'fp-site'], ['Close Call', 'fp-closecall'], ['Nova Party', 'fp-novaparty'], ['New game idea', 'fp-newgame']];
+export const ABOUT = [['Free Period', 'fp-site'], ['Close Call', 'fp-closecall'], ['Nova Party', 'fp-novaparty'], ['Brawl Period', 'fp-brawlperiod'], ['New game idea', 'fp-newgame']];
 const MIN = 4, MAX = 500;
-// Nova Party has no dedicated server category. Keep its label inside the site feedback limit.
-const prefix = (category) => category === 'fp-novaparty' ? '[Nova Party] ' : '';
+// Route games without dedicated categories through site feedback, counting the label toward the limit.
+const labels = new Map([['fp-novaparty', '[Nova Party] '], ['fp-brawlperiod', '[Brawl Period] ']]);
+const prefix = category => labels.get(category) || '';
 export function suggestionBody(category, text) {
   return { category: prefix(category) ? 'fp-site' : category, text: prefix(category) + text };
 }

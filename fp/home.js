@@ -56,12 +56,12 @@ function openPreview(game) {
       slot.replaceChildren(instructions);
       return;
     }
-    import('./preview-practice.js?v=1').then(({ mountPractice }) => {
+    import('./preview-practice.js?v=2').then(({ mountPractice }) => {
       if (slot.isConnected && effects() && !dispose) dispose = mountPractice(slot, game.id);
     }).catch(() => {});
   }
   const observer = new MutationObserver(updateControls);
-  if (['close-call', 'nova-party'].includes(game.id)) {
+  if (['close-call', 'nova-party', 'brawl-period'].includes(game.id)) {
     motion.addEventListener('change', updateControls);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fx'] });
     updateControls();
@@ -116,6 +116,9 @@ function gameTitle(game) {
   } else if (game.id === 'nova-party') {
     title.classList.add('pixel-title');
     title.append(h('span', { text: 'NOVA' }), ' ', h('span', { text: 'PARTY' }));
+  } else if (game.id === 'brawl-period') {
+    title.classList.add('pixel-title', 'brawl-title');
+    title.append(h('span', { text: 'BRAWL' }), ' ', h('span', { text: 'PERIOD' }));
   } else title.textContent = game.title;
   return title;
 }

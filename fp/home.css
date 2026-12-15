@@ -168,6 +168,17 @@ body.launcher {
 .launcher .fp-suggest textarea { height: 90px; min-height: 80px; }
 .launcher .fp-suggest-row { justify-content: space-between; }
 
+@media (min-width: 901px) {
+  .shelf:has(.shelf-game:nth-child(3)) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (min-width: 901px) and (max-width: 1200px) {
+  .shelf { gap: 13px; }
+  .shelf-game { padding-right: 13px; }
+  .choose-game { padding: 10px; gap: 12px; }
+  .tile-copy strong { font-size: 17px; }
+  .tile-copy span { font-size: 13px; }
+  .quick-play { width: 40px; height: 40px; }
+}
 @media (max-width: 1050px) {
   body.launcher { --inset: max(4vw,var(--sa-l),var(--sa-r)); }
   .game-title { width: 37vw; }
@@ -225,14 +236,6 @@ body.launcher {
   .shelf-tabs { gap: clamp(16px, 5vw, 28px); }
   .shelf-filter { min-height: 52px; }
   .shelf-filter .ic { display: none; }
-  .game-search { margin: 0; }
-  .game-search svg { left: 11px; }
-  .game-search input { width: 42px; height: 42px; padding: 0; border-radius: 24px; color: transparent; }
-  .game-search input::placeholder { color: transparent; }
-  .shelf-tools:has(input:focus, input:not(:placeholder-shown)) .shelf-tabs { display: none; }
-  .game-search:has(input:focus, input:not(:placeholder-shown)) { width: 100%; margin: 8px 0; }
-  .game-search input:is(:focus,:not(:placeholder-shown)) { width: 100%; padding-inline: 40px 14px; color: var(--text); }
-  .game-search input:focus::placeholder { color: var(--muted); }
   .arcade-footer { font-size: 13px; margin-top: 26px; }
 }
 @media (max-width: 360px) {
@@ -280,8 +283,22 @@ body.launcher {
   .collection .shelf:empty { display: none; }
   .collection .shelf, .collection .shelf-empty { grid-row: 2; }
 }
-@media (max-width: 620px) {
-  .launcher .collection { row-gap: 11px; }
+/* Keep suggestions within reach before the growing list of games. */
+@media (max-width: 720px) {
+  .launcher .collection { gap: 10px; }
+  .collection .shelf-tabs { grid-column: 1/-1; }
+  .collection .game-search { grid-area: 2 / 1; justify-self: stretch; min-width: 0; margin: 0; }
+  .collection .game-search input { width: 100%; min-width: 0; }
+  .collection .game-search svg { left: 11px; }
+  .collection #suggest-game { grid-area: 2 / 2; margin: 0; min-width: 0; padding-inline: 12px; }
+  .collection .shelf, .collection .shelf-empty { grid-row: 3; }
   .collection .shelf { gap: 10px; }
-  .collection .game-search:has(input:focus, input:not(:placeholder-shown)) { grid-column: 1 / -1; }
+}
+@media (max-width: 400px) {
+  .collection #suggest-game { padding-inline: 9px; font-size: 14px; gap: 4px; }
+  .collection .game-search input { padding-left: 32px; padding-right: 4px; }
+  .collection .game-search svg { left: 9px; width: 16px; }
+}
+@media (max-width: 360px) {
+  #suggest-game .ic { display: none; }
 }
