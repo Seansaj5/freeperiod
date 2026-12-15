@@ -52,12 +52,15 @@ export class Hud {
       ctx.fillStyle = mixHex(pc, '#0c0818', 0.72); ctx.fillRect(x0 + u(6), y0 + u(5), ps, ps);
       ctx.drawImage(por, x0 + u(6), y0 + u(5));
       // name + tag
+      // the P1 / CPU tag sits on the portrait's lower edge so the whole name fits
       const tag = F.cpu ? 'CPU' + F.cpu : 'P' + (F.slot + 1);
-      const maxW = cw - u(48) - textWidth(tag, fs) - u(5);
+      const th = 7 * fs + 2;
+      ctx.fillStyle = 'rgba(12, 8, 24, 0.82)'; ctx.fillRect(x0 + u(6), y0 + u(5) + ps - th, ps, th);
+      drawText(ctx, tag, x0 + u(6) + Math.round(ps / 2), y0 + u(5) + ps - th + 1, { scale: fs, colors: [pc], outline: '#0c0818', align: 'center' });
+      const maxW = cw - u(48);
       let name = (F.name || F.char.name).toUpperCase().slice(0, 14);
       while (name.length > 3 && textWidth(name, fs) > maxW) name = name.slice(0, -1);
       drawText(ctx, name, x0 + u(44), y0 + u(5), { scale: fs, colors: ['#ffffff', '#c9c3dd'], outline: '#0c0818' });
-      drawText(ctx, tag, x0 + cw - u(4), y0 + u(5), { scale: fs, colors: [pc], outline: '#0c0818', align: 'right' });
       // damage
       if (!out) {
         const pct = Math.floor(F.percent);
