@@ -102,7 +102,7 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   Rule tests: `node --test games/gavin-eats/test/`. Headless checks: `?nolock` and `window.__ge`.
 
 - **Brawl Period** lives in `games/brawl-period/`: a 2D pixel platform fighter (damage %, knockback, stocks, ledges,
-  shields, grabs, supers). Two original fighters: Web Dude (web-slinging acrobat) and Dr. Evil (armored plasma tyrant),
+  shields, grabs, supers). Three original fighters: Web Dude (web-slinging acrobat), Dr. Evil (armored plasma tyrant) and Jade Mantis (blade duelist),
   each with a full moveset in `js/chars/`. Fighters are drawn every frame by a small software rasterizer (`js/raster.js`:
   shaded capsules and polygons, 4-tone ramps, dithering, outlines) from a 2D skeleton (`js/rig.js`); stages are
   pre-rendered parallax pixel art (`js/stage-art.js`); music and sounds are synthesized (`js/audio.js`).

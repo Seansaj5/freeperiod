@@ -209,6 +209,11 @@ export class PixBuf {
               (u > p && pg[u] !== g && !pm[u].noEdge) || (d > p && pg[d] !== g && !pm[d].noEdge)) {
             c = pm[p].emit ? pm[p].t[1] : pm[p].o;
           }
+          // rim light: the top edge of every silhouette catches a little light, so fighters pop off the background
+          else if (!u && !pm[p].emit) {
+            const r = c & 255, gg = (c >> 8) & 255, bb = (c >> 16) & 255;
+            c = (0xff000000 | (Math.min(255, bb + (255 - bb) * 0.34) << 16) | (Math.min(255, gg + (255 - gg) * 0.3) << 8) | Math.min(255, r + (255 - r) * 0.3)) >>> 0;
+          }
           out[i] = c;
         } else {
           const n = part[i - 1] || part[i + 1] || part[i - W] || part[i + W];

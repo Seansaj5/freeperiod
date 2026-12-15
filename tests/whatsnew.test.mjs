@@ -76,7 +76,7 @@ test('public news, ticker and chat navigation skip archived games', async () => 
 
 test('the opt-in Games sheet lists the latest release only and avoids obsolete rankings', () => {
   const release = W.WHATS_NEW.filter(item => item.date === '2026-12-15');
-  assert.deepEqual(release.map(item => item.action), ['flight', 'rooms', 'themes']);
+  assert.deepEqual(release.map(item => item.action || item.id), ['flight', 'rooms', 'themes', 'bp-combat']);
   assert.equal(release[0].href, 'play.html?g=paper-flight');
   assert.deepEqual(W.latestUpdates, W.WHATS_NEW.filter(item => item.date === W.WHATS_NEW[0].date));
   assert.ok(!W.WHATS_NEW.some(item => item.id === 'chad-ranks'));

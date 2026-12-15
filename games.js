@@ -39,7 +39,7 @@ window.GAMES = [
   {
     id: 'brawl-period',
     title: 'Brawl Period',
-    tagline: 'Pixel platform fighter: knock friends off the stage as Web Dude or Dr. Evil. Bots, training and online rooms.',
+    tagline: 'Pixel platform fighter: link combos, parry and knock friends off the stage as Web Dude, Dr. Evil or Jade Mantis. Bots, training and online rooms.',
     url: 'games/brawl-period/',
     thumb: 'assets/brawl-period.jpg',
     hero: 'assets/brawl-period-hero.jpg',

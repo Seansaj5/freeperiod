@@ -287,7 +287,7 @@ export class Renderer {
   drawFighter(F, match, t) {
     if (F.dead || F.state === 'out') return;
     const v = this.visFor(F);
-    const { J, pose } = fighterJoints(F, t);
+    const { J, pose } = fighterJoints(F, t, v);
     const C = F.char;
     // cape / scarf chain in world space
     if (v.chain) {
@@ -318,18 +318,27 @@ export class Renderer {
     else if (F.state === 'attack' && F.move && F.move.armor && F.mf >= F.move.armor.f[0] && F.mf <= F.move.armor.f[1]) fxo = ((t >> 2) & 1) ? { tint: [255, 214, 120, 0.25] } : null;
     buf.finish(fxo);
     let sx = this.X(F.x) - ox, sy = this.Y(F.y) - oy;
-    if (F.hitlag > 0 && F.state === 'hitstun') sx += ((t & 1) ? 1 : -1) * Math.max(1, Math.round(this.s * 1.5));
+    if (F.hitlag > 0 && F.state === 'hitstun') sx += ((t & 1) ? 1 : -1) * Math.max(1, Math.round(this.s * Math.min(4, 1 + F.hitlag * 0.22)));
     if (F.state === 'attack' && F.charge > 0) sx += ((t & 2) ? 1 : -1);
     if (!buf.empty) this.ctx.drawImage(buf.canvas, sx, sy);
     for (const g of v.glows) this.glow(F.x + g[0], F.y + g[1], g[2], g[3], g[4]);
     // attack trail (swoosh)
     const m = F.move;
     if (settings.gfx.trails && F.state === 'attack' && m && m.trail && F.mf >= m.trail.f[0] - 1 && F.mf <= m.trail.f[1] + 2) {
-      const p = J[m.trail.j];
-      v.trail.push([F.x + p[0], F.y + p[1], F.mf]);
-      if (v.trail.length > 7) v.trail.shift();
-      this.drawTrail(v.trail, m.trail.energy ? C.energy : C.id === 'drevil' ? '#ffd9fb' : '#ffffff', F);
-    } else v.trail.length = 0;
+      if (v.trailMf !== F.mf) {
+        // sample in between frames too, so fast swings leave a smooth arc
+        const base = { haF: 'elF', haB: 'elB', toF: 'knF', toB: 'knB', blF: 'haF', blB: 'haB' }[m.trail.j];
+        for (const back of [0.66, 0.33, 0]) {
+          let Q = J;
+          if (back) { const G2 = Object.create(F); G2.mf = Math.max(0, F.mf - back); Q = fighterJoints(G2, t).J; }
+          const p = Q[m.trail.j], q = Q[base], bx = F.x - F.vx * back, by = F.y - F.vy * back;
+          v.trail.push([bx + p[0], by + p[1], bx + q[0], by + q[1]]);
+        }
+        v.trailMf = F.mf;
+        while (v.trail.length > 13) v.trail.shift();
+      }
+      this.drawTrail(v.trail, m.trail.energy ? C.energy : C.hitColor, F);
+    } else { v.trail.length = 0; v.trailMf = -1; }
     // web / tether line
     if (F.line) {
       const [x0, y0, x1, y1] = F.line;
@@ -361,11 +370,15 @@ export class Renderer {
 
   drawTrail(tr, c, F) {
     if (tr.length < 2) return;
-    for (let i = 1; i < tr.length; i++) {
-      const a = tr[i - 1], b = tr[i];
-      const w = 1 + (i / tr.length) * 4.5;
-      this.ctx.globalAlpha = 0.25 + 0.6 * (i / tr.length);
-      this.thickLine(a[0], a[1], b[0], b[1], w, c);
+    // a crescent: thin and faint at its tail, wide and bright at the limb or blade that made it
+    const n = tr.length - 1, inner = (p, k) => [p[0] + (p[2] - p[0]) * k, p[1] + (p[3] - p[1]) * k];
+    for (let i = 1; i <= n; i++) {
+      const a = tr[i - 1], b = tr[i], ka = (i - 1) / n, kb = i / n;
+      const a1 = inner(a, ka * 0.75), b1 = inner(b, kb * 0.75);
+      this.ctx.globalAlpha = 0.12 + 0.4 * kb;
+      this.poly([a[0], a[1], b[0], b[1], b1[0], b1[1], a1[0], a1[1]], c);
+      this.ctx.globalAlpha = 0.3 + 0.65 * kb;
+      this.thickLine(a[0], a[1], b[0], b[1], 0.8 + kb * 1.8, '#ffffff');
     }
     this.ctx.globalAlpha = 1;
     void F;

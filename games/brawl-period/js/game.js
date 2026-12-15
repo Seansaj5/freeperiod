@@ -348,11 +348,14 @@ export class Match {
 
   applyHit(A, B, h, opts = {}) {
     const moveId = opts.moveId || (A ? A.moveId : '');
+    // counter stances: the hit is swallowed and answered
+    const C = B.state === 'attack' && B.move && B.move.counter;
+    if (C && A && A !== B && B.mf >= C.f[0] && B.mf <= C.f[1]) { this.counter(A, B, C, opts); return { armor: true }; }
     const chargeMul = A && !opts.proj && A.charge ? 1 + A.charge / 60 * 0.4 : 1;
     const stale = A ? this.staleMul(A, moveId) : 1;
     const wasStunned = B.state === 'hitstun' || B.hitlag > 0 || B.state === 'grabbed' || B.state === 'captured' || B.state === 'trapped' || B.state === 'dizzy';
     const nth = wasStunned ? B.combo + 1 : 1; // which hit of the combo this is: long combos fade so nothing is endless
-    const fade = nth <= 3 ? 1 : Math.max(0.5, 1 - (nth - 3) * 0.08);
+    const fade = nth <= 3 || h.final ? 1 : Math.max(0.5, 1 - (nth - 3) * 0.08);
     let dmg = h.dmg * chargeMul * stale * fade * this.rules.ratio;
     // super armor: take the damage, ignore the knockback
     if (B.state === 'attack' && B.move && B.move.armor && B.mf >= B.move.armor.f[0] && B.mf <= B.move.armor.f[1] && dmg < B.move.armor.dmg) {
@@ -456,6 +459,21 @@ export class Match {
     if (B.shieldHP <= 0) this.shieldBreak(B);
   }
 
+  counter(A, B, C, opts) {
+    const M = this.stage.main;
+    this.fx('leaf', B.x, B.y - 30, { n: 12, dir: B.facing, pal: B.pal }); this.sfx('reflect', B);
+    if (!opts.proj && Math.abs(A.x - B.x) < 90) {
+      // vanish and reappear behind them
+      const x = A.x - A.facing * 24, over = x > M.x1 + 8 && x < M.x2 - 8;
+      if (over || !B.grounded) { B.x = x; if (!B.grounded) B.y = A.y; }
+      B.facing = sign(A.x - B.x) || -B.facing;
+      A.hitlag = Math.max(A.hitlag, 16);
+    }
+    B.invuln = Math.max(B.invuln, 14);
+    B.startMove(C.move, this);
+    B.hitlag = 5; this.slow = Math.max(this.slow, 8);
+    this.fx('leaf', B.x, B.y - 30, { n: 10, dir: B.facing, pal: B.pal });
+  }
   // A shield raised right as the hit lands: no shield damage, the attacker is left wide open, projectiles bounce back.
   parry(B, A) {
     B.setState('idle'); B.vx = 0; B.hitlag = 7; B.invuln = Math.max(B.invuln, 12); B.parryT = 0; B.parryCd = 0;

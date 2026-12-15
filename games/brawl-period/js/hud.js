@@ -29,6 +29,11 @@ export class Hud {
     const total = n * cw + (n - 1) * gap;
     let x0 = Math.round((W - total) / 2);
     const y0 = H - ch - u(6);
+    // combo counters belong to whoever is landing the hits
+    for (const B of match.fighters) {
+      const A = B.lastHitBy, a = A && this.st.get(A.slot);
+      if (a && B.combo >= 2 && B.comboTimer > 0) { if (!a.cb || a.cb.n !== B.combo) a.cbPop = 8; a.cb = { n: B.combo, d: B.comboDmg || 0 }; a.cbT = 60; }
+    }
     for (const F of match.fighters) {
       let st = this.st.get(F.slot);
       if (!st) { st = { pct: F.percent, shake: 0, stocks: F.stocks, pop: 0 }; this.st.set(F.slot, st); }
@@ -75,6 +80,12 @@ export class Hud {
       } else {
         drawText(ctx, 'OUT', x0 + u(50), y0 + u(17), { scale: Math.max(1, Math.round(2 * s)), colors: ['#8e8aa0'], outline: '#0c0818' });
       }
+      if (st.cbT > 0) {
+        st.cbT--; if (st.cbPop > 0) st.cbPop--;
+        const n = st.cb.n, hot = n >= 8 ? '#ff5df2' : n >= 5 ? '#ff8a3d' : '#ffe36b', sc = Math.max(2, Math.round((2 + (st.cbPop > 4 ? 0.6 : 0)) * s));
+        drawText(ctx, n + ' HITS', x0 + cw / 2, y0 - u(27), { scale: sc, colors: ['#ffffff', hot], outline: '#0c0818', align: 'center', alpha: Math.min(1, st.cbT / 14) });
+        drawText(ctx, Math.round(st.cb.d) + '%', x0 + cw / 2, y0 - u(10), { scale: fs, colors: [hot], outline: '#0c0818', align: 'center', alpha: Math.min(1, st.cbT / 14) });
+      }
       // stocks
       if (!match.training) {
         const sz = u(6);
@@ -98,6 +109,8 @@ export class Hud {
         const fw = Math.round(bw * clamp(F.meter / 100, 0, 1));
         ctx.fillStyle = full ? ((t >> 2) & 1 ? '#ffffff' : F.char.hitColor) : F.char.hitColor;
         ctx.fillRect(bx, by, fw, bh);
+        // the half mark: enough for a Burst
+        ctx.fillStyle = F.meter >= 50 ? '#ffffff' : '#8d86a3'; ctx.fillRect(bx + (bw >> 1), by - 1, Math.max(1, u(1)), bh + 2);
         if (full) drawText(ctx, 'SUPER!', bx + bw, by - u(9), { scale: fs, colors: ['#ffffff', F.char.hitColor], outline: '#0c0818', align: 'right' });
       }
       x0 += cw + gap;
@@ -163,6 +176,7 @@ export class Hud {
       lines.push([String(L.move).toUpperCase(), '#ffe36b']);
       lines.push(['DMG ' + L.dmg + '%  KB ' + L.kb, '#ffffff']);
       lines.push(['HITSTUN ' + L.hitstun + 'F  ANGLE ' + L.ang, '#ffffff']);
+      if (L.adv != null) lines.push(['ADVANTAGE ' + (L.adv >= 0 ? '+' : '') + L.adv + 'F  COMBO ' + L.comboDmg + '%', L.adv >= 0 ? '#9dff7c' : '#ff9d8a']);
       if (L.frames && L.frames.startup) lines.push(['STARTUP ' + L.frames.startup + 'F  TOTAL ' + L.frames.total + 'F', '#c9c3dd']);
     } else lines.push(['HIT THE DUMMY!', '#c9c3dd']);
     const dummy = match.fighters.find((f) => !f.human);

@@ -6,7 +6,7 @@ export const SAVE_KEY = 'brawlperiod.v1';
 export const SCHEMES = {
   solo: {
     name: 'Keyboard + trackpad',
-    hint: 'WASD move · Space jump · J or click attack · K or two-finger click special · L/Shift shield · I grab · arrows smash',
+    hint: 'WASD move · Space jump · J or click attack · K or two-finger click special · L/Shift shield · I grab · arrows or hold attack smash',
     keys: {
       left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'],
       jump: ['Space'], attack: ['KeyJ', 'Mouse0'], special: ['KeyK', 'Mouse2'], shield: ['KeyL', 'ShiftLeft', 'ShiftRight'],

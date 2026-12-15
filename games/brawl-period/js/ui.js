@@ -10,7 +10,7 @@ import { PLAYER_COLORS } from './fx.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEYNAME = { Space: 'SPACE', Mouse0: 'CLICK', Mouse2: '2-FINGER CLICK', ShiftLeft: 'L-SHIFT', ShiftRight: 'R-SHIFT', Semicolon: ';', Comma: ',', Period: '.', Slash: '/', Quote: "'", Backslash: '\\', Enter: 'ENTER', NumpadEnter: 'NUM ENTER', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Backquote: '`', Tab: 'TAB', ControlLeft: 'L-CTRL', AltLeft: 'L-ALT' };
 export const keyName = (c) => KEYNAME[c] || c.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'NUM ');
-const swatchColor = (p) => p.suit || p.cape || p.armor;
+const swatchColor = (p) => p.suit || p.cape || p.jade || p.armor;
 const STAGE_IDS = ['rooftop', 'citadel', 'lab'];
 const coarse = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
 
@@ -390,9 +390,11 @@ export class UI {
       <div class="head"><h2>HOW TO <span>PLAY</span></h2><button class="btn small ghost" data-back>BACK</button></div>
       <div class="howto">
         <div class="card"><b>THE GOAL</b><br>Hits raise damage %. The higher it is, the farther hits send you. Knock rivals past the edges of the screen to take a stock. Last one standing wins.</div>
-        <div class="card"><b>LAPTOP / TRACKPAD</b><br>Hold a direction with WASD, then <b>click</b> to attack or <b>two-finger click</b> for a special. No keys held? The attack aims at your pointer: point above you and click for an up attack. Hold Shift to shield. Tap a direction + attack together for a smash attack, or use the arrow keys.</div>
+        <div class="card"><b>LAPTOP / TRACKPAD</b><br>Hold a direction with WASD, then <b>click</b> to attack or <b>two-finger click</b> for a special. Nothing held? You turn to the nearest rival and jab. Move the pointer and click to aim that way instead. Keep holding the click after a side, up or down attack to charge a smash, or just press an arrow key. Hold Shift to shield.</div>
         ${card('solo')}${card('p1')}${card('p2')}
         <div class="card"><b>BASICS</b><br>Two jumps (Web Dude has three). Tap down in the air to fast fall. Shield + left/right rolls, shield + down dodges, shield in the air air-dodges. Grab beats shield. Shield before you hit the floor to tech. Hang on a ledge, then press toward the stage, jump, attack or shield to get up.</div>
+        <div class="card"><b>COMBOS</b><br>When a hit lands, press another attack to flow straight into it: jab, then a direction + attack, then a smash, a special or a jump. Each move works once per combo, and swings that miss or hit a shield can't be cut short. Try jab, jab, down + attack, up + attack, jump, air attack.</div>
+        <div class="card"><b>PARRY AND BURST</b><br><b>Parry:</b> raise your shield just as a hit lands. It costs nothing, freezes the attacker and sends shots back. <b>Burst:</b> stuck in a combo with half a meter or more? Press the Super key to blast the attacker away. From a shield you can also jump, grab or go straight into an up attack.</div>
         <div class="card"><b>SUPERS</b><br>Dealing and taking damage fills the meter under your %. When it flashes SUPER!, press Attack + Special together (or the Super key) for your super move.</div>
         ${CHAR_IDS.map((id) => { const c = CHARS[id]; return `<div class="card"><b>${esc(c.name.toUpperCase())}</b><table class="movelist">${c.moveList.map(([n, how]) => `<tr><td>${esc(n)}</td><td>${esc(how)}</td></tr>`).join('')}</table></div>`; }).join('')}
       </div></div>`, 'howto');

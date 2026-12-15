@@ -38,7 +38,10 @@ export class FX {
         break;
       }
       case 'djump': {
-        if (o.char === 'drevil') {
+        if (o.char === 'mantis') {
+          this.spawn('leaf', x, y - 6, { n: 8, dir: 0, pal: o.pal });
+          this.add({ kind: 'ring', x, y: y + 3, r0: 4, r1: 20, life: 12, c: palColor('mantis', o.pal ?? 0, 'wing'), flat: true });
+        } else if (o.char === 'drevil') {
           for (let i = 0; i < n(10); i++) this.part({ x: x + RS(5), y: y + 2, vx: RS(0.8), vy: 2 + R0() * 2.5, drag: 0.9, life: 14 + R0() * 8, size: 2 + R0() * 2, c: '#ffe27a', c2: palColor('drevil', o.pal), kind: 'flame' });
           this.add({ kind: 'ring', x, y: y + 2, r0: 4, r1: 18, life: 12, c: palColor('drevil', o.pal), flat: true });
         } else {
@@ -92,6 +95,13 @@ export class FX {
         this.add({ kind: 'burst', x, y, life: 18, r: 40, c, rays: 12, ang: 0 });
         this.add({ kind: 'text', x, y: y - 44, life: 40, text: 'BURST!', c });
         for (let i = 0; i < n(22); i++) { const a = R0() * 6.28, sp = 3 + R0() * 5; this.part({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 0.9, life: 20 + R0() * 12, size: 1.5 + R0() * 2, c, c2: '#ffffff', kind: 'shard' }); }
+        break;
+      }
+      case 'arc': this.add({ kind: 'arc', x, y, life: o.life || 10, r: o.r || 24, a0: o.a0 ?? -1, a1: o.a1 ?? 1, w: o.w || 9, flat: o.flat || 1, c: o.c || '#ffffff' }); break;
+      case 'cutline': this.add({ kind: 'cut', x, y, x1: o.x1 ?? x, y1: o.y1 ?? y, life: 13, c: o.c || '#ffffff' }); break;
+      case 'leaf': {
+        const c = palColor('mantis', o.pal ?? 0, 'wing'), c2 = palColor('mantis', o.pal ?? 0, 'jade');
+        for (let i = 0; i < n(o.n || 4); i++) this.part({ x: x + RS(8), y: y + RS(8), vx: -(o.dir ?? 1) * R0() * 1.6 + RS(1), vy: -0.6 - R0() * 1.6, g: 0.05, drag: 0.95, life: 22 + R0() * 16, size: 1.5 + R0() * 1.5, c, c2, kind: 'shard' });
         break;
       }
       case 'reflect': this.add({ kind: 'hex', x, y, life: 12, r: 14, c: '#ffffff' }); break;
@@ -224,6 +234,28 @@ function drawFx(R, f, glow) {
         R.line(x, y, nx, ny, i === 0 ? '#ffffff' : f.c, 1);
         x = nx; y = ny;
       }
+      break;
+    }
+    case 'arc': {
+      // a crescent that sweeps out quickly and thins as it fades
+      const p = Math.min(1, (f.t + 1) / (f.life * 0.35)), fade = 1 - k, N = 12, out = [], inn = [];
+      for (let i = 0; i <= N; i++) {
+        const u = i / N, a = f.a0 + (f.a1 - f.a0) * u * p, w = f.w * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1)) * fade;
+        const r = f.r * (1 + k * 0.12);
+        out.push(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * f.flat);
+        inn.unshift(f.x + Math.cos(a) * (r - w), f.y + Math.sin(a) * (r - w) * f.flat);
+      }
+      ctx.globalAlpha = 0.75 * fade + 0.1; R.poly([...out, ...inn], f.c);
+      ctx.globalAlpha = fade;
+      for (let i = 0; i < N; i++) R.thickLine(out[i * 2], out[i * 2 + 1], out[i * 2 + 2], out[i * 2 + 3], 1.8 * fade + 0.4, '#ffffff');
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'cut': {
+      const w = 5 * (1 - k) * (1 - k), mx = (f.x + f.x1) / 2, my = (f.y + f.y1) / 2, L = Math.hypot(f.x1 - f.x, f.y1 - f.y) || 1, nx = -(f.y1 - f.y) / L * w, ny = (f.x1 - f.x) / L * w;
+      if (glow) R.glow(mx, my, Math.min(70, L * 0.4), f.c, 0.5 * (1 - k));
+      R.poly([f.x, f.y, mx + nx, my + ny, f.x1, f.y1, mx - nx, my - ny], f.c);
+      R.poly([f.x, f.y, mx + nx * 0.4, my + ny * 0.4, f.x1, f.y1, mx - nx * 0.4, my - ny * 0.4], '#ffffff');
       break;
     }
     case 'text': drawText(ctx, f.text, R.X(f.x), R.Y(f.y - 10 * Math.min(1, k * 3)), { scale: Math.max(1, Math.round(2 * R.s * (f.t < 4 ? 1.4 : 1))), colors: ['#ffffff', f.c], outline: '#0c0818', align: 'center', alpha: Math.min(1, (1 - k) * 3) }); break;

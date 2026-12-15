@@ -370,7 +370,7 @@ class Voice {
 const TRIM = {
   jump: 5, djump: 3, step: 5, dash: 3, ledge: 5, tech: 4, airdodge: 3,
   whoosh_s: 5, whoosh_m: 3, whoosh_l: -1,
-  hit_s: 7, hit_m: 4.5, hit_l: 0.5, elec: -1,
+  hit_s: 7, slice: 4.5, hit_m: 4.5, hit_l: 0.5, elec: -1,
   web_shoot: 5, web_zip: 3,
   plasma_charge: -6, plasma_fire: 3, plasma_hit: 4, jet: -8, reflect: 6,
   shield_on: -4, shield_hit: 5, shield_break: 3, grab: 6, pummel: 4,
@@ -474,6 +474,13 @@ const SFX = {
     // short ringing tail ("ear ring")
     [[987.8, 0.07], [1480, 0.05], [2217, 0.03]].forEach(([f, g]) =>
       v.tone({ at: 0.02, f, f2: f * 0.985, sw: 0.7, a: 0.002, d: 0.75, g, am: [11, 0.3] }));
+  },
+  // a blade going through: a bright scrape over a short thump
+  slice(v) {
+    const sh = v.shaper('drive', 0.4);
+    v.noise({ b: 'c', ft: 'bandpass', f: 5200, fs: [[0.09, 2100]], q: 2.2, a: 0.001, d: 0.12, g: 0.6, to: sh });
+    v.tone({ w: 'triangle', f: 2300, f2: 1250, sw: 0.1, a: 0.001, d: 0.12, g: 0.12 });
+    v.tone({ f: 185, f2: 70, sw: 0.08, a: 0.001, d: 0.12, g: 0.5 });
   },
   kick(v) {
     const sh = v.shaper('soft', 0.8);

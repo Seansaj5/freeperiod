@@ -6,7 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 const VERSION = '1.0.0';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, OPTIONS', 'cache-control': 'no-store' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...CORS } });
-const CHARS = new Set(['webdude', 'drevil']);
+const CHARS = new Set(['webdude', 'drevil', 'mantis']);
 const STAGES = new Set(['rooftop', 'citadel', 'lab']);
 
 export default {
@@ -73,9 +73,9 @@ export class Room extends DurableObject {
     }
     const used = new Set(live.map((ws) => this.info(ws)?.seat));
     let seat = 0; while (used.has(seat)) seat++;
-    const chars = ['webdude', 'drevil'];
+    const chars = ['webdude', 'drevil', 'mantis'];
     const taken = live.map((ws) => this.info(ws)).filter(Boolean);
-    const char = chars[seat % 2];
+    const char = chars[seat % chars.length];
     const pal = taken.filter((p) => p.char === char).length % 4;
     server.serializeAttachment({ seat, name, char, pal, ping: null });
     server.send(JSON.stringify({ t: 'welcome', seat, lobby: this.lobby() }));

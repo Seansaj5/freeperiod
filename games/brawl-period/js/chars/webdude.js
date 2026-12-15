@@ -2,13 +2,13 @@
 // a lime scarf and lime "web node" emblem, wrist web shooters.
 import { mat } from '../raster.js';
 import { hexToU32 } from '../util.js';
-import { add, lerpP, frames, hand, strip, rot, norm } from './common.js';
+import { add, lerpP, frames, hand, strip, rot, norm, sub, perp } from './common.js';
 
 const PALS = [
-  { name: 'Classic', suit: '#4249c2', hood: '#30358f', mask: '#232048', accent: '#c4f53d', gog: '#ffb22e', glove: '#28243c', scarf: '#c4f53d', web: '#eef8ff', metal: '#b9c3d6' },
-  { name: 'Ember', suit: '#d6652c', hood: '#a9471c', mask: '#3a1d17', accent: '#2fe3d1', gog: '#8af4ff', glove: '#2b2023', scarf: '#2fe3d1', web: '#f2fffd', metal: '#c9c2b8' },
-  { name: 'Noir', suit: '#3a3a46', hood: '#26262f', mask: '#141419', accent: '#f4f4f4', gog: '#ff4b6e', glove: '#17171d', scarf: '#f4f4f4', web: '#ffffff', metal: '#9fa3ad' },
-  { name: 'Bubblegum', suit: '#e2589f', hood: '#b53d7c', mask: '#3a2350', accent: '#7a52f0', gog: '#86f7ff', glove: '#3a2350', scarf: '#7a52f0', web: '#fff2fb', metal: '#e0d6f2' },
+  { name: 'Classic', suit: '#4249c2', hood: '#30358f', mask: '#232048', accent: '#c4f53d', gog: '#ffb22e', glove: '#28243c', scarf: '#c4f53d', web: '#eef8ff', metal: '#b9c3d6', pants: '#7d7a9c', shoe: '#eceff8' },
+  { name: 'Ember', suit: '#d6652c', hood: '#a9471c', mask: '#3a1d17', accent: '#2fe3d1', gog: '#8af4ff', glove: '#2b2023', scarf: '#2fe3d1', web: '#f2fffd', metal: '#c9c2b8', pants: '#6e5a52', shoe: '#fbeee2' },
+  { name: 'Noir', suit: '#3a3a46', hood: '#26262f', mask: '#141419', accent: '#f4f4f4', gog: '#ff4b6e', glove: '#17171d', scarf: '#f4f4f4', web: '#ffffff', metal: '#9fa3ad', pants: '#6a6a78', shoe: '#f2f2f2' },
+  { name: 'Bubblegum', suit: '#e2589f', hood: '#b53d7c', mask: '#3a2350', accent: '#7a52f0', gog: '#86f7ff', glove: '#3a2350', scarf: '#7a52f0', web: '#fff2fb', metal: '#e0d6f2', pants: '#6f58a8', shoe: '#fff2fb' },
 ];
 
 const cache = new Map();
@@ -21,7 +21,8 @@ function mats(pi) {
     hood: mat(p.hood), mask: mat(p.mask, { dither: 0.3 }),
     accent: mat(p.accent, { lift: 0.4 }), accentB: mat(p.accent, { bias: -0.45 }),
     glove: mat(p.glove), gloveB: mat(p.glove, { bias: -0.4 }),
-    boot: mat(p.glove), bootB: mat(p.glove, { bias: -0.4 }),
+    pants: mat(p.pants), pantsB: mat(p.pants, { bias: -0.55 }),
+    boot: mat(p.shoe), bootB: mat(p.shoe, { bias: -0.7 }),
     gog: mat(p.gog, { spec: '#ffffff', lift: 0.5, dither: 0.2 }),
     rim: mat('#2a2a35'), metal: mat(p.metal, { spec: '#ffffff' }),
     scarf: mat(p.scarf, { lift: 0.3 }), scarfB: mat(p.scarf, { bias: -0.5 }),
@@ -78,13 +79,13 @@ const W = (n) => ['whoosh_s', 'whoosh_m', 'whoosh_l'][n];
 const moves = {
   jab1: {
     name: 'Jab', frames: 15, chain: { next: 'jab2', from: 5, to: 14 }, iasa: 12, lunge: [2, 2],
-    hit: [{ f: [3, 4], x: 19, y: -40, r: 8.5, dmg: 2.5, ang: 18, bkb: 15, kbg: 22, fkb: 20 }, { f: [3, 4], x: 8, y: -38, r: 7, dmg: 2.5, ang: 18, bkb: 15, kbg: 22, fkb: 20 }],
+    hit: [{ f: [3, 4], x: 19, y: -40, r: 8.5, dmg: 2.5, ang: 18, bkb: 15, kbg: 22, fkb: 20, stun: 4 }, { f: [3, 4], x: 8, y: -38, r: 7, dmg: 2.5, ang: 18, bkb: 15, kbg: 22, fkb: 20, stun: 4 }],
     anim: [[0, { t: 0.2, sF: 0.5, eF: 2.2 }], [3, { t: 0.32, sF: 1.55, eF: 0.05, sB: 0.15, eB: 2.0, hF: 0.55, kF: -0.7, hB: -0.45, kB: -0.35 }, 'snap'], [6, { t: 0.3, sF: 1.5, eF: 0.15, sB: 0.15, eB: 2.0, hF: 0.55, kF: -0.7, hB: -0.45, kB: -0.35 }], [15, {}]],
     trail: { j: 'haF', f: [2, 4] }, sfx: [[2, 'whoosh_s']],
   },
   jab2: {
     name: 'Jab 2', frames: 16, chain: { next: 'jab3', from: 5, to: 15 }, iasa: 13, lunge: [2, 2.4],
-    hit: [{ f: [3, 4], x: 20, y: -40, r: 9, dmg: 2.5, ang: 18, bkb: 16, kbg: 22, fkb: 22 }, { f: [3, 4], x: 8, y: -38, r: 7, dmg: 2.5, ang: 18, bkb: 16, kbg: 22, fkb: 22 }],
+    hit: [{ f: [3, 4], x: 20, y: -40, r: 9, dmg: 2.5, ang: 18, bkb: 16, kbg: 22, fkb: 22, stun: 4 }, { f: [3, 4], x: 8, y: -38, r: 7, dmg: 2.5, ang: 18, bkb: 16, kbg: 22, fkb: 22, stun: 4 }],
     anim: [[0, { t: 0.3, sF: 1.3, eF: 0.6 }], [3, { t: 0.36, sB: 1.6, eB: 0.05, sF: 0.35, eF: 2.2, hF: 0.55, kF: -0.7, hB: -0.45, kB: -0.35 }, 'snap'], [6, { t: 0.34, sB: 1.5, eB: 0.15, sF: 0.35, eF: 2.2, hF: 0.55, kF: -0.7, hB: -0.45, kB: -0.35 }], [16, {}]],
     trail: { j: 'haB', f: [2, 4] }, sfx: [[2, 'whoosh_s']],
   },
@@ -430,63 +431,75 @@ const projectiles = {
 function draw(buf, J, Pz, vis, pi) {
   const M = mats(pi);
   const { f, up, fw, hu, hf } = frames(J);
-  // scarf tail behind everything
+  // sneaker: canvas upper, pale toe cap, glowing sole
+  const shoe = (kn, an, to, up1, cap, sole, g) => {
+    const d = norm(sub(to, an)), dn = rot(d, f * Math.PI / 2);
+    buf.capsule(...add(add(an, d, -1.4), dn, 1.5), ...add(add(to, d, 0.6), dn, 1.1), 1.5, 1.3, sole, { group: g });
+    buf.capsule(...lerpP(kn, an, 0.8), ...an, 3.1, 2.9, up1, { group: g });
+    buf.capsule(...an, ...to, 2.7, 1.9, up1, { group: g });
+    buf.ellipse(...add(to, d, -0.2), 2.1, 1.7, Math.atan2(d[1], d[0]), cap, { group: g });
+  };
+  // scarf tail behind everything, notched at the end
   if (vis && vis.chain) {
     const C = vis.chain, n = C.length;
-    for (let i = 0; i < n - 1; i++) buf.capsule(C[i][0], C[i][1], C[i + 1][0], C[i + 1][1], 2.6 - i * 0.3, 2.3 - i * 0.3, M.scarfB, { group: 40 });
+    for (let i = 0; i < n - 1; i++) buf.capsule(C[i][0], C[i][1], C[i + 1][0], C[i + 1][1], 2.5 - i * 0.15, 2.4 - i * 0.15, i % 2 ? M.scarf : M.scarfB, { group: 40 });
+    const a = C[n - 1], d = norm(sub(a, C[n - 2])), q = perp(d);
+    buf.poly([...add(a, q, 2), ...add(add(a, d, 4.5), q, 2.6), ...add(a, d, 1.6), ...add(add(a, d, 4), q, -2.6), ...add(a, q, -2)], M.scarf, { group: 40 });
   }
-  // back arm
-  buf.capsule(...J.shB, ...J.elB, 2.9, 2.5, M.suitB, { group: 1 });
-  buf.capsule(...J.elB, ...J.haB, 2.6, 2.3, M.suitB, { group: 2 });
-  buf.capsule(...lerpP(J.elB, J.haB, 0.6), ...lerpP(J.elB, J.haB, 0.85), 2.2, 2.2, M.metal, { group: 2 });
-  hand(buf, J.elB, J.haB, Pz.gB, 2.5, M.gloveB, 2);
+  // back arm: baggy sleeve, cuff, spinner bracelet
+  buf.capsule(...J.shB, ...J.elB, 3.1, 2.9, M.suitB, { group: 1 });
+  buf.capsule(...J.elB, ...lerpP(J.elB, J.haB, 0.66), 3.1, 3.0, M.suitB, { group: 2 });
+  buf.capsule(...lerpP(J.elB, J.haB, 0.68), ...lerpP(J.elB, J.haB, 0.84), 2.5, 2.4, M.metal, { group: 2 });
+  hand(buf, J.elB, J.haB, Pz.gB, 2.6, M.gloveB, 2);
   // back leg
-  buf.capsule(...J.hipB, ...J.knB, 4.0, 3.4, M.suitB, { group: 3 });
-  buf.capsule(...J.knB, ...J.anB, 3.4, 2.7, M.bootB, { group: 4 });
-  buf.capsule(...J.anB, ...J.toB, 2.6, 1.9, M.bootB, { group: 4 });
-  // torso
-  buf.ellipse(J.pel[0], J.pel[1], 5.4, 4.4, J.angT * f, M.suit, { group: 5 });
-  const tid = buf.capsule(...J.pel, ...add(J.chest, up, -0.5), 5.0, 6.4, M.suit, {
-    group: 5,
-    pat: (t, v) => (v > -0.2 && v < 0.08 && t > 0.15 ? M.accentC : -1),
-  });
-  // belt + emblem
-  const b0 = add(J.pel, up, 2.4);
-  buf.paint(...add(b0, fw, -5.5), ...add(b0, fw, 5.5), 0.8, M.strap, tid);
-  const em = add(add(J.chest, fw, 3.4), up, -2.2);
+  buf.capsule(...J.hipB, ...J.knB, 4.1, 3.5, M.pantsB, { group: 3 });
+  buf.capsule(...J.knB, ...lerpP(J.knB, J.anB, 0.82), 3.5, 3.1, M.pantsB, { group: 4 });
+  shoe(J.knB, J.anB, J.toB, M.bootB, M.suitB, M.accentB, 4);
+  // hips, then the hoodie: lime hem, zip, kangaroo pocket
+  buf.ellipse(J.pel[0], J.pel[1], 5.2, 4.2, J.angT * f, M.pants, { group: 5 });
+  const tid = buf.capsule(...add(J.pel, up, 1.6), ...add(J.chest, up, -0.5), 5.5, 6.6, M.suit, { group: 6 });
+  const hem = add(J.pel, up, 0.2);
+  buf.paint(...add(hem, fw, -5), ...add(hem, fw, 5), 0.9, M.accentC, tid);
+  const z = (k, w) => add(add(J.pel, up, k), fw, w);
+  buf.paint(...z(1.5, 3.4), ...z(13, 4.4), 0.45, M.dark, tid);
+  buf.paint(...z(2.8, -3.2), ...z(6.4, -1.2), 0.45, M.hood.t[0], tid); buf.paint(...z(6.4, -1.2), ...z(6.4, 2.6), 0.45, M.hood.t[0], tid);
+  // emblem: a little hexagon web
+  const em = add(add(J.chest, fw, 1.2), up, -3.4);
   for (let k = 0; k < 6; k++) {
-    const a0 = k * Math.PI / 3, a1 = a0 + Math.PI / 3;
-    buf.paint(em[0] + Math.cos(a0) * 2.4, em[1] + Math.sin(a0) * 2.4, em[0] + Math.cos(a1) * 2.4, em[1] + Math.sin(a1) * 2.4, 0.5, M.acc);
+    const a0 = k * Math.PI / 3 + J.angT * f, a1 = a0 + Math.PI / 3;
+    buf.paint(em[0] + Math.cos(a0) * 2.6, em[1] + Math.sin(a0) * 2.6, em[0] + Math.cos(a1) * 2.6, em[1] + Math.sin(a1) * 2.6, 0.5, M.acc, tid);
   }
   buf.dot(em[0], em[1], M.acc);
-  // front leg
-  buf.capsule(...J.hipF, ...J.knF, 4.2, 3.5, M.suit, { group: 6, pat: (t, v) => (v > 0.62 ? M.accentC : -1) });
-  buf.capsule(...J.knF, ...J.anF, 3.5, 2.8, M.boot, { group: 7 });
-  buf.capsule(...J.anF, ...J.toF, 2.7, 2.0, M.boot, { group: 7 });
+  // front leg: cargo pants with a pocket and a stripe
+  buf.capsule(...J.hipF, ...J.knF, 4.4, 3.7, M.pants, { group: 7, pat: (t, v) => (v > 0.66 ? M.accentC : -1) });
+  buf.paint(...add(lerpP(J.hipF, J.knF, 0.5), fw, -0.6), ...add(lerpP(J.hipF, J.knF, 0.78), fw, -0.6), 1.5, M.pants.t[1]);
+  buf.capsule(...J.knF, ...lerpP(J.knF, J.anF, 0.82), 3.7, 3.2, M.pants, { group: 8 });
+  buf.ellipse(...J.knF, 2.7, 2.5, 0, M.glove, { group: 8 });
+  shoe(J.knF, J.anF, J.toF, M.boot, M.suit, M.accent, 8);
   // scarf wrap
   const nk = add(J.neck, up, -0.6);
-  buf.ellipse(nk[0], nk[1], 4.9, 3.1, J.angT * f, M.scarf, { group: 8 });
-  // head: hood, hood point, mask, goggles
-  const Hc = J.head;
-  const tip = add(add(Hc, hu, 3.4), hf, -9.5);
-  buf.poly([...add(add(Hc, hu, 5.6), hf, -1.5), ...tip, ...add(add(Hc, hu, -1.5), hf, -5.8)], M.hood, { group: 9, grad: 0.7 });
-  buf.ellipse(Hc[0], Hc[1], 6.3, 6.7, J.angH * f, M.hood, { group: 9 });
-  const fc = add(add(Hc, hf, 2.0), hu, -0.6);
-  const mid = buf.ellipse(fc[0], fc[1], 4.6, 5.3, J.angH * f, M.mask, { group: 10 });
-  const g = add(add(Hc, hf, 4.3), hu, 1.2);
-  buf.paint(...add(add(Hc, hf, 1.5), hu, 1.4), ...add(add(Hc, hf, -5.8), hu, 0.6), 0.7, M.strap);
-  buf.ellipse(g[0], g[1], 2.9, 3.3, J.angH * f, M.rim, { group: 11 });
-  buf.ellipse(g[0] + hf[0] * 0.3, g[1] + hf[1] * 0.3, 2.2, 2.6, J.angH * f, M.gog, { group: 11 });
+  buf.ellipse(nk[0], nk[1], 5.4, 3.3, J.angT * f, M.scarf, { group: 9 });
+  buf.paint(...add(nk, fw, -4), ...add(add(nk, fw, 4), up, -0.8), 0.45, M.accentCB);
+  // the hood: deep, with a drooping point and a lit rim around the face
+  const Hc = J.head, at = (x, y) => add(add(Hc, hf, x), hu, y);
+  buf.poly([...at(-1, 7), ...at(-6.4, 5.4), ...at(-11.6, 0.6), ...at(-10.2, -2.4), ...at(-5.8, -3.2)], M.hood, { group: 10, grad: 0.8 });
+  buf.ellipse(Hc[0], Hc[1], 6.9, 7.2, J.angH * f, M.hood, { group: 10 });
+  const fr = at(1.9, -0.5); buf.ellipse(fr[0], fr[1], 5.3, 6.0, J.angH * f, M.suit, { group: 10 });
+  const fc = at(2.6, -0.7); buf.ellipse(fc[0], fc[1], 4.3, 5.1, J.angH * f, M.mask, { group: 11 });
+  // mouth guard
+  buf.paint(...at(3.2, -3.6), ...at(5.8, -3.2), 0.5, M.accentC);
+  // round goggles on a strap
+  buf.paint(...at(1.5, 1.4), ...at(-6, 1.0), 0.8, M.strap);
+  const g2 = at(1.3, 1.5); buf.ellipse(g2[0], g2[1], 2.1, 2.7, J.angH * f, M.rim, { group: 12 }); buf.ellipse(g2[0], g2[1], 1.4, 1.9, J.angH * f, M.gog, { group: 12 });
+  const g = at(4.9, 1.2); buf.ellipse(g[0], g[1], 3.0, 3.4, J.angH * f, M.rim, { group: 13 }); buf.ellipse(g[0] + hf[0] * 0.3, g[1] + hf[1] * 0.3, 2.2, 2.6, J.angH * f, M.gog, { group: 13 });
   buf.dot(g[0] - 0.8 * f, g[1] - 1.1, hexToU32('#ffffff'));
-  // second lens peeking on the far side
-  const g2 = add(add(Hc, hf, 1.6), hu, 1.7);
-  if (Math.abs(Math.cos(J.angH)) > 0.4) buf.dot(g2[0], g2[1], M.gog.t[1]);
-  void mid;
-  // front arm with web shooter
-  buf.capsule(...J.shF, ...J.elF, 3.0, 2.6, M.suit, { group: 12 });
-  buf.capsule(...J.elF, ...J.haF, 2.7, 2.4, M.suit, { group: 13, pat: (t, v) => (v < -0.55 ? M.accentC : -1) });
-  buf.capsule(...lerpP(J.elF, J.haF, 0.6), ...lerpP(J.elF, J.haF, 0.84), 2.3, 2.3, M.metal, { group: 13 });
-  hand(buf, J.elF, J.haF, Pz.gF, 2.6, M.glove, 13);
+  if (vis) vis.glows.push([g[0], g[1], 5, M.pal.gog, 0.22]);
+  // front arm with its spinner
+  buf.capsule(...J.shF, ...J.elF, 3.3, 3.0, M.suit, { group: 14 });
+  buf.capsule(...J.elF, ...lerpP(J.elF, J.haF, 0.66), 3.2, 3.1, M.suit, { group: 15, pat: (t, v) => (v < -0.6 || t > 0.9 ? M.accentC : -1) });
+  buf.capsule(...lerpP(J.elF, J.haF, 0.7), ...lerpP(J.elF, J.haF, 0.86), 2.7, 2.6, M.metal, { group: 15 });
+  hand(buf, J.elF, J.haF, Pz.gF, 2.8, M.glove, 15);
+  const kn = add(J.haF, norm(sub(J.haF, J.elF)), 1.6); buf.dot(kn[0], kn[1], M.acc);
 }
 
 export const webdude = {

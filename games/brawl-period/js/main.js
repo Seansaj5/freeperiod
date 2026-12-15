@@ -192,7 +192,7 @@ function sideEffects(match) {
       if (sp > 4.5 && (app.tick & 1)) app.fx.part({ x: F.x + (Math.random() - 0.5) * 6, y: F.y - F.S.height * 0.5 + (Math.random() - 0.5) * 6, vx: 0, vy: 0, drag: 0.9, life: 26, size: 2 + Math.min(4, sp * 0.3), c: '#e9e4f5', c2: '#8d86a3', kind: 'puff' });
     }
     if ((F.state === 'run' || F.state === 'dash') && F.char.id === 'drevil' && (app.tick % 3 === 0)) app.fx.spawn('jetfire', F.x - F.facing * 4, F.y + 1, { pal: F.pal, n: 1 });
-    if (F.state === 'run' && F.char.id === 'webdude' && (app.tick % 9 === 0)) app.fx.spawn('dust', F.x - F.facing * 6, F.y, { n: 1, dir: -F.facing });
+    if (F.state === 'run' && F.char.id !== 'drevil' && (app.tick % 9 === 0)) app.fx.spawn('dust', F.x - F.facing * 6, F.y, { n: 1, dir: -F.facing });
   }
 }
 

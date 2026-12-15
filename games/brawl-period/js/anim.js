@@ -131,8 +131,23 @@ export function fighterPose(F, t) {
   return { pose, ground, pin };
 }
 
-export function fighterJoints(F, t) {
+// How many frames a pose takes to flow into the next one. Being hit snaps at once, everything else eases.
+const FLOW = { hitstun: 0, captured: 2, grabbed: 2, attack: 3, squat: 2, land: 2, shield: 3, roll: 3, airdodge: 3, spot: 3, knockdown: 3, dash: 3, ledge: 4 };
+
+// v (optional) remembers the last drawn pose so a change of state or move blends instead of popping.
+export function fighterJoints(F, t, v = null) {
   const { pose, ground, pin } = fighterPose(F, t);
+  if (v) {
+    const key = F.state + F.moveId;
+    if (v.poseKey !== key) { v.from = v.last ? { ...v.last } : null; v.flow = v.flowN = v.from && F.state !== 'respawn' ? FLOW[F.state] ?? 5 : 0; v.poseKey = key; }
+    if (v.flow > 0 && v.from) {
+      const k = v.flow / (v.flowN + 1), e = k * k * (3 - 2 * k);
+      v.from.r -= Math.round((v.from.r - (pose.r || 0)) / (Math.PI * 2)) * Math.PI * 2; // take the short way round after a flip
+      blend({ ...pose }, v.from, e, pose);
+      if (F.hitlag <= 0) v.flow--;
+    }
+    v.last = { ...pose };
+  }
   const J = solve(pose, F.char.dims, F.facing, ground === 'feet');
   const names = JOINTS;
   if (ground === 'all') {
@@ -145,6 +160,7 @@ export function fighterJoints(F, t) {
     const dx = pin[0] * F.facing - hx, dy = pin[1] - hy;
     for (const n of names) { J[n][0] += dx; J[n][1] += dy; }
   }
+  if (F.char.extra) F.char.extra(J, pose);
   return { J, pose };
 }
 

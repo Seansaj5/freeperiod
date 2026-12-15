@@ -3,7 +3,7 @@
 import { mixHex } from '../util.js';
 import { mat } from '../raster.js';
 import { hexToU32 } from '../util.js';
-import { add, lerpP, frames, hand, strip, rot } from './common.js';
+import { add, lerpP, frames, hand, strip, rot, norm, sub, perp } from './common.js';
 
 const PALS = [
   { name: 'Tyrant', armor: '#5d6679', under: '#25222e', trim: '#e8b23a', cape: '#93203f', capeIn: '#3d0b1c', energy: '#ff3df2', visor: '#ff4040' },
@@ -61,7 +61,7 @@ const elec = 'elec';
 const moves = {
   jab1: {
     name: 'Backhand', frames: 20, chain: { next: 'jab2', from: 7, to: 18 }, iasa: 17, lunge: [2, 2.4],
-    hit: [{ f: [4, 6], x: 23, y: -46, r: 10.5, dmg: 3.5, ang: 18, bkb: 18, kbg: 26, fkb: 24 }, { f: [4, 6], x: 9, y: -44, r: 8, dmg: 3.5, ang: 18, bkb: 18, kbg: 26, fkb: 24 }],
+    hit: [{ f: [4, 6], x: 23, y: -46, r: 10.5, dmg: 3.5, ang: 18, bkb: 18, kbg: 26, fkb: 24, stun: 4 }, { f: [4, 6], x: 9, y: -44, r: 8, dmg: 3.5, ang: 18, bkb: 18, kbg: 26, fkb: 24, stun: 4 }],
     anim: [[0, { t: 0.0, sF: -0.3, eF: 2.0, gF: 0 }], [5, { t: 0.25, sF: 1.45, eF: 0.25, gF: 0, sB: -0.3, eB: 0.5 }, 'snap'], [9, { t: 0.22, sF: 1.4, eF: 0.3, gF: 0 }], [20, {}]],
     trail: { j: 'haF', f: [4, 6] }, sfx: [[4, 'whoosh_m', { pitch: 0.8 }]],
   },
@@ -333,78 +333,92 @@ const projectiles = {
 function draw(buf, J, Pz, vis, pi) {
   const M = mats(pi);
   const { f, up, fw, hu, hf } = frames(J);
-  // cape behind everything
+  // a plated greave with a raised knee and a pointed iron boot
+  const leg = (kn, an, to, m, knee, g) => {
+    const d = norm(sub(an, kn)), q = perp(d), s = norm(sub(to, an)), n = rot(s, -f * Math.PI / 2);
+    buf.poly([...add(kn, q, -4.6), ...add(kn, q, 4.6), ...add(add(an, q, 5.4), d, -1), ...add(add(an, q, -5.4), d, -1)], m, { group: g, grad: 0.4, tilt: 0.8 });
+    buf.poly([...add(add(an, s, -4.2), n, 1), ...add(add(an, s, -2), n, 3.6), ...add(add(an, s, 3), n, 2.8), ...add(add(to, s, 4.4), n, -1.6), ...add(add(to, s, 3), n, -2.8), ...add(add(an, s, -4.2), n, -2.8)], m, { group: g + 60, grad: 0.5 });
+    buf.paint(...add(add(an, q, -4.6), d, -3.2), ...add(add(an, q, 4.6), d, -3.2), 0.7, knee === M.trim ? M.trimC : M.trimB.t[1]);
+    buf.poly([...add(kn, d, -5.4), ...add(kn, q, 4), ...add(kn, d, 4), ...add(kn, q, -4)], knee, { group: g + 61, grad: 0.6 });
+  };
+  // a bell-shaped gauntlet
+  const gaunt = (el, ha, m, g) => {
+    const d = norm(sub(ha, el)), q = perp(d);
+    buf.poly([...add(el, q, 5.2), ...add(el, q, -5.2), ...add(add(ha, d, -1), q, -3.4), ...add(add(ha, d, -1), q, 3.4)], m, { group: g, grad: 0.5, tilt: 0.5 });
+    buf.paint(...add(add(el, d, 1.4), q, 4.4), ...add(add(el, d, 1.4), q, -4.4), 0.8, m === M.armor ? M.trimC : M.trimB.t[1]);
+  };
+  // layered pauldron with a horn
+  const pauldron = (sh, m, trim, g, k) => {
+    const c = add(sh, up, 1.4), horn = add(add(c, up, 9.5 * k), fw, -3.5);
+    buf.poly([...add(add(c, up, 2.5), fw, -3.6), ...horn, ...add(add(c, up, 3.4), fw, 1.6)], trim, { group: g, grad: 0.6 });
+    buf.ellipse(...add(c, up, -2.8), 6.2 * k, 4.2 * k, J.angT * f, m, { group: g });
+    buf.ellipse(...c, 6.9 * k, 5.1 * k, J.angT * f, m, { group: g + 60 });
+    buf.paint(...add(add(c, fw, -5.6 * k), up, -2.8), ...add(add(c, fw, 5.6 * k), up, -2.8), 0.7, trim === M.trim ? M.trimC : M.trimB.t[1]);
+  };
+  // cape behind everything: lining, cloth, gold hem
   if (vis && vis.chain) {
-    const C = vis.chain;
-    const w = C.map((_, i) => 8 + i * 2.4);
+    const C = vis.chain, w = C.map((_, i) => 10 + i * 3);
+    buf.poly(strip(C.map((p) => [p[0] + f * 1.6, p[1] + 1]), w), M.capeIn, { group: 39, grad: 0.5 });
     buf.poly(strip(C, w), M.cape, { group: 40, grad: 0.9 });
-    const last = C[C.length - 1], prev = C[C.length - 2];
-    const n = [-(last[1] - prev[1]), last[0] - prev[0]], m = Math.hypot(n[0], n[1]) || 1;
-    const hw = w[w.length - 1] * 0.5;
-    buf.paint(last[0] + n[0] / m * hw, last[1] + n[1] / m * hw, last[0] - n[0] / m * hw, last[1] - n[1] / m * hw, 0.9, M.trimC);
+    const last = C[C.length - 1], prev = C[C.length - 2], n = perp(norm(sub(last, prev))), hw = w[w.length - 1] * 0.5;
+    buf.paint(...add(last, n, hw), ...add(last, n, -hw), 1.1, M.trimC);
   }
-  // back arm
-  buf.capsule(...J.shB, ...J.elB, 4.2, 3.8, M.underB, { group: 1 });
-  buf.capsule(...J.elB, ...J.haB, 4.2, 5.0, M.armorB, { group: 2 });
-  hand(buf, J.elB, J.haB, Pz.gB, 4.2, M.armorB, 2);
-  buf.ellipse(...add(J.shB, up, 0.8), 6.0, 5.0, J.angT * f, M.armorB, { group: 3 });
-  // back leg
-  buf.capsule(...J.hipB, ...J.knB, 5.6, 4.8, M.underB, { group: 4 });
-  buf.capsule(...J.knB, ...J.anB, 5.2, 4.6, M.armorB, { group: 5 });
-  buf.capsule(...J.anB, ...J.toB, 3.6, 2.7, M.armorB, { group: 5 });
-  // tasset skirt
-  const p0 = J.pel;
-  buf.poly([...add(add(p0, fw, 8.5), up, 2), ...add(add(p0, fw, -8.5), up, 2), ...add(add(p0, fw, -10), up, -9), ...add(add(p0, fw, 10.5), up, -9)], M.armor, { group: 6, grad: 0.8 });
-  // torso
-  const tid = buf.capsule(...J.pel, ...J.chest, 7.6, 9.2, M.armor, { group: 7 });
-  const bt = add(p0, up, 2.4);
-  buf.paint(...add(bt, fw, -8), ...add(bt, fw, 8), 1.1, M.trimC, tid);
-  // breastplate seams: under the pecs, two ab plates, and the centre line
-  const pc = add(J.chest, up, -4.2);
-  buf.paint(...add(pc, fw, -7.5), ...add(pc, fw, 7.5), 0.6, M.seam, tid);
-  for (const k of [7.5, 10.8]) { const a = add(J.chest, up, -k); buf.paint(...add(a, fw, -5.5), ...add(a, fw, 6.5), 0.5, M.seam, tid); }
-  buf.paint(...add(add(J.chest, up, -4.2), fw, 3.2), ...add(add(p0, up, 4), fw, 3.2), 0.5, M.seam, tid);
-  // chest core
-  const core = add(add(J.chest, fw, 5.4), up, -1.6);
-  buf.ellipse(core[0], core[1], 2.1, 2.1, 0, M.energy, { group: 8 });
-  if (vis) vis.glows.push([core[0], core[1], 5, M.pal.energy, 0.32]);
+  // back arm and leg
+  buf.capsule(...J.shB, ...J.elB, 4.2, 3.6, M.underB, { group: 1 });
+  gaunt(J.elB, J.haB, M.armorB, 2);
+  hand(buf, J.elB, J.haB, Pz.gB, 3.9, M.underB, 2);
+  pauldron(J.shB, M.armorB, M.trimB, 3, 0.9);
+  buf.capsule(...J.hipB, ...J.knB, 5.6, 4.6, M.underB, { group: 4 });
+  leg(J.knB, J.anB, J.toB, M.armorB, M.trimB, 5);
+  const p0 = J.pel, tr = (x, y) => add(add(p0, fw, x), up, y);
+  // torso: waist of dark mail under a faceted breastplate
+  buf.capsule(...p0, ...add(p0, up, 8), 7.0, 7.4, M.under, { group: 7, pat: (t, v, x, y) => ((x + y) % 4 === 0 ? 1 : -1) });
+  const ct = (x, y) => add(add(J.chest, fw, x), up, y);
+  const tid = buf.poly([...ct(-9, 2.5), ...ct(-3, 5), ...ct(5, 4.6), ...ct(9.6, 0), ...ct(8.6, -6), ...ct(3, -10.5), ...ct(-6.5, -9), ...ct(-9.6, -4)], M.armor, { group: 8, grad: 0.75, tilt: 0.4 });
+  buf.paint(...ct(8.6, -5.6), ...ct(3, -9.8), 0.7, M.trimC, tid); buf.paint(...ct(3, -9.8), ...ct(-6.2, -8.4), 0.7, M.trimC, tid);
+  buf.paint(...ct(4.6, 4), ...ct(3.2, -9.4), 0.5, M.seam, tid); buf.paint(...ct(-8.6, -2.4), ...ct(2, -3.8), 0.5, M.seam, tid);
+  // reactor core in a gold ring
+  const core = ct(5.2, -1.8);
+  buf.ellipse(core[0], core[1], 3.2, 3.2, 0, M.trim, { group: 9 });
+  buf.ellipse(core[0], core[1], 2.0, 2.0, 0, M.energy, { group: 9 });
+  if (vis) vis.glows.push([core[0], core[1], 7, M.pal.energy, 0.36]);
   // front leg
-  buf.capsule(...J.hipF, ...J.knF, 5.8, 5.0, M.under, { group: 9 });
-  buf.capsule(...J.knF, ...J.anF, 5.4, 4.8, M.armor, { group: 10 });
-  buf.ellipse(...J.knF, 4.2, 3.8, 0, M.trim, { group: 10 });
-  buf.capsule(...J.anF, ...J.toF, 3.8, 2.8, M.armor, { group: 10 });
-  // high collar behind the head
-  const Hc = J.head;
-  buf.poly([...add(add(J.chest, fw, -6), up, -2), ...add(add(J.chest, fw, 4), up, 1), ...add(add(Hc, hu, 4), hf, -3), ...add(add(Hc, hu, 7.5), hf, -8.5), ...add(add(J.chest, fw, -9), up, 4)], M.capeIn, { group: 11, grad: 0.5 });
-  // crown spikes
-  for (const a of [-0.75, 0, 0.75]) {
-    const dir = rot(hu, a * f);
-    const nrm = [-dir[1], dir[0]];
-    const b = add(Hc, dir, 5.8), tip = add(Hc, dir, a === 0 ? 13.5 : 11.5);
-    buf.poly([...add(b, nrm, 2.1), ...tip, ...add(b, nrm, -2.1)], M.trim, { group: 12, grad: 0.5 });
+  buf.capsule(...J.hipF, ...J.knF, 5.8, 4.8, M.under, { group: 10 });
+  buf.capsule(...lerpP(J.hipF, J.knF, 0.1), ...lerpP(J.hipF, J.knF, 0.66), 5.0, 4.4, M.armor, { group: 10 });
+  leg(J.knF, J.anF, J.toF, M.armor, M.trim, 11);
+  // wine tabard over gold-belted hips
+  buf.poly([...tr(-8, 3), ...tr(8, 3), ...tr(9.5, -6), ...tr(5.5, -8), ...tr(-6, -8), ...tr(-9.5, -5.5)], M.armor, { group: 13, grad: 0.8 });
+  const lean = Math.max(-3, Math.min(3, (J.knF[0] - p0[0]) * 0.25 * f));
+  const tb = buf.poly([...tr(1, 2), ...tr(7, 2), ...tr(7.6 + lean, -13), ...tr(4.4 + lean, -16), ...tr(1.2 + lean, -13)], M.cape, { group: 14, grad: 0.8 });
+  buf.paint(...tr(7.4 + lean, -12.6), ...tr(4.4 + lean, -15.4), 0.6, M.trimC, tb); buf.paint(...tr(4.4 + lean, -15.4), ...tr(1.4 + lean, -12.6), 0.6, M.trimC, tb);
+  buf.capsule(...tr(-7.2, 3), ...tr(7.6, 3), 1.6, 1.6, M.trim, { group: 15 });
+  // high collar
+  const Hc = J.head, at = (x, y) => add(add(Hc, hf, x), hu, y);
+  buf.poly([...ct(-9.5, -1), ...ct(3, 2), ...at(-2, -2), ...at(-5, 6), ...at(-11.5, 8.5)], M.capeIn, { group: 16, grad: 0.5 });
+  buf.paint(...at(-5, 5.6), ...at(-11, 8), 0.6, M.trimC);
+  // crown: a gold band with tall swept points
+  for (const [a, l] of [[-1.0, 12], [-0.45, 15.5], [0.08, 16.5], [0.6, 12.5]]) {
+    const dir = rot(hu, a * f), q = perp(dir), b = add(Hc, dir, 5.4);
+    buf.poly([...add(b, q, 2.3), ...add(add(Hc, dir, l), hf, -1.6), ...add(b, q, -2.3)], M.trim, { group: 17, grad: 0.6 });
   }
-  // helm + faceplate + visor
-  buf.ellipse(Hc[0], Hc[1], 7.0, 7.4, J.angH * f, M.armor, { group: 13 });
-  const fc = add(add(Hc, hf, 2.6), hu, -1.0);
-  buf.ellipse(fc[0], fc[1], 4.6, 5.6, J.angH * f, M.face, { group: 14 });
-  const v0 = add(add(Hc, hf, 1.2), hu, 1.4), v1 = add(add(Hc, hf, 7.3), hu, 1.0);
-  buf.paint(...v0, ...v1, 0.85, M.visor);
-  buf.dot(v1[0] - hf[0] * 1.2, v1[1] - hf[1] * 1.2 - 0.4, M.visorHi);
-  const m0 = add(add(Hc, hf, 4.2), hu, -2.8);
-  buf.paint(...m0, ...add(m0, hu, -2.2), 0.4, M.armor.t[0]);
-  buf.paint(...add(m0, hf, 1.6), ...add(add(m0, hf, 1.6), hu, -2), 0.4, M.armor.t[0]);
-  if (vis) vis.glows.push([(v0[0] + v1[0]) / 2, (v0[1] + v1[1]) / 2, 7, M.pal.visor, 0.45]);
+  // angular great-helm with a single burning slit
+  buf.poly([...at(-6.6, 4.4), ...at(-2.4, 7.4), ...at(4, 6.8), ...at(7.2, 3), ...at(7.6, -1.4), ...at(4.2, -7.4), ...at(-1.6, -7), ...at(-6.8, -3)], M.armor, { group: 18, grad: 0.75, tilt: 0.3 });
+  buf.poly([...at(1.6, 0.2), ...at(7.6, -0.2), ...at(6.4, -4.4), ...at(4.2, -7.4), ...at(1.4, -6)], M.face, { group: 18, grad: 0.5 });
+  buf.paint(...at(-6, 4.2), ...at(6.4, 4.2), 0.8, M.trimC);
+  const v0 = at(0.4, 1.5), v1 = at(7.2, 1.0);
+  buf.paint(...at(0, 1.5), ...at(7.2, 1.0), 1.4, M.seam);
+  buf.paint(...v0, ...v1, 0.75, M.visor);
+  buf.dot(v1[0] - hf[0] * 1.4, v1[1] - hf[1] * 1.4, M.visorHi);
+  buf.paint(...at(2.2, 0), ...at(4.2, -6.6), 0.4, M.seam);
+  if (vis) vis.glows.push([(v0[0] + v1[0]) / 2, (v0[1] + v1[1]) / 2, 8, M.pal.visor, 0.45]);
   // front arm
-  buf.capsule(...J.shF, ...J.elF, 4.4, 4.0, M.under, { group: 15 });
-  buf.capsule(...J.elF, ...J.haF, 4.4, 5.2, M.armor, { group: 16 });
-  buf.paint(...lerpP(J.elF, J.haF, 0.72), ...lerpP(J.elF, J.haF, 0.74), 4.6, M.trimC);
-  hand(buf, J.elF, J.haF, Pz.gF, 4.4, M.armor, 16);
-  const kn = add(J.haF, [J.haF[0] - J.elF[0], J.haF[1] - J.elF[1]], 0.22);
-  buf.paint(kn[0], kn[1], kn[0], kn[1], 1.2, M.en);
-  if (vis) vis.glows.push([kn[0], kn[1], 6, M.pal.energy, 0.35]);
-  buf.ellipse(...add(J.shF, up, 1.0), 6.6, 5.4, J.angT * f, M.armor, { group: 17 });
-  const pr = add(add(J.shF, up, -2.4), fw, 0);
-  buf.paint(...add(pr, fw, -5.2), ...add(pr, fw, 5.2), 0.8, M.trimC);
+  buf.capsule(...J.shF, ...J.elF, 4.4, 3.8, M.under, { group: 20 });
+  gaunt(J.elF, J.haF, M.armor, 21);
+  hand(buf, J.elF, J.haF, Pz.gF, 4.2, M.under, 21);
+  const kn = add(J.haF, norm(sub(J.haF, J.elF)), 2.2);
+  buf.paint(kn[0], kn[1], kn[0], kn[1], 1.5, M.en);
+  if (vis) vis.glows.push([kn[0], kn[1], 7, M.pal.energy, 0.4]);
+  pauldron(J.shF, M.armor, M.trim, 22, 1);
 }
 
 export const drevil = {

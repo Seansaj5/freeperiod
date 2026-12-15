@@ -14,6 +14,8 @@ export const WHATS_NEW = Object.freeze([
     text: 'Host or join with a code. Copy a room or ghost link, or choose a friend and review it before sending in Messages.' },
   { id: 'fp-start-game', date: '2026-12-15', game: 'free-period', action: 'themes', title: 'Make Games your own',
     text: 'Choose your starting game in Themes, or open straight to a background like Sunset skyline.' },
+  { id: 'bp-combat', date: '2026-12-15', game: 'brawl-period', title: 'Brawl Period: new combat',
+    text: 'Link hits into combos, parry, and burst out of trouble. Plus a new fighter: Jade Mantis.', href: 'play.html?g=brawl-period' },
   { id: 'bp-launch', date: '2026-12-14', game: 'brawl-period', title: 'Brawl Period is out', text: 'A pixel platform fighter: Web Dude vs Dr. Evil. Fight bots, friends on one keyboard, or online with a room code.', href: 'play.html?g=brawl-period' },
   { id: 'cc-sky-plaza', date: '2026-12-14', game: 'close-call', title: 'Close Call takes to the sky', text: 'Hit the ramps in Sky Plaza with eight cars to choose from.', href: 'play.html?g=close-call' },
   { id: 'fp-redesign', date: '2026-12-14', game: 'free-period', title: 'A new look for Free Period', text: 'Jump straight into Close Call or Nova Party from the redesigned home page.' },
