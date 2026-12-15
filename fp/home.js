@@ -8,7 +8,8 @@ import { icon } from './icons.js';
 import { startAmbient } from './ambient.js';
 import { mountShell } from './shell.js';
 import { startTrophies, refresh as refreshTrophies, metaSettled } from './trophy-data.js';
-import { mountSuggest } from './suggest.js';
+import { mountSuggest } from './suggest.js?v=pitch1';
+import { openPitch } from './pitch.js?v=pitch1';
 import { checkin, showPending } from './streak.js';
 import { mountFriendsNow } from './chat/activity.js';
 import { libraryGames, shelfSelection } from './library.js?v=arcade2';
@@ -30,14 +31,41 @@ function openPreview(game) {
     loop: true, muted: true, 'aria-label': game.title + ' gameplay' },
     game.preview && h('source', { src: game.preview, type: 'video/webm' }),
     game.previewMp4 && h('source', { src: game.previewMp4, type: 'video/mp4' }));
-  const sheet = openSheet({ title: game.title, onClose: () => video.pause() });
+  const instructions = h('div', { class: 'commands' }, game.controls.split(' · ').map(text => h('span', { text })));
+  const slot = h('div', { class: 'preview-controls' }, instructions);
+  let dispose;
+  const sheet = openSheet({ title: game.title, onClose: () => {
+    video.pause();
+    motion.removeEventListener('change', updateControls);
+    observer.disconnect();
+    dispose?.();
+  } });
   sheet.el.classList.add('preview-sheet');
   sheet.body.append(video,
     h('h3', { text: 'How to play' }),
-    h('div', { class: 'commands' }, game.controls.split(' · ').map(text => h('span', { text }))),
+    slot,
     h('a', { class: 'game-go', href: playLink(game) }, icon('play'), 'Play now'));
   video.muted = true;
   if (effects()) video.play().catch(() => {}); // native controls remain available
+
+  // Keep the text guide in place when decorative effects are off or the bundle is unavailable.
+  function updateControls() {
+    if (!effects()) {
+      dispose?.();
+      dispose = null;
+      slot.replaceChildren(instructions);
+      return;
+    }
+    import('./preview-practice.js?v=1').then(({ mountPractice }) => {
+      if (slot.isConnected && effects() && !dispose) dispose = mountPractice(slot, game.id);
+    }).catch(() => {});
+  }
+  const observer = new MutationObserver(updateControls);
+  if (['close-call', 'nova-party'].includes(game.id)) {
+    motion.addEventListener('change', updateControls);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fx'] });
+    updateControls();
+  }
 }
 
 // Build a wide composition with the very same pixel sprites as the game.
@@ -228,7 +256,9 @@ addEventListener('keydown', e => {
 });
 
 const suggest = h('div');
-mountSuggest(suggest);
+$('suggest-game').prepend(icon('sparkle'));
+$('suggest-game').addEventListener('click', openPitch);
+mountSuggest(suggest, openPitch);
 $('feedback').addEventListener('click', () => {
   const sheet = openSheet({ title: 'Send feedback' });
   sheet.el.classList.add('feedback-sheet');

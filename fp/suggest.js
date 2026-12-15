@@ -11,7 +11,7 @@ export function suggestionBody(category, text) {
   return { category: prefix(category) ? 'fp-site' : category, text: prefix(category) + text };
 }
 
-export function mountSuggest(el) {
+export function mountSuggest(el, openPitch) {
   let category = ABOUT[0][1];
   const picker = h('div', { class: 'fp-about', role: 'group', 'aria-label': 'What is it about?' });
   const text = h('textarea', { id: 'fp-suggest-text', rows: '2', maxlength: String(MAX), placeholder: 'A bug, an idea, a game you want...' });
@@ -23,7 +23,11 @@ export function mountSuggest(el) {
   function drawPicker() {
     picker.replaceChildren(...ABOUT.map(([label, key]) =>
       h('button', { type: 'button', class: 'fp-pick' + (key === category ? ' on' : ''), 'aria-pressed': key === category ? 'true' : 'false',
-        onclick: () => { category = key; drawPicker(); update(); } }, label)));
+        'aria-haspopup': key === 'fp-newgame' && openPitch ? 'dialog' : null,
+        onclick: () => {
+          if (key === 'fp-newgame' && openPitch) return openPitch();
+          category = key; drawPicker(); update();
+        } }, label)));
   }
   function update() {
     const n = text.value.trim().length;

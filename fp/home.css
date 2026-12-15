@@ -207,21 +207,23 @@ body.launcher {
   .launcher .top .logo .wordmark { display: inline; font-size: 18px; }
   .launcher .top .fp-mark { width: 34px; }
   .launcher .top .fp-chip:not(.on) { padding-inline: 15px; }
-  .spotlight .scene { height: min(49vh, 103vw); min-height: 300px; }
+  .spotlight { --art-height: max(300px, min(49svh, 100vw)); }
+  .spotlight .scene { height: var(--art-height); }
   .spotlight .poster-art { object-position: 72% center; }
-  .spotlight::after { height: max(300px,min(49vh,103vw)); background: linear-gradient(180deg, #090918e8, #07071612 26%, transparent 54%, var(--bg) 100%); }
-  .stage { align-items: flex-end; padding: max(206px,min(31svh,64vw)) 0 18px; min-height: 0; }
+  .spotlight::after { height: var(--art-height); background: linear-gradient(180deg, #090918e8, #07071612 26%, transparent 54%, var(--bg) 100%); }
+  .stage { align-items: flex-end; padding: max(206px,min(31svh,61.5vw)) 0 11px; min-height: 0; }
   .game-title { width: min(63vw,310px); }
-  .game-facts { gap: 14px; margin-top: 16px; font-size: 13px; flex-wrap: wrap; row-gap: 6px; }
+  .game-facts { gap: 14px; margin-top: 13px; font-size: 13px; flex-wrap: wrap; row-gap: 6px; }
   .game-facts span { gap: 6px; }
   .game-facts .ic { width: 17px; height: 17px; }
-  .game-description { margin: 10px 0 18px; font-size: 16px; line-height: 1.42; max-width: 38ch; }
+  .game-description { margin: 8px 0 15px; font-size: 16px; line-height: 1.42; max-width: 38ch; }
   .launch-actions { gap: 10px; width: 100%; }
   .launcher :is(.game-go,.game-more) { padding-inline: 15px; gap: 7px; flex: 1; white-space: nowrap; }
-  .orbit { width: 93vw; left: 50%; top: 45%; }
+  .orbit { width: min(93vw,45svh); left: 50%; top: 43%; }
   .pixel-title { font-size: min(9.2vw,45px); }
   .shelf-tools { gap: 6px; margin-bottom: 14px; }
   .shelf-tabs { gap: clamp(16px, 5vw, 28px); }
+  .shelf-filter { min-height: 52px; }
   .shelf-filter .ic { display: none; }
   .game-search { margin: 0; }
   .game-search svg { left: 11px; }
@@ -260,3 +262,26 @@ body.launcher {
 @keyframes launcher-reveal { from { opacity: 0; transform: translateY(14px); } }
 @keyframes scene-in { from { opacity: .25; transform: scale(1.02); } }
 @keyframes drift-pilot { from { translate: 0 1%; } to { translate: 0 -5%; } }
+
+#suggest-game {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin: 0 0 7px auto;
+  min-height: 43px; padding: 0 15px; border-radius: 14px; font-size: 15px; font-weight: 600; cursor: pointer;
+  color: var(--lime); background: rgb(var(--lime-rgb) / .07); border: 1px solid rgb(var(--lime-rgb) / .27);
+}
+#suggest-game .ic { width: 19px; height: 19px; }
+#suggest-game:hover { background: rgb(var(--lime-rgb) / .15); border-color: var(--lime); }
+@media (max-width: 900px) {
+  .launcher .collection { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 14px 6px; }
+  .collection .shelf-tools { display: contents; }
+  .collection :is(.shelf, .shelf-empty, #suggest-game) { grid-column: 1 / -1; }
+  .collection .shelf-tabs { width: max-content; }
+  .collection .game-search { justify-self: end; }
+  .collection #suggest-game { grid-row: 3; margin: 0 auto; min-width: 180px; }
+  .collection .shelf:empty { display: none; }
+  .collection .shelf, .collection .shelf-empty { grid-row: 2; }
+}
+@media (max-width: 620px) {
+  .launcher .collection { row-gap: 11px; }
+  .collection .shelf { gap: 10px; }
+  .collection .game-search:has(input:focus, input:not(:placeholder-shown)) { grid-column: 1 / -1; }
+}

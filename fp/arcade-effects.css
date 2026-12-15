@@ -1,0 +1,52 @@
+/* SpotlightCard edge mask adapted from React Bits (see lib/REACT-BITS-LICENSE.md). */
+.arcade-sparks { position: fixed; pointer-events: none; z-index: 12; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx=on] .shelf-game::before,
+  :root[data-fx=on] .shelf-game::after {
+    content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+    opacity: 0; transition: opacity .28s;
+    background: radial-gradient(circle 180px at var(--light-x,50%) var(--light-y,50%),
+      var(--lime), color-mix(in srgb, var(--lime) 60%, transparent) 38%, transparent);
+  }
+  :root[data-fx=on] .shelf-game::after {
+    padding: 2px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  :root[data-fx=on] .shelf-game:is(.lit,:has(:focus-visible))::before { opacity: .16; transition-duration: .1s; }
+  :root[data-fx=on] .shelf-game:is(.lit,:has(:focus-visible))::after { opacity: .95; transition-duration: .1s; }
+  :root[data-fx=on] .shelf-game:has(:focus-visible):not(.lit) { --light-x: 50% !important; --light-y: 50% !important; }
+  :root[data-fx=on] .spotlight[data-game] { touch-action: pan-y pinch-zoom; }
+  :root[data-fx=on] .spotlight[data-game] .scene { transition: transform .55s var(--ease); }
+  :root[data-fx=on] .spotlight[data-game] .scene.panning {
+    transform: translate(var(--pan-x), var(--pan-y)) scale(1.046);
+    transition-duration: .32s;
+  }
+  :root[data-fx=on] .spotlight[data-game] .scene.drawing { transition-duration: .14s; }
+  :root[data-fx=on] .spotlight[data-game] .scene img { -webkit-user-drag: none; user-select: none; }
+}
+
+/* Preview-only keyboard. The standard text guide stays available without motion or JS enhancement. */
+.preview-controls { min-width: 0; container-type: inline-size; }
+.practice { display: grid; gap: 10px; }
+.practice p { font: 500 14px/1.4 'Outfit',sans-serif; color: var(--soft); margin: 0; }
+.practice-keys { display: grid; grid-template-columns: repeat(10, minmax(0,1fr)); gap: 10px 4px; }
+.practice-keys button {
+  font: 550 13px/1.2 'Outfit',sans-serif; padding: 0; min-width: 0;
+  background: none; color: var(--soft); border: 0; border-radius: 9px; cursor: pointer;
+  display: grid; gap: 5px; justify-items: center; align-content: start;
+}
+.practice-keys button > div { width: 100%; line-height: 0; }
+.practice-keys .keycaps { display: inline-flex; position: relative; user-select: none; -webkit-user-select: none; }
+.practice-keys button:is(:hover,:focus-visible,.tried) { color: var(--lime); }
+.practice-keys button:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.practice-keys button.tried .keycaps { filter: drop-shadow(0 2px 5px color-mix(in srgb,var(--lime) 42%,transparent)); }
+.practice-nova .practice-keys { grid-template-columns: repeat(3,minmax(0,52px)) minmax(0,82px); gap: 6px; }
+@container (max-width: 540px) {
+  .practice:not(.practice-nova) .practice-keys { grid-template-columns: repeat(5,minmax(0,1fr)); }
+}
+@container (max-width: 270px) {
+  .practice-keys button { font-size: 11px; }
+  .practice-nova .practice-keys { grid-template-columns: repeat(3,minmax(0,1fr)) minmax(0,1.7fr); }
+}

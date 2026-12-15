@@ -22,7 +22,9 @@
   <script src="fp/theme-boot.js?v=wave1"></script>
   <link rel="stylesheet" href="ribbon.css?v=wave2" />
   <link rel="preload" href="assets/close-call-hero.jpg" as="image" fetchpriority="high" />
-  <link rel="stylesheet" href="fp/home.css?v=arcade2" />
+  <link rel="stylesheet" href="fp/home.css?v=pitch1" />
+  <link rel="stylesheet" href="fp/pitch.css?v=pitch1" />
+  <link rel="stylesheet" href="fp/arcade-effects.css?v=1" />
 </head>
 <body class="home launcher">
   <template id="home-sky">
@@ -76,6 +78,7 @@
     <section class="launcher-width collection" aria-label="Game library">
       <div class="shelf-tools">
         <div class="shelf-tabs" id="chips" role="group" aria-label="Filter games"></div>
+        <button type="button" id="suggest-game" aria-haspopup="dialog">Suggest a game</button>
         <label class="game-search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input id="q" type="search" placeholder="Search games" maxlength="60" autocomplete="off" spellcheck="false" aria-label="Search games" />
@@ -111,10 +114,11 @@
         "./fp/chat/doom.js": "./fp/chat/doom.js?v=messages2",
         "./fp/chat/button.js": "./fp/chat/button.js?v=messages2",
         "./fp/chat/activity.js": "./fp/chat/activity.js?v=messages2",
-        "./fp/inbox.js": "./fp/inbox.js?v=messages2"
+        "./fp/inbox.js": "./fp/inbox.js?v=ideas1"
       }
     }
   </script>
-  <script type="module" src="fp/home.js?v=arcade2"></script>
+  <script type="module" src="fp/home.js?v=pitch1"></script>
+  <script type="module" src="fp/arcade-effects.js?v=1"></script>
 </body>
 </html>

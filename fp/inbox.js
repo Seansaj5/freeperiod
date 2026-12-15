@@ -6,6 +6,8 @@ export const LABELS = { 'fp-site': 'Free Period', 'fp-bingball': 'Archived game'
 const isSite = (s) => typeof s.category === 'string' && s.category.startsWith('fp-');
 
 export async function openInbox({ tab = 'suggestions' } = {}) {
+  const href = new URL('./inbox.css?v=ideas1', import.meta.url).href;
+  if (![...document.styleSheets].some(style => style.href === href)) document.head.append(h('link', { rel: 'stylesheet', href }));
   const sheet = openSheet({ title: 'Inbox' });
   sheet.el.classList.add('fp-inbox-sheet');
   const tabs = h('div', { class: 'fp-tabs', role: 'tablist' });
@@ -58,6 +60,44 @@ function ensureChatCss() {
   return new Promise((res) => { const l = h('link', { rel: 'stylesheet', href }); l.addEventListener('load', res); l.addEventListener('error', res); document.head.append(l); });
 }
 
+const isIdea = s => s.category === 'fp-newgame';
+const fields = [
+  ['genre', 'Genre'], ['players', 'Players'], ['length', 'Round length'],
+  ['gameplay', 'How to play'], ['goal', 'Goal'], ['controls', 'Controls'],
+  ['style', 'Look and sound'], ['twist', 'The twist'], ['extra', 'Extra notes'],
+];
+
+// The clipboard and the reader share the same labels and order. Never render arbitrary submitted keys.
+export function pitchSections(s) {
+  const p = s.pitch;
+  if (!isIdea(s) || !p || typeof p.title !== 'string' || !p.title.trim() || typeof p.gameplay !== 'string' || !p.gameplay.trim()) return null;
+  const section = ([key, label]) => ({ label, value: typeof p[key] === 'string' ? p[key].trim() : '' });
+  const filled = rows => rows.map(section).filter(row => row.value);
+  return { title: p.title.trim(), facts: filled(fields.slice(0, 3)), details: filled(fields.slice(3)) };
+}
+
+export function pitchText({ title, facts, details }) {
+  return [title, ...[...facts, ...details].map(({ label, value }) => label + ': ' + value)].join('\n\n');
+}
+
+async function copyPitch(pitch) {
+  try {
+    await navigator.clipboard.writeText(pitchText(pitch));
+    toast('Pitch copied');
+  } catch { toast('Couldn’t copy. Select the pitch text to copy it manually.', 'err'); }
+}
+
+function pitchReader({ title, facts, details }) {
+  return h('details', { class: 'fp-idea-reader' },
+    h('summary', {},
+      h('strong', { text: title }),
+      facts.length ? h('span', { class: 'fp-idea-facts' }, facts.map(({ label, value }) =>
+        h('span', { title: label, text: value }))) : null,
+      h('span', { class: 'fp-idea-preview', text: details[0].value }),
+      h('span', { class: 'fp-idea-toggle' }, h('span', {}, 'Read full pitch'), h('span', {}, 'Collapse pitch'))),
+    h('dl', {}, details.map(({ label, value }) => h('div', {}, h('dt', { text: label }), h('dd', { text: value })))));
+}
+
 async function drawSuggestions(pane) {
   let items = [], filter = 'site';
   const chips = h('div', { class: 'fp-chips' });
@@ -67,32 +107,41 @@ async function drawSuggestions(pane) {
   pane.append(chips, err, status, list);
 
   function draw() {
-    chips.replaceChildren(...[['site', 'Site'], ['all', 'All']].map(([k, label]) =>
+    chips.replaceChildren(...[['site', 'Site'], ['ideas', 'Game ideas (' + items.filter(isIdea).length + ')'], ['all', 'All']].map(([k, label]) =>
       h('button', { type: 'button', class: 'fp-pick' + (filter === k ? ' on' : ''), 'aria-pressed': filter === k ? 'true' : 'false',
         onclick: () => { filter = k; draw(); } }, label)));
-    const shown = items.filter(s => filter === 'all' || isSite(s));
+    const shown = filter === 'all' ? items : items.filter(filter === 'ideas' ? isIdea : isSite);
     status.textContent = shown.length ? '' : 'Nothing here.';
     list.replaceChildren(...shown.map(row));
   }
-  async function act(s, action) {
+  async function act(s, action, button) {
     err.textContent = '';
     try {
       await call('/api/suggestion', { body: { id: s.id, action }, auth: true });
-      if (action === 'delete') items = items.filter(x => x.id !== s.id);
-      else s.done = action === 'done' ? Date.now() : 0;
-      draw();
+      if (action === 'delete') {
+        items = items.filter(x => x.id !== s.id);
+        draw();
+      } else {
+        s.done = action === 'done' ? Date.now() : 0;
+        // Keep the pitch open and the reader's place in the list.
+        if (!button.isConnected) return draw();
+        button.closest('.fp-item').classList.toggle('done', !!s.done);
+        button.textContent = s.done ? 'Undo' : 'Done';
+      }
     } catch (ex) { err.textContent = errText(ex); toast(errText(ex), 'err'); }
   }
   function row(s) {
+    const pitch = pitchSections(s);
     const when = s.at ? new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
     return h('li', { class: 'fp-item' + (s.done ? ' done' : '') },
       h('div', { class: 'fp-item-meta' },
         h('span', { class: 'fp-tag', text: LABELS[s.category] || s.category || 'other' }),
         h('span', { text: (s.from || 'guest') + (s.role && s.role !== 'player' ? ` (${s.role})` : '') }),
         h('time', { text: when })),
-      h('p', { class: 'fp-item-text', text: s.text || '' }),
+      pitch ? pitchReader(pitch) : h('p', { class: 'fp-item-text', text: s.text || '' }),
       h('div', { class: 'fp-item-actions' },
-        h('button', { type: 'button', class: 'fp-mini', onclick: () => act(s, s.done ? 'undone' : 'done') }, s.done ? 'Undo' : 'Done'),
+        pitch && h('button', { type: 'button', class: 'fp-mini fp-idea-copy', onclick: () => copyPitch(pitch) }, 'Copy pitch'),
+        h('button', { type: 'button', class: 'fp-mini', onclick: e => act(s, s.done ? 'undone' : 'done', e.currentTarget) }, s.done ? 'Undo' : 'Done'),
         h('button', { type: 'button', class: 'fp-mini danger', onclick: () => act(s, 'delete') }, 'Delete')));
   }
 
