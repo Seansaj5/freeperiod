@@ -1,5 +1,5 @@
-// The renderer: a low-resolution internal canvas (480x270 / 640x360 / 960x540), a camera that pans across a fixed
-// 640x360 world view, fighters rasterized pixel by pixel every frame, effects, HUD, then an upscale to the screen
+// The renderer: a low-resolution internal canvas, a camera that pans and zooms out (up to the stage's `view`) to keep
+// everyone in frame, fighters rasterized pixel by pixel every frame, effects, then an upscale to the screen with the HUD on top
 // ("sharp" = nearest-neighbour to an integer multiple, then a smooth downscale, so pixels stay square and crisp).
 import { PixBuf } from './raster.js';
 import { fighterJoints } from './anim.js';
@@ -45,7 +45,7 @@ export class Renderer {
     this.flashA = 0; this.flashC = '#ffffff';
     this.zoomPunch = 0; this.zoomAt = null;
     this.vis = new Map(); // per-fighter visual state (chains, trails)
-    this.stageId = null; this.art = null;
+    this.stage = null; this.stageKey = ''; this.art = null;
     this.t = 0;
     this.darken = 0;
     this.setRes(settings.gfx.res);
@@ -54,20 +54,34 @@ export class Renderer {
   setRes(key) {
     const r = RES[key] || RES.hd;
     this.resKey = key;
-    this.W = r.w; this.H = r.h; this.s = r.w / 640;
-    [this.canvas, this.ctx] = makeCanvas(this.W, this.H);
-    this.cam.W = this.W; this.cam.H = this.H; this.cam.scale = this.s;
+    this.W0 = r.w; this.H0 = r.h; this.W = r.w; this.H = r.h; this.s = r.w / 640;
+    this.zoom = this.zoom || 1;
+    this.sizeCanvas(this.stage ? this.stage.def.view : 1.5);
+    this.cam.scale = this.s;
+    const [hc, hx] = makeCanvas(this.W0, this.H0);
+    this.hudCanvas = hc;
+    // what the HUD draws on: always the zoom-1 view, so it never changes size
+    this.hudView = { ctx: hx, s: this.s, W: this.W0, H: this.H0, portrait: (...a) => this.portrait(...a) };
     const bw = Math.ceil(190 * this.s), bh = Math.ceil(170 * this.s);
     this.bufs = [0, 1, 2, 3].map(() => new PixBuf(bw, bh));
     this.portraitCache = new Map();
-    if (this.stageId) { const id = this.stageId; this.stageId = null; this.setStage(id); }
-    this.sharp = null;
+    if (this.stage) { this.stageKey = ''; this.setStage(this.stage); }
+    this.sharp = null; this.hudSharp = null;
   }
-  setStage(id) {
-    if (this.stageId === id && this.art && this.artQ === settings.gfx.fx) return;
+  sizeCanvas(view) {
+    this.zoomMax = view;
+    this.WM = Math.ceil(this.W0 * view / 2) * 2; this.HM = Math.ceil(this.H0 * view / 2) * 2;
+    if (this.canvas && this.canvas.width === this.WM && this.canvas.height === this.HM) return;
+    [this.canvas, this.ctx] = makeCanvas(this.WM, this.HM);
+  }
+  // stage: a match's stage (id, size and geometry)
+  setStage(stage) {
+    const key = stage.id + stage.def.size + settings.gfx.fx + this.W0;
+    if (this.stageKey === key && this.art) return;
     if (this.art && this.art.dispose) this.art.dispose();
-    this.stageId = id; this.artQ = settings.gfx.fx;
-    this.art = createStageArt(id, this.W, this.H, settings.gfx.fx);
+    this.stageKey = key; this.stage = stage;
+    this.sizeCanvas(stage.def.view);
+    this.art = createStageArt(stage.def, this.W0, this.H0, settings.gfx.fx);
   }
   resetVisuals() { this.vis.clear(); this.camT = null; }
 
@@ -162,22 +176,33 @@ export class Renderer {
   updateCamera(match, dt = 1) {
     const st = match.stage, b = st.blast;
     const alive = match.fighters.filter((f) => !f.dead && f.state !== 'out');
-    let tx = 0, ty = -60;
+    let tx = 0, ty = -60, tz = 1;
     if (alive.length) {
-      let sx = 0, sy = 0, wsum = 0;
+      // frame everyone: the middle of the group, zoomed out just enough; people matter more than bots once it's full
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, sx = 0, sy = 0, wsum = 0;
       for (const f of alive) {
-        const w = f.human ? 1.4 : 1;
-        sx += clamp(f.x, b.l + 120, b.r - 120) * w; sy += clamp(f.y, b.t + 150, b.b - 60) * w; wsum += w;
+        const w = f.human ? 1.8 : 1, fx = clamp(f.x + (f.vx + f.kbx) * 6, b.l + 110, b.r - 110), fy = clamp(f.y, b.t + 150, b.b - 60);
+        x0 = Math.min(x0, fx); x1 = Math.max(x1, fx); y0 = Math.min(y0, fy); y1 = Math.max(y1, fy);
+        sx += fx * w; sy += fy * w; wsum += w;
       }
-      tx = sx / wsum; ty = sy / wsum - 70;
+      const need = Math.max((x1 - x0 + 250) / 640, (y1 - y0 + 215) / 360);
+      tz = clamp(need, 1, this.zoomMax);
+      const over = clamp((need - this.zoomMax) / 0.4, 0, 1);
+      tx = (x0 + x1) / 2 * (1 - over) + sx / wsum * over;
+      ty = ((y0 + y1) / 2 * (1 - over) + sy / wsum * over) - 62;
     }
-    if (match.cine) { const F = match.fighter(match.cine.s); if (F) { tx = F.x; ty = F.y - 60; } }
-    const hw = 320, hh = 180;
+    if (match.cine) { const F = match.fighter(match.cine.s); if (F) { tx = F.x; ty = F.y - 60; tz = 1; } }
+    // zoom out quickly, back in gently, and hold still for small changes so the pixels don't swim
+    if (!this.camT) this.zoom = this.zoomT = tz;
+    if (tz > this.zoomT + 0.02 || tz < this.zoomT - 0.1 || match.cine) this.zoomT = tz;
+    const dz = this.zoomT - this.zoom;
+    this.zoom = Math.abs(dz) < 0.004 ? this.zoomT : this.zoom + dz * (1 - Math.pow(1 - (dz > 0 ? 0.11 : match.cine ? 0.14 : 0.035), dt));
+    const hw = 320 * this.zoom, hh = 180 * this.zoom;
     tx = clamp(tx, b.l + hw - 40, b.r - hw + 40);
     ty = clamp(ty, b.t + hh - 30, b.b - hh + 30);
     if (!this.camT) { this.camT = { x: tx, y: ty }; this.cam.x = tx; this.cam.y = ty; }
-    const k = 1 - Math.pow(1 - 0.075, dt);
-    this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k * 0.8;
+    const k = 1 - Math.pow(1 - 0.1, dt);
+    this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k * 0.85;
   }
 
   shake(a) { this.shakeA = Math.min(14, Math.max(this.shakeA, a * settings.gfx.shake)); }
@@ -194,6 +219,10 @@ export class Renderer {
       this.shakeY = Math.round((Math.random() - 0.5) * this.shakeA * this.s);
       this.shakeA *= 0.84;
     } else { this.shakeX = this.shakeY = 0; this.shakeA = 0; }
+    // how much of the canvas this frame uses
+    this.W = Math.min(this.WM, Math.round(this.W0 * this.zoom / 2) * 2); this.H = Math.min(this.HM, Math.round(this.H0 * this.zoom / 2) * 2);
+    this.cam.W = this.W; this.cam.H = this.H;
+    this.art.view(this.W, this.H);
     const camSave = { x: this.cam.x, y: this.cam.y };
     this.cam.x = Math.round(this.cam.x * this.s) / this.s; this.cam.y = Math.round(this.cam.y * this.s) / this.s;
     const scam = { ...this.cam, x: this.cam.x - this.shakeX / this.s, y: this.cam.y - this.shakeY / this.s };
@@ -222,7 +251,8 @@ export class Renderer {
     if (extra.training) this.drawTraining(match, extra.training);
     // offscreen bubbles + tags
     if (!extra.noTags) for (const F of match.fighters) this.drawTag(F, match);
-    if (hud) hud.draw(this, match, t);
+    this.hudOn = !!hud;
+    if (hud) { this.hudView.ctx.clearRect(0, 0, this.W0, this.H0); hud.draw(this.hudView, match, t); }
     if (this.flashA > 0.02) {
       ctx.globalAlpha = Math.min(1, this.flashA); ctx.fillStyle = this.flashC; ctx.fillRect(0, 0, this.W, this.H); ctx.globalAlpha = 1;
       this.flashA *= 0.78;
@@ -320,6 +350,17 @@ export class Renderer {
     let sx = this.X(F.x) - ox, sy = this.Y(F.y) - oy;
     if (F.hitlag > 0 && F.state === 'hitstun') sx += ((t & 1) ? 1 : -1) * Math.max(1, Math.round(this.s * Math.min(4, 1 + F.hitlag * 0.22)));
     if (F.state === 'attack' && F.charge > 0) sx += ((t & 2) ? 1 : -1);
+    // dashes leave afterimages
+    const dashing = F.state === 'roll' || (F.state === 'airdodge' && F.data?.dir) || (F.moveId === 'dashattack' && Math.abs(F.vx) > 6);
+    if (!v.ghosts) v.ghosts = [];
+    if (dashing && settings.gfx.trails && !buf.empty && (t & 1)) {
+      const [gc, gx] = v.ghosts.length >= 4 ? v.ghosts.shift().cv : makeCanvas(buf.w, buf.h);
+      gx.clearRect(0, 0, buf.w, buf.h); gx.globalCompositeOperation = 'source-over'; gx.drawImage(buf.canvas, 0, 0);
+      gx.globalCompositeOperation = 'source-atop'; gx.fillStyle = C.hitColor; gx.globalAlpha = 0.7; gx.fillRect(0, 0, buf.w, buf.h); gx.globalAlpha = 1;
+      v.ghosts.push({ cv: [gc, gx], x: F.x, y: F.y, a: 0.5 });
+    }
+    for (const g of v.ghosts) { if (g.a > 0.03) { this.ctx.globalAlpha = g.a; this.ctx.drawImage(g.cv[0], this.X(g.x) - ox, this.Y(g.y) - oy); g.a -= 0.045; } }
+    this.ctx.globalAlpha = 1;
     if (!buf.empty) this.ctx.drawImage(buf.canvas, sx, sy);
     for (const g of v.glows) this.glow(F.x + g[0], F.y + g[1], g[2], g[3], g[4]);
     // attack trail (swoosh)
@@ -388,7 +429,7 @@ export class Renderer {
     const pal = F.char.palettes[F.pal % F.char.palettes.length];
     const c = pal.energy;
     const k = F.mf < 30 ? (F.mf - 24) / 6 : F.mf > 84 ? Math.max(0, 1 - (F.mf - 84) / 6) : 1;
-    const x0 = F.x + F.facing * 26, x1 = F.x + F.facing * 600, y = F.y - 44;
+    const x0 = F.x + F.facing * 26, x1 = F.x + F.facing * 900, y = F.y - 44;
     const h = (34 + Math.sin(t * 0.8) * 3) * k + (F.mf >= 86 && F.mf <= 88 ? 14 : 0);
     const L = Math.min(x0, x1), Wd = Math.abs(x1 - x0);
     this.glow(F.x + F.facing * 60, y, 70, c, 0.7 * k);
@@ -397,7 +438,7 @@ export class Renderer {
     this.rect(L, y - h / 3.2, Wd, h / 1.6, '#ffb8f8');
     this.rect(L, y - h / 7, Wd, h / 3.5, '#ffffff');
     for (let i = 0; i < 6; i++) {
-      const px = F.x + F.facing * (40 + ((t * 9 + i * 97) % 520));
+      const px = F.x + F.facing * (40 + ((t * 9 + i * 137) % 820));
       this.rect(px, y - h / 2 - 2 + ((i * 13) % Math.max(1, h)), 10, 1, '#ffffff');
     }
     this.disc(x0, y, h * 0.6, '#ffffff');
@@ -431,7 +472,7 @@ export class Renderer {
     }
     // bubble at the screen edge pointing at an offscreen fighter
     const R = 13 * this.s;
-    const bx = clamp(hx, R + 4, this.W - R - 4), by = clamp(this.Y(F.y - F.S.height * 0.5), R + 4, this.H - R - 30 * this.s);
+    const bx = clamp(hx, R + 4, this.W - R - 4), by = clamp(this.Y(F.y - F.S.height * 0.5), R + 4, this.H - R - 52 * this.s * this.zoom);
     const ctx = this.ctx;
     const save = { x: this.cam.x, y: this.cam.y, sx: this.shakeX, sy: this.shakeY };
     this.shakeX = this.shakeY = 0;
@@ -491,8 +532,8 @@ export class Renderer {
     const filter = settings.gfx.filter;
     let x = Math.floor((dw - w) / 2), y = Math.floor((dh - h) / 2);
     if (filter === 'integer') {
-      const k = Math.max(1, Math.floor(Math.min(dw / this.W, dh / this.H)));
-      w = this.W * k; h = this.H * k; x = Math.floor((dw - w) / 2); y = Math.floor((dh - h) / 2);
+      const k = Math.max(1, Math.floor(Math.min(dw / this.W0, dh / this.H0)));
+      w = this.W0 * k; h = this.H0 * k; x = Math.floor((dw - w) / 2); y = Math.floor((dh - h) / 2);
     }
     dctx.fillStyle = '#05030a';
     if (x > 0) { dctx.fillRect(0, 0, x, dh); dctx.fillRect(x + w, 0, dw - x - w, dh); }
@@ -502,15 +543,26 @@ export class Renderer {
     let sx = 0, sy = 0, sw = this.W, sh = this.H;
     if (zp > 0.002) { const z = 1 + zp; sw = this.W / z; sh = this.H / z; const fx = this.zoomAt ? this.zoomAt[0] : this.W / 2, fy = this.zoomAt ? this.zoomAt[1] : this.H / 2; sx = clamp(fx - sw / 2, 0, this.W - sw); sy = clamp(fy - sh / 2, 0, this.H - sh); }
     if (filter === 'sharp' && (w % this.W !== 0 || zp > 0.002)) {
-      const k = Math.max(1, Math.ceil(w / this.W));
-      if (!this.sharp || this.sharp.width !== this.W * k) [this.sharp, this.sharpCtx] = makeCanvas(this.W * k, this.H * k);
+      const k = Math.max(1, Math.ceil(w / this.W)), mw = w + this.WM, mh = h + this.HM;
+      if (!this.sharp || this.sharp.width !== mw || this.sharp.height !== mh) [this.sharp, this.sharpCtx] = makeCanvas(mw, mh);
       this.sharpCtx.imageSmoothingEnabled = false;
-      this.sharpCtx.drawImage(src, 0, 0, this.W * k, this.H * k);
+      this.sharpCtx.drawImage(src, 0, 0, this.W, this.H, 0, 0, this.W * k, this.H * k);
       dctx.imageSmoothingEnabled = true; dctx.imageSmoothingQuality = 'high';
       dctx.drawImage(this.sharp, sx * k, sy * k, sw * k, sh * k, x, y, w, h);
     } else {
       dctx.imageSmoothingEnabled = filter === 'smooth';
       dctx.drawImage(src, sx, sy, sw, sh, x, y, w, h);
+    }
+    if (this.hudOn) {
+      const k = Math.max(1, Math.ceil(w / this.W0));
+      if (filter === 'sharp' && w % this.W0 !== 0) {
+        if (!this.hudSharp || this.hudSharp.width !== this.W0 * k) { [this.hudSharp, this.hudSharpCtx] = makeCanvas(this.W0 * k, this.H0 * k); }
+        this.hudSharpCtx.imageSmoothingEnabled = false;
+        this.hudSharpCtx.clearRect(0, 0, this.W0 * k, this.H0 * k);
+        this.hudSharpCtx.drawImage(this.hudCanvas, 0, 0, this.W0 * k, this.H0 * k);
+        dctx.imageSmoothingEnabled = true; dctx.imageSmoothingQuality = 'high';
+        dctx.drawImage(this.hudSharp, x, y, w, h);
+      } else { dctx.imageSmoothingEnabled = filter === 'smooth'; dctx.drawImage(this.hudCanvas, x, y, w, h); }
     }
     this.viewRect = { x, y, w, h };
   }

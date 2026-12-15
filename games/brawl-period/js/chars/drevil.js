@@ -222,7 +222,7 @@ const moves = {
       if (f === 11) {
         G.stopLoop(F, 'plasma_charge');
         const c = Math.min(1, (F.data.ch || 0) / 75);
-        G.spawnProj(F, 'orb', { x: F.x + F.facing * 26, y: F.y - 43, vx: F.facing * (5.2 + c * 1.5), vy: 0, r: 6 + c * 8, life: 95, charge: c, dmgBonus: c * 17, kbgBonus: c * 30 });
+        G.spawnProj(F, 'orb', { x: F.x + F.facing * 26, y: F.y - 43, vx: F.facing * (6.8 + c * 2), vy: 0, r: 6 + c * 8, life: 95, charge: c, dmgBonus: c * 17, kbgBonus: c * 30 });
         G.sfx('plasma_fire', F, { pitch: 1.2 - c * 0.4 });
         F.vx -= F.facing * (1 + c * 2);
       }
@@ -439,9 +439,9 @@ export const drevil = {
   tauntFrames: 70,
   tauntSfx: 'taunt_de',
   stats: {
-    walk: 1.95, dash: 4.5, run: 4.2, dashFrames: 10, groundFric: 0.48, airSpeed: 2.85, airAccel: 0.25, airFric: 0.06,
-    gravity: 0.46, maxFall: 6.9, ffFall: 10.2, jumpSquat: 4, fullHop: 10.1, shortHop: 6.5, djump: 9.9, airJumps: 1,
-    weight: 111, width: 18, height: 66, hurtR: 10, ledgeX: 11, shieldR: 31, shieldY: 0.5, rollDist: 70, rollFrames: 32, sfxPitch: 0.85,
+    walk: 2.6, dash: 6.2, run: 5.9, dashFrames: 8, groundFric: 0.7, airSpeed: 3.95, airAccel: 0.4, airFric: 0.07,
+    gravity: 0.65, maxFall: 9.0, ffFall: 13, jumpSquat: 3, fullHop: 12.4, shortHop: 8.1, djump: 12.0, airJumps: 1,
+    weight: 111, width: 18, height: 66, hurtR: 10, ledgeX: 11, shieldR: 31, shieldY: 0.5, dashSpeed: 9.3, rollFrames: 20, sfxPitch: 0.85,
   },
   moveList: [
     ['Backhand > Plasma Palm', 'Attack (x2)'], ['Gauntlet Thrust', 'Side + Attack'], ['Arc Orb', 'Up + Attack'], ['Low Sweep', 'Down + Attack'],

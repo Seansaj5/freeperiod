@@ -2,17 +2,20 @@
 // Hits between fighters are resolved by game.js (hit detection, knockback, KOs).
 import { clamp, approach, sign } from './util.js';
 
-export const BUFFER = 9;
+export const BUFFER = 12;
 export const PARRY = 5; // a hit in the first frames of a fresh shield is parried
 export const BURST_COST = 50;
 export const SHIELD_MAX = 50;
 const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, special: false, shield: false, grab: false, smash: false, super: false, taunt: false, cx: 0, cy: 0, ax: 0, ay: 0, dig: false };
 const BTN = ['jump', 'attack', 'special', 'shield', 'grab', 'smash', 'super', 'taunt'];
 
-// Cancel tiers: a move that HITS can be cancelled into a move of the same tier or higher (never the same move twice in
-// one string), into a special, or into a jump. Whiffed and blocked moves can't be cancelled.
+// Combos: a normal that HITS flows into any other normal (each one once per string), a special, a jump or a dash, and the
+// follow-up steers itself to the target. Smashes end a string. Whiffed and blocked moves can't be cancelled.
 const TIER = { jab1: 0, jab2: 0, jab3: 2, dtilt: 1, ftilt: 1, utilt: 1, dashattack: 1, nair: 1, uair: 1, fair: 2, bair: 2, dair: 2, fsmash: 3, usmash: 3, dsmash: 3 };
 const HOLD_SMASH = { ftilt: 'fsmash', utilt: 'usmash', dtilt: 'dsmash' };
+
+export const AIRDASH_END = 20; // frames of an air dash (holding shield adds up to DASH_HOLD)
+const DASH_HOLD = 10;
 
 const GROUND_FREE = new Set(['idle', 'walk', 'dash', 'run', 'crouch', 'skid']);
 
@@ -48,7 +51,7 @@ export class Fighter {
       ledge: null, ledgeTimer: 0, ledgeCool: 0, regrabs: 0, ledgeAct: '', dropPlat: null, dropTimer: 0,
       grabbing: null, grabbedBy: null, grabTimer: 0, charge: 0, landLag: 0, armorHits: 0,
       webbed: 0, trapped: 0, dizzy: 0, flash: 0, combo: 0, comboTimer: 0, lastHitBy: null, lastHitFrame: -999,
-      techWindow: 0, techLock: 0, squatTap: false, djumpF: 0, respawnT: 0, deadT: 0, superCd: 0, data: {},
+      chase: 0, dashCd: 0, techWindow: 0, techLock: 0, squatTap: false, djumpF: 0, respawnT: 0, deadT: 0, superCd: 0, data: {},
       kbAngle: 0, kbSpeed: 0, ko: false, prevHit: null, reflect: 0,
       confirm: 0, lastTarget: null, string: '', holdAtk: false, parryCd: 0, parryT: 0, comboDmg: 0, ffTap: false,
     });
@@ -58,20 +61,20 @@ export class Fighter {
   get intangible() {
     if (this.invuln > 0 || this.state === 'dead' || this.state === 'respawn') return true;
     const s = this.state;
-    if (s === 'roll') return this.sf >= 3 && this.sf <= this.S.rollFrames - 10;
+    if (s === 'roll') return this.sf >= 2 && this.sf <= 10;
     if (s === 'spot') return this.sf >= 3 && this.sf <= 17;
-    if (s === 'airdodge') return this.sf >= 3 && this.sf <= 22;
+    if (s === 'airdodge') return this.data?.dir ? this.sf >= 2 && this.sf <= 9 : this.sf >= 3 && this.sf <= 19;
     if (s === 'tech') return this.sf <= 20;
     if (s === 'ledgeact') return this.ledgeAct !== 'attack' ? this.sf < 24 : this.sf < 18;
     if (s === 'getup') return true;
-    if (s === 'knockdown') return this.sf < 20;
+    if (s === 'knockdown') return this.sf < 14;
     if (this.move && this.move.intang) for (const [a, b] of this.move.intang) if (this.mf >= a && this.mf <= b) return true;
     return false;
   }
   get shielding() { return this.state === 'shield' || this.state === 'shieldstun'; }
 
   setState(s, keepMove = false) {
-    this.state = s; this.sf = 0; this.line = null; this.confirm = 0;
+    this.state = s; this.sf = 0; this.line = null; this.confirm = 0; this.chase = 0;
     if (s !== 'squat' && s !== 'attack') this.string = '';
     if (!keepMove) { this.move = null; this.moveId = ''; this.mf = 0; this.charge = 0; }
   }
@@ -146,7 +149,33 @@ export class Fighter {
     this.data = {};
     if (m.kind !== 'air' && this.grounded && !m.keepVel) this.vx *= m.slide ?? 0.5;
     if (m.start) m.start(this, G);
+    if (id === 'dashattack') this.vx *= 1.4;
+    // following up on someone you just hit: turn to them and home in
+    this.chase = 0;
+    const T = this.comboTarget();
+    if (T && TIER[id] !== undefined && m.hit) {
+      this.chase = 1;
+      if (id !== 'bair' && Math.abs(T.x - this.x) > 8) this.facing = sign(T.x - this.x);
+    }
     return true;
+  }
+  // the rival this fighter is comboing right now, if they are close enough to follow
+  comboTarget() {
+    const T = this.lastTarget;
+    return T && !T.dead && T.state === 'hitstun' && T.lastHitBy === this && Math.abs(T.x - this.x) < 210 && Math.abs(T.y - this.y) < 170 ? T : null;
+  }
+  // steer so the hitbox meets them on the frame it comes out
+  homeIn(G) {
+    const T = this.lastTarget, h = this.move.hit[0], left = h.f[0] - this.mf;
+    if (left < 0 || !T || T.state !== 'hitstun') { this.chase = 0; return; }
+    const n = left + 1, tx = T.x + T.kbx * left * 0.8 - h.x * this.facing * 0.8;
+    this.vx = clamp((tx - this.x) / n, -13, 13);
+    if (!this.grounded) {
+      const M = G.stage.main, over = this.x > M.x1 && this.x < M.x2;
+      let ty = T.y + (T.grounded ? 0 : (T.kby * 0.8 + T.vy + T.S.gravity * left * 0.5) * left) - T.S.height * 0.5 - h.y;
+      if (over) ty = Math.min(ty, M.y - 6);
+      this.vy = clamp((ty - this.y) / n, -14, 12); this.fastFall = false;
+    }
   }
 
   // Which ground attack the buttons mean right now (turns the fighter when `turn` is set)
@@ -203,6 +232,10 @@ export class Fighter {
     if (cur === undefined) return false;
     const used = this.string.split(' ');
     if (this.trySuper(G)) return true;
+    if (cur < 3 && this.buf.shield > 0 && Math.abs(this.in.x) > 0.6) {
+      if (this.grounded) { this.startDash(G, sign(this.in.x)); return true; }
+      if (!this.airdodgeUsed) { this.setState('air'); return 'air'; }
+    }
     if (cur < 3 && (this.buf.jump > 0 || (G.tapJump(this) && this.tapY <= 2 && this.tapDirY > 0 && this.buf.attack <= 0 && this.buf.special <= 0))) {
       if (this.grounded) { this.squatTap = this.buf.jump <= 0; this.use('jump'); this.setState('squat'); this.vx *= 0.6; return true; }
       if (this.jumpsLeft > 0) { this.setState('air'); if (this.buf.jump <= 0) this.buf.jump = 1; return 'air'; }
@@ -213,13 +246,56 @@ export class Fighter {
       if (!used.includes(id)) { this.use('special'); if (this.special(G)) return true; }
     }
     if (this.buf.attack > 0 || this.buf.smash > 0 || this.in.cx || this.in.cy) {
-      const was = this.facing;
-      const id = this.grounded ? this.groundPick(G) : this.airPick();
-      const up = TIER[id] > cur || (TIER[id] === cur && cur > 0);
-      if (up && !used.includes(id)) { this.use('attack'); this.use('smash'); this.startMove(id, G); return true; }
+      const was = this.facing, d = this.attackDir(), plain = this.dirName(d) === 'n' && !d.smash;
+      if (plain && this.move.chain) return false; // jab, jab, jab
+      let id = plain ? '' : this.grounded ? this.groundPick(G) : this.airPick();
+      if (cur < 3 && id) id = this.reach(G, id);
+      if (cur < 3 && (!id || used.includes(id) || id.startsWith('jab'))) { this.facing = was; id = this.autoRoute(G, used); }
+      if (cur < 3 && id && !used.includes(id)) {
+        this.use('attack'); this.use('smash');
+        if (this.grounded && this.char.moves[id].kind === 'air') { // leap after them
+          this.grounded = false; this.plat = null; this.vy = -this.S.fullHop * 0.8;
+          G.sfx('jump', this, { pitch: this.S.sfxPitch || 1 }); G.fx('dust', this.x, this.y, { n: 5 });
+        }
+        this.startMove(id, G); return true;
+      }
       this.facing = was;
     }
     return false;
+  }
+  // where the target will be, relative to this fighter, in n frames
+  aheadOf(G, T, n) {
+    let x = T.x, y = T.y, kx = T.kbx, ky = T.kby, vy = T.vy;
+    if (T.grounded) return { dx: x + kx * n * 0.7 - this.x, dy: y - this.y };
+    for (let i = 0; i < n; i++) {
+      const m = Math.hypot(kx, ky), k = m > 0 ? Math.max(0, m - G.LAUNCH_DECAY) / m : 0;
+      kx *= k; ky *= k; vy = Math.min(vy + T.S.gravity, T.S.maxFall); x += kx; y += ky + vy;
+    }
+    return { dx: x - this.x, dy: y - this.y };
+  }
+  // Just tapping attack: pick whatever keeps the combo going from where they are about to be.
+  autoRoute(G, used) {
+    const T = this.comboTarget(); if (!T) return '';
+    const free = (id) => !used.includes(id), { dx, dy } = this.aheadOf(G, T, 8), adx = Math.abs(dx);
+    if (this.grounded) {
+      if (dy > -26) for (const id of ['ftilt', 'utilt']) if (free(id)) return id;
+      if (dy > -58 && free('utilt')) return 'utilt';
+      if (dy > -26) return 'fsmash';
+    }
+    const order = dy < this.S.height * -0.9 ? ['uair', 'nair', 'fair'] : adx > 60 ? ['fair', 'nair', 'uair'] : ['nair', 'uair', 'fair'];
+    return order.find(free) || (this.grounded ? '' : ['bair', 'dair'].find((id) => free(id) && TIER[id] < 3) || '');
+  }
+  // A ground attack aimed at someone who is already flying becomes the matching air attack, with a leap.
+  reach(G, id) {
+    const T = this.comboTarget(), up = { ftilt: ['fair', -40], utilt: ['uair', -72], dtilt: ['nair', -24] }[id];
+    return T && this.grounded && up && this.aheadOf(G, T, 8).dy < up[1] ? up[0] : id;
+  }
+  // Shield + a direction: a fast dash through danger. Keep holding shield to go farther.
+  startDash(G, dir) {
+    this.use('shield');
+    this.setState('roll'); this.data = { rollDir: dir, ext: 0 }; this.facing = dir;
+    G.sfx('dash', this, { pitch: 1.25 }); G.sfx('roll', this, { vol: 0.6 });
+    G.fx('dashburst', this.x, this.y, { dir, pal: this.pal, char: this.char.id });
   }
   trySuper(G) {
     if (!G.rules.supers || this.meter < 100 || !this.char.moves.super) return false;
@@ -228,7 +304,7 @@ export class Fighter {
     this.use('super'); this.use('attack'); this.use('special');
     this.meter = 0;
     this.startMove('super', G);
-    G.cinematic(this, 42);
+    G.cinematic(this, 30);
     return true;
   }
 
@@ -256,6 +332,7 @@ export class Fighter {
     if (this.superCd > 0) this.superCd--;
     if (this.parryCd > 0 && !this.shielding) this.parryCd--;
     if (this.parryT > 0) this.parryT--;
+    if (this.dashCd > 0) this.dashCd--;
     const S = this.S;
     const speedMul = this.webbed > 0 ? 0.6 : 1;
 
@@ -270,11 +347,12 @@ export class Fighter {
           else { this.use('attack'); this.groundAttack(G); }
           break;
         }
-        this.vx = approach(this.vx, 0, S.groundFric * 0.5);
+        this.vx = approach(this.vx, 0, S.groundFric * 0.35);
         if (this.sf >= S.jumpSquat) {
           const full = this.squatTap ? this.in.y > 0.5 : this.in.jump;
           this.vy = -(full ? S.fullHop : S.shortHop);
-          this.vx = clamp(this.vx * 0.85 + this.in.x * S.airSpeed * 0.35, -S.airSpeed * 1.1, S.airSpeed * 1.1);
+          const top = S.airSpeed * (Math.abs(this.vx) > S.run ? 1.7 : 1.15); // jumping out of a dash keeps its speed
+          this.vx = clamp(this.vx * 0.9 + this.in.x * S.airSpeed * 0.35, -top, top);
           this.grounded = false; this.plat = null; this.use('jump'); // mashing jump must not burn the double jump
           this.setState('air');
           G.sfx('jump', this, { pitch: S.sfxPitch || 1 });
@@ -308,42 +386,53 @@ export class Fighter {
         break;
       case 'shielddrop':
         this.vx = approach(this.vx, 0, S.groundFric);
-        if (this.sf >= 7) this.setState('idle');
+        if (this.sf >= 4) this.setState('idle');
         break;
       case 'roll': {
-        const n = S.rollFrames, p = this.sf / n;
-        this.vx = this.data.rollDir * S.rollDist / n * 1.9 * Math.max(0, 1 - p * 1.05) * (p < 0.15 ? p / 0.15 : 1);
-        if (this.sf >= n) { this.facing = -this.data.rollDir; this.vx = 0; this.setState('idle'); }
+        const d = this.data, dir = d.rollDir, n = S.rollFrames, push = this.in.x * dir > 0.5;
+        if (this.sf > 11 && d.ext < DASH_HOLD && this.in.shield && push) { d.ext++; this.sf--; }
+        this.vx = dir * (this.sf <= 11 ? S.dashSpeed * Math.min(1, this.sf / 2) : S.dashSpeed + (S.run * 0.8 - S.dashSpeed) * (this.sf - 11) / (n - 11));
+        if (this.sf >= 6) {
+          // out of a dash: attack, grab, special, jump
+          const go = (f) => { this.state = 'run'; this.dashCd = 10; f(); };
+          if (this.buf.jump > 0) { this.use('jump'); this.squatTap = false; this.dashCd = 10; this.setState('squat'); break; }
+          if (this.buf.grab > 0) { this.use('grab'); go(() => this.startMove('dashgrab', G)); break; }
+          if (this.buf.special > 0) { this.use('special'); go(() => this.special(G)); break; }
+          if (this.buf.attack > 0 || this.buf.smash > 0 || this.in.cx || this.in.cy) { this.use('attack'); go(() => this.groundAttack(G)); break; }
+        }
+        if (this.sf >= n) { this.dashCd = 10; this.setState(push ? 'run' : 'idle'); }
         break;
       }
       case 'spot':
         this.vx = 0;
-        if (this.sf >= 24) this.setState('idle');
+        if (this.sf >= 20) this.setState('idle');
         break;
       case 'airdodge': {
         const d = this.data;
         if (d.dir) {
-          const k = Math.max(0, 1 - this.sf / 18);
-          this.vx = d.dx * 7.2 * k; this.vy = d.dy * 7.2 * k;
-          if (this.sf > 18) this.airPhysics(0.4);
-        } else this.airPhysics(0.6);
-        if (this.sf >= 34) this.setState('air');
+          // an air dash: straight and fast, farther while shield stays down
+          if (this.sf > 10 && d.ext < DASH_HOLD && this.in.shield) { d.ext++; this.sf--; }
+          const v = S.dashSpeed * (this.sf <= 10 ? 1.04 : Math.max(0.3, 1.04 - (this.sf - 10) * 0.08));
+          this.vx = d.dx * v; this.vy = d.dy * v * 0.85;
+          const act = this.buf.attack > 0 || this.buf.special > 0 || this.buf.smash > 0 || this.in.cx || this.in.cy || (this.buf.jump > 0 && this.jumpsLeft > 0);
+          if ((this.sf >= 6 && act) || this.sf >= AIRDASH_END) { this.setState('air'); if (act) { this.airControl(G, speedMul); } }
+        } else { this.airPhysics(0.6); if (this.sf >= 26) this.setState('air'); }
         break;
       }
       case 'tech':
-        this.vx = this.data.techDir * (this.sf < 22 ? 3.2 : 0);
-        if (this.sf >= 26) { this.setState('idle'); this.vx = 0; }
+        this.vx = this.data.techDir * (this.sf < 18 ? 5 : 0);
+        if (this.sf >= 21) { this.setState('idle'); this.vx = 0; }
         break;
       case 'knockdown':
         this.vx = approach(this.vx, 0, 0.4);
-        if (this.sf >= 24 && (this.sf >= 80 || this.in.attack || this.in.special || this.in.jump || this.in.shield || Math.abs(this.in.x) > 0.5 || this.in.y > 0.5)) {
+        if (this.sf >= 14 && (this.sf >= 60 || this.in.attack || this.in.special || this.in.jump || this.in.shield || Math.abs(this.in.x) > 0.5 || this.in.y > 0.5)) {
           this.data.getupDir = Math.abs(this.in.x) > 0.5 ? sign(this.in.x) : 0;
           this.setState('getup');
         }
         break;
       case 'getup':
-        this.vx = this.data.getupDir ? this.data.getupDir * 3 * (this.sf < 22 ? 1 : 0) : 0;
-        if (this.sf >= 26) { if (this.data.getupDir) this.facing = -this.data.getupDir; this.setState('idle'); }
+        this.vx = this.data.getupDir ? this.data.getupDir * 4.6 * (this.sf < 17 ? 1 : 0) : 0;
+        if (this.sf >= 20) { if (this.data.getupDir) this.facing = -this.data.getupDir; this.setState('idle'); }
         break;
       case 'ledge': this.ledgeControl(G); return; // position locked
       case 'ledgeact': this.ledgeAction(G); return;
@@ -372,7 +461,7 @@ export class Fighter {
       case 'respawn':
         this.vx = 0; this.vy = 0;
         this.respawnT--;
-        if (this.respawnT <= 0 || (this.sf > 20 && (Math.abs(this.in.x) > 0.5 || this.in.y < -0.5 || this.buf.jump || this.buf.attack || this.buf.special))) {
+        if (this.respawnT <= 0 || (this.sf > 10 && (Math.abs(this.in.x) > 0.5 || this.in.y < -0.5 || this.buf.jump || this.buf.attack || this.buf.special))) {
           this.setState('air'); this.invuln = Math.max(this.invuln, 90);
           if (this.buf.jump) { this.use('jump'); this.vy = -S.djump * 0.6; }
         }
@@ -395,7 +484,9 @@ export class Fighter {
       const dash = this.state === 'dash' || this.state === 'run';
       this.startMove(dash ? 'dashgrab' : 'grab', G); return;
     }
-    if (I.shield) { this.use('shield'); this.setState('shield'); this.parryT = this.parryCd > 0 ? 0 : PARRY; this.parryCd = 34; G.sfx('shield_on', this, { vol: 0.5 }); return; }
+    const steer = Math.abs(I.x) > 0.6;
+    if (I.shield && steer && this.dashCd <= 0 && (this.buf.shield > 0 || this.tapX <= 3)) { this.startDash(G, sign(I.x)); return; }
+    if (I.shield && !steer) { this.use('shield'); this.setState('shield'); this.parryT = this.parryCd > 0 ? 0 : PARRY; this.parryCd = 34; G.sfx('shield_on', this, { vol: 0.5 }); return; }
     if (this.buf.special > 0) { this.use('special'); if (this.special(G)) return; }
     if (this.buf.attack > 0 || this.buf.smash > 0 || I.cx || I.cy) {
       const cst = I.cx || I.cy;
@@ -412,7 +503,7 @@ export class Fighter {
     let st = this.state;
     if (st === 'skid') {
       this.vx = approach(this.vx, 0, S.groundFric * 1.6);
-      if (this.sf >= 8) { this.facing = this.data.skidTo; this.setState(ax > 0.8 ? 'run' : 'idle'); }
+      if (this.sf >= 5) { this.facing = this.data.skidTo; this.setState(ax > 0.8 ? 'run' : 'idle'); }
       return;
     }
     if (I.y < -0.6 && ax < 0.7) {
@@ -426,10 +517,10 @@ export class Fighter {
       if (st === 'dash' && dir !== this.facing) { this.facing = dir; this.setState('dash'); G.fx('dust', this.x, this.y, { n: 3, dir: -dir }); G.sfx('dash', this, { vol: 0.5 }); }
       else if (st !== 'dash' && st !== 'run') { this.facing = dir; this.setState('dash'); G.fx('dust', this.x, this.y, { n: 4, dir: -dir }); G.sfx('dash', this, { vol: 0.6 }); }
       if (this.state === 'dash') {
-        this.vx = approach(this.vx, dir * S.dash * speedMul, 1.4);
+        this.vx = approach(this.vx, dir * S.dash * speedMul, 2.2);
         if (this.sf >= S.dashFrames) this.setState('run');
       } else {
-        this.vx = approach(this.vx, dir * S.run * speedMul, 0.6);
+        this.vx = approach(this.vx, dir * S.run * (I.shield ? 1.2 : 1) * speedMul, 0.8); // shield held: sprint
         this.phase += Math.abs(this.vx) * 0.055;
       }
       return;
@@ -438,7 +529,7 @@ export class Fighter {
       const dir = sign(I.x);
       if (st !== 'walk') this.setState('walk');
       this.facing = dir;
-      this.vx = approach(this.vx, dir * S.walk * Math.min(1, (ax - dz) / (0.8 - dz)) * speedMul, 0.5);
+      this.vx = approach(this.vx, dir * S.walk * Math.min(1, (ax - dz) / (0.8 - dz)) * speedMul, 0.7);
       this.phase += Math.abs(this.vx) * 0.07;
       return;
     }
@@ -484,8 +575,9 @@ export class Fighter {
       this.airdodgeUsed = true;
       this.setState('airdodge');
       const ax = I.x, ay = I.y, m = Math.hypot(ax, ay);
-      this.data = m > 0.4 ? { dir: true, dx: ax / m, dy: -ay / m } : { dir: false };
+      this.data = m > 0.4 ? { dir: true, dx: ax / m, dy: -ay / m, ext: 0 } : { dir: false };
       this.vx *= 0.3; this.vy = Math.min(this.vy, 1);
+      if (m > 0.4) { if (Math.abs(ax) > 0.3) this.facing = sign(ax); G.sfx('dash', this, { pitch: 1.35 }); G.fx('dashburst', this.x, this.y - this.S.height * 0.4, { dir: sign(ax) || this.facing, pal: this.pal, char: this.char.id, air: true }); }
       this.fastFall = false;
       G.sfx('airdodge', this);
       return;
@@ -508,10 +600,7 @@ export class Fighter {
     if (this.buf.smash > 0 || I.cx || I.cy) { this.use('attack'); this.groundAttack(G); return; }
     if (this.buf.attack > 0 && this.dirName(this.attackDir()) === 'u') { this.use('attack'); this.startMove('utilt', G); return; }
     if (this.buf.attack > 0 || this.buf.grab > 0) { this.use('attack'); this.use('grab'); this.autoFace(G); this.startMove('grab', G); return; }
-    if (Math.abs(I.x) > 0.8 && this.tapX <= 3) {
-      this.setState('roll'); this.data = { rollDir: sign(I.x) }; this.facing = sign(I.x);
-      G.sfx('roll', this); return;
-    }
+    if (Math.abs(I.x) > 0.6 && (this.tapX <= 3 || this.buf.shield > 0)) { this.startDash(G, sign(I.x)); return; }
     if (I.y < -0.8 && this.tapY <= 3) { this.setState('spot'); G.sfx('roll', this, { pitch: 1.3, vol: 0.6 }); return; }
     if (!I.shield && this.sf >= 4) this.setState('shielddrop');
   }
@@ -540,8 +629,8 @@ export class Fighter {
     if (m.lunge && this.mf === m.lunge[0] && this.grounded) {
       // step into the attack; a rival just out of reach pulls the step a little longer
       const n = G.nearFoe(this, 92);
-      let v = m.lunge[1];
-      if (n && sign(n.dx) === this.facing && Math.abs(n.dy) < 50) v = clamp((Math.abs(n.dx) - 26) * 0.1 + 0.8, 0.3, m.lunge[1] * 1.8);
+      let v = m.lunge[1] * 1.3;
+      if (n && sign(n.dx) === this.facing && Math.abs(n.dy) < 50) v = clamp((Math.abs(n.dx) - 26) * 0.14 + 0.9, 0.3, m.lunge[1] * 2.6);
       if (this.vx * this.facing < v) this.vx = this.facing * v;
     }
     if (m.sfx) for (const [f, n, o] of m.sfx) if (f === this.mf) G.sfx(n, this, o);
@@ -575,6 +664,7 @@ export class Fighter {
       const drift = m.drift ?? 1;
       this.airPhysics(drift * speedMul);
     }
+    if (this.chase) this.homeIn(G);
   }
 
   grabControl(G) {
@@ -635,10 +725,10 @@ export class Fighter {
       if (this.sf >= 8) { leave(); this.setState('air'); this.vy = -S.fullHop * 0.95; this.vx = toward * 1.5; this.grounded = false; }
       return;
     }
-    const total = k === 'roll' ? 38 : k === 'attack' ? 44 : 30;
-    const climbT = k === 'attack' ? 18 : 16;
+    const total = k === 'roll' ? 30 : k === 'attack' ? 38 : 22;
+    const climbT = k === 'attack' ? 16 : 11;
     const t = Math.min(1, this.sf / climbT);
-    const ex = L.x + toward * (k === 'roll' ? 70 : 18), ey = L.y;
+    const ex = L.x + toward * (k === 'roll' ? 110 : 18), ey = L.y;
     if (this.sf <= climbT) {
       this.x = sx + (L.x + toward * 12 - sx) * t; this.y = sy + (ey - sy) * t;
     } else {
@@ -648,7 +738,7 @@ export class Fighter {
       this.y = ey;
       this.grounded = true; this.plat = G.stage.main;
     }
-    if (k === 'attack' && this.sf >= 22 && this.sf <= 25) G.ledgeAttackHit(this);
+    if (k === 'attack' && this.sf >= 19 && this.sf <= 22) G.ledgeAttackHit(this);
     if (this.sf >= total) { if (L.occupant === this) leave(); this.grounded = true; this.plat = G.stage.main; this.y = L.y; this.setState('idle'); this.facing = toward; }
   }
 
@@ -672,6 +762,7 @@ export class Fighter {
         // stepped off an edge
         if (this.state === 'attack' && this.move && this.move.kind !== 'air' && !this.move.offEdge) {
           this.x = clamp(this.x, P.x1, P.x2); this.vx = 0; this.kbx = 0;
+        } else if (this.state === 'roll' && P.main) { this.x = clamp(this.x, P.x1 + 1, P.x2 - 1); this.vx = 0;
         } else {
           this.grounded = false; this.plat = null;
           if (GROUND_FREE.has(this.state) || this.state === 'land' || this.state === 'shield' || this.state === 'shielddrop' || this.state === 'taunt' || this.state === 'roll' || this.state === 'spot') this.setState('air');
@@ -736,15 +827,15 @@ export class Fighter {
       if (m.landKeep) { if (m.onLand) m.onLand(this, G); return; }
       if (m.onLand) m.onLand(this, G);
       if (this.state !== 'attack' || this.move !== m) return;
-      const lag = m.kind === 'air' ? (this.mf < (m.ac0 ?? 3) || this.mf > (m.ac1 ?? m.frames - 4) ? 4 : m.land || 8) : (m.land || 10);
+      const lag = m.kind === 'air' ? (this.mf < (m.ac0 ?? 3) || this.mf > (m.ac1 ?? m.frames - 4) ? 2 : m.land || 6) : (m.land || 10);
       this.landLag = lag; this.setState('land');
       G.fx('dust', this.x, this.y, { n: 4 }); G.sfx('land', this, { vol: 0.6 });
       return;
     }
-    if (st === 'helpless') { this.landLag = 18; this.setState('land'); G.fx('dust', this.x, this.y, { n: 6 }); G.sfx('land', this); return; }
-    if (st === 'airdodge') { this.landLag = this.data.dir ? 10 : 4; this.setState('land'); G.sfx('land', this, { vol: 0.5 }); return; }
+    if (st === 'helpless') { this.landLag = 11; this.setState('land'); G.fx('dust', this.x, this.y, { n: 6 }); G.sfx('land', this); return; }
+    if (st === 'airdodge') { this.landLag = 3; this.setState('land'); G.sfx('land', this, { vol: 0.5 }); return; }
     if (st === 'air' || st === 'respawn') {
-      this.landLag = 4; this.setState('land');
+      this.landLag = 2; this.setState('land');
       G.fx('dust', this.x, this.y, { n: this.fastFall ? 6 : 3 }); G.sfx('land', this, { vol: this.fastFall ? 0.8 : 0.45 });
       return;
     }

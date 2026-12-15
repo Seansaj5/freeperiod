@@ -3,24 +3,26 @@
 // renderer and be sent to online guests.
 import { Fighter, SHIELD_MAX, BURST_COST } from './fighter.js';
 import { CHARS } from './chars/index.js';
-import { STAGES } from './stage-art.js';
+import { stageFor } from './stage-art.js';
 import { clamp, sign, DEG } from './util.js';
 
 // Launches start fast and brake hard: same distance as a softer curve, but the hit reads instantly and the target is
 // still close by when hitstun ends, which is what makes follow-ups possible.
-export const KB_SPEED = 0.14;
-export const LAUNCH_DECAY = 0.355;
-export const HITSTUN_MUL = 0.43;
+export const KB_SPEED = 0.18;
+export const LAUNCH_DECAY = 0.5;
+export const HITSTUN_MUL = 0.5;
+const COMBO_CAP = 12; // the hit that ends a combo, however many people are in on it
 
-export function stageGeometry(id) {
-  const def = STAGES[id] || STAGES.rooftop;
+// The more fighters, the bigger the stage.
+export function stageGeometry(id, players = 2) {
+  const def = stageFor(id, players);
   const main = { ...def.main, soft: false, main: true };
   const plats = (def.plats || []).map((p) => ({ ...p, soft: true }));
   const ledges = [
     { x: main.x1, y: main.y, side: -1, occupant: null },
     { x: main.x2, y: main.y, side: 1, occupant: null },
   ];
-  return { id, name: def.name, def, main, plats, ledges, blast: def.blast, music: def.music, respawn: { x: 0, y: -175 } };
+  return { id: def.id, name: def.name, def, main, plats, ledges, blast: def.blast, music: def.music, respawn: { x: 0, y: -190 } };
 }
 
 function segDist2(ax, ay, bx, by, cx, cy, dx, dy) {
@@ -58,7 +60,7 @@ export class Match {
     this.mode = setup.mode || 'versus';
     this.rules = { stocks: 3, time: 0, ratio: 1, supers: true, ...(setup.rules || {}) };
     this.training = this.mode === 'training';
-    this.stage = stageGeometry(setup.stage || 'rooftop');
+    this.stage = stageGeometry(setup.stage || 'rooftop', setup.players.length);
     this.LAUNCH_DECAY = LAUNCH_DECAY;
     this.deadzone = setup.deadzone ?? 0.28;
     this.tapJumpOn = setup.tapJump ?? true;
@@ -67,7 +69,7 @@ export class Match {
     this.ev = [];
     this.frame = 0;
     this.phase = setup.skipIntro ? 'play' : 'intro';
-    this.introT = setup.skipIntro ? 0 : 150;
+    this.introT = setup.skipIntro ? 0 : 96;
     this.timeLeft = this.rules.time ? this.rules.time * 60 * 60 : 0;
     this.cine = null;
     this.slow = 0;
@@ -78,7 +80,7 @@ export class Match {
     this.training = this.mode === 'training';
     this.tr = { infinite: true, dummyPct: 0, resetPct: true, ...(setup.training || {}) };
     const n = setup.players.length;
-    const spawnXs = n === 2 ? [-90, 90] : n === 3 ? [-120, 0, 120] : [-150, -50, 50, 150];
+    const spawnXs = n === 2 ? [-105, 105] : n === 3 ? [-190, 0, 190] : [-270, -90, 90, 270];
     setup.players.forEach((p, i) => {
       const ch = CHARS[p.char] || CHARS.webdude;
       const F = new Fighter(p.slot ?? i, ch, p.pal || 0, { name: p.name, cpu: p.cpu, stocks: this.training ? 99 : this.rules.stocks, team: p.team });
@@ -135,7 +137,7 @@ export class Match {
     this.frame++;
     if (this.phase === 'intro') {
       this.introT--;
-      if (this.introT === 135 || this.introT === 90 || this.introT === 45) this.emit({ k: 'count', n: this.introT / 45 });
+      if (this.introT === 90 || this.introT === 60 || this.introT === 30) this.emit({ k: 'count', n: this.introT / 30 });
       if (this.introT <= 0) { this.phase = 'play'; this.emit({ k: 'count', n: 0 }); }
       for (const F of this.fighters) { F.feed(null); F.update(this); }
       return;
@@ -312,7 +314,12 @@ export class Match {
       if (h.cmd) { if (A.state === 'attack' && !A.data.victim && B.state !== 'grabbed' && B.state !== 'captured') this.capture(A, B, h); continue; }
       if (B.shielding && !h.unblock) { if (B.parryT > 0) this.parry(B, A); else this.shieldHit(A, B, h, x); continue; }
       const res = this.applyHit(A, B, h, { px: x, py: y });
-      if (!res.armor) { A.confirm = 18; A.lastTarget = B; }
+      if (!res.armor) {
+        A.confirm = 30; A.lastTarget = B;
+        // stay with them: brake a follow-up's rush, and hang in the air for a beat after an aerial
+        if (A.chase) { A.chase = 0; A.vx *= 0.45; }
+        if (!A.grounded && A.move?.kind === 'air') { A.vy = Math.min(A.vy, -3.4); A.fastFall = false; A.airdodgeUsed = false; }
+      }
       if (A.move && A.move.onHit) A.move.onHit(A, B, this, h, res);
     }
   }
@@ -355,7 +362,7 @@ export class Match {
     const stale = A ? this.staleMul(A, moveId) : 1;
     const wasStunned = B.state === 'hitstun' || B.hitlag > 0 || B.state === 'grabbed' || B.state === 'captured' || B.state === 'trapped' || B.state === 'dizzy';
     const nth = wasStunned ? B.combo + 1 : 1; // which hit of the combo this is: long combos fade so nothing is endless
-    const fade = nth <= 3 || h.final ? 1 : Math.max(0.5, 1 - (nth - 3) * 0.08);
+    const fade = nth <= 3 || h.final ? 1 : Math.max(0.35, 1 - (nth - 3) * 0.11);
     let dmg = h.dmg * chargeMul * stale * fade * this.rules.ratio;
     // super armor: take the damage, ignore the knockback
     if (B.state === 'attack' && B.move && B.move.armor && B.mf >= B.move.armor.f[0] && B.mf <= B.move.armor.f[1] && dmg < B.move.armor.dmg) {
@@ -369,6 +376,8 @@ export class Match {
     let kb = this.calcKB(h, dmg / this.rules.ratio, B.percent, B.S.weight);
     if (A) kb *= 1 + clamp((A.percent - 35) / 115, 0, 1) * 0.1; // rage
     if (h.kbMax) kb = Math.min(kb, h.kbMax);
+    const out = nth >= COMBO_CAP && moveId !== 'super'; // that's enough: throw them clear
+    if (out) kb = Math.max(kb, 82);
     let ang = h.ang;
     if (ang === 361) ang = B.grounded ? (kb < 60 ? 0 : kb < 88 ? (kb - 60) / 28 * 40 : 40) : 45;
     let dirX = opts.dirX ?? (A ? (h.back ? -A.facing : A.facing) : 1);
@@ -385,7 +394,7 @@ export class Match {
     } else a = Math.atan2(ly, lx);
     const speed = kb * KB_SPEED;
     let kbx = Math.cos(a) * speed, kby = -Math.sin(a) * speed;
-    let hitstun = Math.floor(kb * HITSTUN_MUL * (nth <= 5 ? 1 : Math.max(0.55, 1 - (nth - 5) * 0.07)) + (h.stun || 0));
+    let hitstun = Math.floor(kb * HITSTUN_MUL * (nth <= 7 ? 1 : Math.max(0.3, 1 - (nth - 7) * 0.16)) + (h.stun || 0));
     // release holds
     if (B.grabbing) { const T = B.grabbing; B.grabbing = null; if (T.grabbedBy === B) { T.grabbedBy = null; T.setState('air'); T.grounded = false; T.vx = B.facing * 2; } }
     if (B.grabbedBy && B.grabbedBy !== A) { const G2 = B.grabbedBy; G2.grabbing = null; if (G2.state === 'grabbing') G2.setState('idle'); B.grabbedBy = null; }
@@ -406,11 +415,12 @@ export class Match {
     if (stay) B.kbx = kbx * 0.75;
     // hitlag
     const koHit = !this.training && this.predict(B, B.kbx, B.kby, hitstun);
-    let hl = Math.floor((dmg * 0.55 + 5) * (h.hitlag ?? 1) * (h.fx === 'elec' ? 1.4 : 1));
-    hl = Math.min(koHit ? 26 : 20, hl + (koHit ? 6 : 0));
+    let hl = Math.floor((dmg * 0.45 + 4) * (h.hitlag ?? 1) * (h.fx === 'elec' ? 1.4 : 1));
+    hl = Math.min(koHit ? 22 : 15, hl + (koHit ? 6 : 0));
     B.hitlag = hl;
     if (A && !opts.proj) A.hitlag = hl;
     B.flash = Math.min(10, hl);
+    if (out) B.invuln = Math.max(B.invuln, hl + 34);
     B.lastHitBy = A; B.lastHitFrame = this.frame;
     B.facing = -dirX || B.facing;
     // bookkeeping
@@ -433,7 +443,7 @@ export class Match {
     if (tier >= 1) this.shake(Math.min(9, kb / 22));
     if (koHit) {
       this.emit({ k: 'kohit', s: B.slot, x: cx, y: cy, a });
-      this.slow = 16;
+      this.slow = 12;
     }
     this.lastHit = {
       move: A && A.move ? A.move.name || moveId : (opts.proj ? opts.proj.type : moveId), dmg: Math.round(dmg * 10) / 10, kb: Math.round(kb),
@@ -569,7 +579,7 @@ export class Match {
   tryLedge(F) {
     const st = F.state;
     if (F.ledgeCool > 0 || F.hitlag > 0) return;
-    const okState = st === 'air' || st === 'helpless' || (st === 'airdodge' && F.sf > 22) || (st === 'attack' && F.move && F.move.ledgeGrab);
+    const okState = st === 'air' || st === 'helpless' || (st === 'airdodge' && F.sf > (F.data?.dir ? 12 : 20)) || (st === 'attack' && F.move && F.move.ledgeGrab);
     if (!okState || (st === 'air' && F.tumble && F.sf < 4)) return;
     if (F.in.y < -0.7) return; // holding down: don't snap
     const vy = F.vy + F.kby;
@@ -623,7 +633,7 @@ export class Match {
     this.emit({ k: 'ko', s: F.slot, x, y, ang, star, killer: killer ? killer.slot : -1, stocks: F.stocks });
     this.sfx('ko_blast', F);
     this.shake(10);
-    F.setState('dead'); F.deadT = 70; F.kbx = F.kby = F.vx = F.vy = 0;
+    F.setState('dead'); F.deadT = 42; F.kbx = F.kby = F.vx = F.vy = 0;
     F.percent = 0; F.combo = 0;
     if (F.stocks <= 0) F.deadT = 999999;
   }
@@ -632,13 +642,14 @@ export class Match {
     if (F.stocks <= 0 && !(this.training && this.tr.infinite)) { F.state = 'out'; return; }
     const r = this.stage.respawn;
     const keepMeter = F.meter;
-    F.reset(r.x, r.y, F.x > 0 ? -1 : 1);
+    const rx = this.fighters.length > 2 ? F.spawnX * 0.7 : r.x;
+    F.reset(rx, r.y, rx > 0 ? -1 : 1);
     F.meter = keepMeter;
     F.grounded = false;
-    F.state = 'respawn'; F.sf = 0; F.respawnT = 170; F.invuln = 0;
+    F.state = 'respawn'; F.sf = 0; F.respawnT = 120; F.invuln = 0;
     if (this.training && !F.human) F.percent = this.tr.dummyPct || 0;
     this.sfx('respawn', F);
-    this.fx('respawn', r.x, r.y, { s: F.slot });
+    this.fx('respawn', rx, r.y, { s: F.slot });
   }
 
   // Training: put everyone back where they started

@@ -50,6 +50,13 @@ export class FX {
         }
         break;
       }
+      case 'dashburst': {
+        const d = o.dir || 1, c = palColor(o.char, o.pal ?? 0, o.char === 'mantis' ? 'wing' : o.char === 'drevil' ? 'energy' : 'accent');
+        for (let i = 0; i < n(7); i++) this.part({ x: x - d * R0() * 10, y: y - (o.air ? RS(18) : 4 + R0() * 40), vx: -d * (2 + R0() * 3), vy: RS(0.3), drag: 0.9, life: 10 + R0() * 8, size: 1.5 + R0() * 1.5, c: '#ffffff', c2: c, kind: 'px' });
+        if (!o.air) this.spawn('dust', x, y, { n: 6, dir: -d });
+        this.add({ kind: 'ring', x, y: y - (o.air ? 0 : 24), r0: 5, r1: 22, life: 10, c });
+        break;
+      }
       case 'ffspark': this.add({ kind: 'star', x, y, life: 8, r: 6, c: '#ffffff' }); break;
       case 'charge': {
         for (let i = 0; i < n(3); i++) this.part({ x: x + RS(22), y: y + RS(26), vx: 0, vy: -0.4, life: 12, size: 1.5, c: '#ffffff', kind: 'twinkle' });

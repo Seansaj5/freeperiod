@@ -231,7 +231,7 @@ const moves = {
     anim: [[0, {}], [6, { t: 0.15, sF: 1.6, eF: 0.0, gF: 1, sB: 0.4, eB: 1.9, h: -0.1 }, 'snap'], [10, { t: 0.2, sF: 1.6, eF: -0.05, gF: 1, sB: 0.35, eB: 1.9 }], [18, { t: 0.18, sF: 1.5, eF: 0.1, gF: 1 }], [28, {}]],
     on: (F, f, G) => {
       if (f === 10) {
-        G.spawnProj(F, 'webshot', { x: F.x + F.facing * 22, y: F.y - 39, vx: F.facing * 7.6, vy: 0, r: 5, life: 42 });
+        G.spawnProj(F, 'webshot', { x: F.x + F.facing * 22, y: F.y - 39, vx: F.facing * 10, vy: 0, r: 5, life: 44 });
         G.sfx('web_shoot', F);
       }
     },
@@ -520,9 +520,9 @@ export const webdude = {
   tauntFrames: 60,
   tauntSfx: 'taunt_wd',
   stats: {
-    walk: 2.3, dash: 5.2, run: 4.9, dashFrames: 9, groundFric: 0.55, airSpeed: 3.3, airAccel: 0.32, airFric: 0.07,
-    gravity: 0.5, maxFall: 7.2, ffFall: 11, jumpSquat: 3, fullHop: 10.7, shortHop: 6.9, djump: 10.1, airJumps: 2,
-    weight: 88, width: 14, height: 56, hurtR: 8, ledgeX: 9, shieldR: 25, shieldY: 0.5, rollDist: 78, rollFrames: 28, sfxPitch: 1.12,
+    walk: 3.0, dash: 7.2, run: 6.9, dashFrames: 7, groundFric: 0.8, airSpeed: 4.6, airAccel: 0.5, airFric: 0.08,
+    gravity: 0.7, maxFall: 9.4, ffFall: 14, jumpSquat: 3, fullHop: 13.1, shortHop: 8.5, djump: 12.3, airJumps: 2,
+    weight: 88, width: 14, height: 56, hurtR: 8, ledgeX: 9, shieldR: 25, shieldY: 0.5, dashSpeed: 10.6, rollFrames: 19, sfxPitch: 1.12,
   },
   moveList: [
     ['Jab', 'Attack (x3)'], ['Side Kick', 'Side + Attack'], ['Flip Kick', 'Up + Attack'], ['Leg Sweep', 'Down + Attack'],

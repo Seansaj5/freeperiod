@@ -2,6 +2,7 @@
 // a person would, so it plays by the same rules. Before it swings it predicts where both fighters will be when the
 // move comes out, so it only commits to attacks that can land. Lower levels react later, misjudge more and drop combos.
 import { clamp, lerp, sign, rng, DEG } from './util.js';
+import { KB_SPEED, HITSTUN_MUL } from './game.js';
 
 const N = () => ({ x: 0, y: 0, jump: false, attack: false, special: false, shield: false, grab: false, smash: false, super: false, taunt: false, cx: 0, cy: 0, ax: 0, ay: 0, dig: true });
 const GROUND = ['jab1', 'ftilt', 'utilt', 'dtilt', 'fsmash', 'usmash', 'dsmash', 'grab'];
@@ -40,8 +41,8 @@ function connects(A, B, m, G, { mf = 0, wait = 0, face = A.facing, drift = 0, sl
   for (let f = Math.max(first, mf + 1); f <= lastF; f += f === first ? 1 : 2) {
     const t = wait + f - mf;
     const a = from ? ahead({ ...from, S: A.S }, t, G, drift) : ahead(A, t, G, air ? drift : 0), b = ahead(B, t, G);
-    if (m.lunge && !air && f > m.lunge[0]) a.x += face * Math.min(16, Math.max(0, (Math.abs(b.x - a.x) - 24) * 0.45));
-    if (A.moveId === 'dashattack' || m.start && !air && m.fric) a.x += face * Math.min(40, f * 5);
+    if (m.lunge && !air && f > m.lunge[0]) a.x += face * Math.min(24, Math.max(0, (Math.abs(b.x - a.x) - 24) * 0.5));
+    if (A.moveId === 'dashattack' || m.start && !air && m.fric) a.x += face * Math.min(70, f * 8);
     for (const h of m.hit) {
       if (f < h.f[0] || f > h.f[1]) continue;
       if (h.grab && !B.grounded) continue;
@@ -62,9 +63,9 @@ function busy(T) {
     case 'land': return Math.max(0, T.landLag - T.sf);
     case 'hitstun': return T.hitstun + T.hitlag;
     case 'dizzy': return T.dizzy; case 'trapped': return T.trapped;
-    case 'helpless': return 24; case 'knockdown': return Math.max(0, 24 - T.sf);
-    case 'shielddrop': return 7 - T.sf; case 'spot': return 24 - T.sf; case 'roll': return T.S.rollFrames - T.sf;
-    case 'airdodge': return Math.max(0, 34 - T.sf);
+    case 'helpless': return 24; case 'knockdown': return Math.max(0, 14 - T.sf);
+    case 'shielddrop': return 4 - T.sf; case 'spot': return 20 - T.sf; case 'roll': return T.S.rollFrames - T.sf;
+    case 'airdodge': return Math.max(0, (T.data?.dir ? 20 : 26) - T.sf);
     default: return 0;
   }
 }
@@ -190,6 +191,7 @@ export class CPU {
       if (F.state === 'run' && adx > 60 && adx < 100 && Math.abs(dy) < 16 && this.r() < 0.06 * this.aggr) { this.press({ attack: true, x: face }, 1); this.cool = this.rest; return out; }
       if (adx > 50 && adx < 130 && this.r() < 0.05 * this.aggr) { this.hop(out, face, dy < -60); return out; }
     }
+    if (adx > 150 && Math.abs(dy) < 50 && F.dashCd <= 0 && this.r() < 0.08 + this.aggr * 0.12) { const hold = 2 + Math.floor(this.r() * 16); this.press({ shield: true, x: face }, hold); Object.assign(out, this.q.shift()); return out; }
     if (adx > 30) { out.x = face; this.moveX = face; } else { out.x = 0; this.moveX = 0; if (sign(dx) !== F.facing && this.r() < 0.2) out.x = face; }
     return out;
   }
@@ -218,9 +220,9 @@ export class CPU {
     return top;
   }
   kills(G, T, h, kb, face) {
-    const a = h.ang * DEG, v = kb * 0.14, dir = h.back ? -face : face;
+    const a = h.ang * DEG, v = kb * KB_SPEED, dir = h.back ? -face : face;
     let vy = -Math.sin(a) * v; if (T.grounded && vy > 0) vy = -vy * 0.8;
-    return G.predict(T, Math.cos(a) * v * dir, vy, Math.floor(kb * 0.43));
+    return G.predict(T, Math.cos(a) * v * dir, vy, Math.floor(kb * HITSTUN_MUL));
   }
 
   swing(F, G, T, id, face) {
@@ -241,7 +243,7 @@ export class CPU {
     if (this.r() > this.combo || V.state !== 'hitstun') { if (F.moveId.startsWith('jab') && this.r() < 0.4 + this.combo * 0.5) { this.press({ attack: true }, 1); this.q.push({}, {}); this.press({ attack: true }, 1); } return null; }
     const lag = V.hitstun, used = F.string.split(' '), cur = TIER[F.moveId] ?? 9;
     const dx = V.x - F.x, face = sign(dx) || F.facing;
-    const can = (id) => !used.includes(id) && (TIER[id] > cur || (TIER[id] === cur && cur > 0));
+    const can = (id) => !used.includes(id) && cur < 3 && !id.startsWith('jab');
     const now = this.best(F, G, V, (F.grounded ? GROUND.filter((id) => id !== 'grab') : AIR).filter(can), face, { lag, need: true });
     if (now) {
       const [x, y] = DIR[now], s = F.grounded ? face : F.facing;
@@ -249,6 +251,8 @@ export class CPU {
       this.press(b, 2); Object.assign(out, this.q.shift()); return out;
     }
     const ai = F.char.ai || {};
+    // nothing aimed will reach: tap attack and let the follow-up find them
+    if (cur < 3 && this.r() < 0.55) { this.press({ attack: true }, 2); Object.assign(out, this.q.shift()); return out; }
     if (cur < 3 && F.grounded && ai.link && Math.abs(dx) > 24 && Math.abs(dx) < ai.link[0] && Math.abs(V.y - F.y) < ai.link[1] && this.r() < 0.7) { this.press({ special: true, x: face }, 1); Object.assign(out, this.q.shift()); return out; }
     // launched upward: jump after them
     if (cur < 3 && V.y < F.y - 4 && Math.abs(dx) < 80 && (F.grounded || F.jumpsLeft > 0)) { this.highJump = V.y + V.kby * 6 < F.y - 70; this.moveX = Math.abs(dx) > 10 ? face : 0; this.jumpSwing = true; out.jump = true; out.x = this.moveX; return out; }
@@ -370,6 +374,7 @@ export class CPU {
       return out;
     }
     if (F.vy < -1) return out;
+    if (!F.airdodgeUsed && adx > 60 && !under && below > -150) { out.shield = true; out.x = toward; out.y = below > -10 ? 0.9 : 0.25; rec({ shield: true, x: toward, y: out.y }, 12); return out; }
     if ((F.char.ai?.recover || 'rise') === 'rise') {
       if (F.char.ai?.sideRecover && !F.usedSide && adx > 95 && below < 60 && below > -140 && !under) { out.special = true; out.x = toward; rec({ x: toward }, 2); return out; }
       if (!F.usedUp && falling && (below > -60 || adx > 80)) { out.special = true; out.y = 1; out.x = 0; rec({ y: 1, x: under ? side : toward }, 40); }

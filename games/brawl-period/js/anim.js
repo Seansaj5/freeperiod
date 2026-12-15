@@ -61,10 +61,10 @@ export function fighterPose(F, t) {
     case 'shield': case 'shieldstun': pose = an.shield(); break;
     case 'shielddrop': pose = blend(an.shield(), an.idle(t), F.sf / 7, {}); break;
     case 'roll': {
-      const p = clamp(F.sf / F.S.rollFrames, 0, 1);
-      pose = { ...an.crouch(), r: p < 0.85 ? (p / 0.85) * Math.PI * 2 : Math.PI * 2, t: 0.8, hF: 1.6, kF: -2.4, hB: 1.4, kB: -2.4, sF: 1.6, eF: 1.8, sB: 1.4, eB: 1.9 };
-      if (p > 0.85) pose = blend(pose, { ...an.crouch(), r: Math.PI * 2 }, (p - 0.85) / 0.15, {});
-      ground = 'all';
+      // low and stretched out, then up into the run
+      const p = clamp((F.sf - 11) / Math.max(1, F.S.rollFrames - 11), 0, 1), d = an.dash(F.sf);
+      pose = blend({ ...d, t: 1.05, h: -0.75, y: (d.y || 0) + 5, hF: 1.5, kF: -1.5, hB: -0.95, kB: -0.25, sF: -0.9, eF: 0.4, sB: -1.2, eB: 0.4 }, d, p, {});
+      if (C.id === 'drevil') ground = false;
       break;
     }
     case 'spot': {
@@ -74,7 +74,9 @@ export function fighterPose(F, t) {
     }
     case 'airdodge':
       ground = false;
-      pose = { ...an.fall(), t: 0.5, hF: 1.4, kF: -2.2, hB: 1.1, kB: -2.0, sF: 1.4, eF: 1.9, sB: 1.2, eB: 2.0 };
+      pose = F.data?.dir
+        ? { ...an.dash(F.sf), t: 1.1 - clamp(-F.data.dy, -1, 1) * 0.7, h: -0.7, y: 0, hF: 0.9, kF: -1.5, hB: -0.6, kB: -0.5, sF: -0.9, eF: 0.4, sB: -1.2, eB: 0.4, fF: 0.9, fB: 1 }
+        : { ...an.fall(), t: 0.5, hF: 1.4, kF: -2.2, hB: 1.1, kB: -2.0, sF: 1.4, eF: 1.9, sB: 1.2, eB: 2.0 };
       break;
     case 'tech': {
       const p = clamp(F.sf / 26, 0, 1);

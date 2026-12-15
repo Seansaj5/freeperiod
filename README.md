@@ -148,3 +148,5 @@ Shared libraries for games go in `lib/` (Three.js r170 is there, plus the post-p
 
 Accounts are Bing Ball accounts: the hub talks to `https://bing-ball.onrender.com/api/*`. To test against a local
 Bing Ball server, open the hub with `?api=http://localhost:3100` (kept for the tab's session).
+  Stages come in three sizes picked by player count (`stageFor()` in `js/stage-art.js`), and the camera zooms out to
+  fit everyone; the HUD draws on its own canvas. `js/chars/index.js` squeezes the recovery of every normal attack.

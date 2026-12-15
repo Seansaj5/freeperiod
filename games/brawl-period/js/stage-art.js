@@ -9,22 +9,39 @@
  *   art.drawBack(ctx, cam, t); art.drawStage(ctx, cam, t); ...fighters...; art.drawFront(ctx, cam, t);
  */
 
+// Every stage comes in three sizes: 2 fighters, 3 fighters, 4 fighters. `half` = half the width of the main platform,
+// `view` = how far the camera may zoom out (1 = a 640x360 world view).
+const SIZES = {
+  rooftop: [
+    { half: 300, plats: [[-232, -120, -84], [120, 232, -84], [-58, 58, -164]] },
+    { half: 365, plats: [[-292, -172, -84], [172, 292, -84], [-66, 66, -84], [-176, -66, -166], [66, 176, -166]] },
+    { half: 435, plats: [[-362, -240, -84], [240, 362, -84], [-66, 66, -84], [-216, -98, -166], [98, 216, -166], [-58, 58, -246]] },
+  ],
+  citadel: [{ half: 325, plats: [] }, { half: 395, plats: [] }, { half: 470, plats: [] }],
+  lab: [
+    { half: 340, plats: [[-240, -122, -90], [122, 240, -90]] },
+    { half: 410, plats: [[-308, -186, -90], [186, 308, -90], [-64, 64, -156]] },
+    { half: 485, plats: [[-384, -258, -90], [258, 384, -90], [-70, 70, -90], [-226, -108, -172], [108, 226, -172]] },
+  ],
+};
+const DEPTH = { rooftop: 64, citadel: 72, lab: 60 };
+const VIEW = [1.5, 1.68, 1.86];
+export function stageFor(id, players = 2) {
+  const key = SIZES[id] ? id : 'rooftop', size = Math.max(0, Math.min(2, players - 2)), Z = SIZES[key][size], e = Z.half + 335;
+  return {
+    id: key, size, name: STAGES[key].name, music: STAGES[key].music, view: VIEW[size],
+    main: { x1: -Z.half, x2: Z.half, y: 0, h: DEPTH[key] },
+    plats: Z.plats.map(([x1, x2, y]) => ({ x1, x2, y })),
+    blast: { l: -e, r: e, t: [-470, -520, -570][size], b: 340 },
+  };
+}
 export const STAGES = {
-  rooftop: { name: 'Neon Rooftop',
-    main: { x1: -210, x2: 210, y: 0, h: 64 },
-    plats: [ { x1: -150, x2: -62, y: -78 }, { x1: 62, x2: 150, y: -78 }, { x1: -44, x2: 44, y: -150 } ],
-    blast: { l: -520, r: 520, t: -430, b: 320 }, music: 'rooftop' },
-  citadel: { name: 'Storm Citadel',
-    main: { x1: -240, x2: 240, y: 0, h: 72 }, plats: [],
-    blast: { l: -560, r: 560, t: -440, b: 330 }, music: 'citadel' },
-  lab: { name: 'Test Lab',
-    main: { x1: -260, x2: 260, y: 0, h: 60 },
-    plats: [ { x1: -180, x2: -90, y: -90 }, { x1: 90, x2: 180, y: -90 } ],
-    blast: { l: -580, r: 580, t: -450, b: 330 }, music: 'lab' },
+  rooftop: { name: 'Neon Rooftop', music: 'rooftop' },
+  citadel: { name: 'Storm Citadel', music: 'citadel' },
+  lab: { name: 'Test Lab', music: 'lab' },
 };
 
-// Camera envelope the layers are sized for (world units).
-const CAMX = 330, CAMY0 = -300, CAMY1 = 150, TYPY = -60;
+const TYPY = -60; // the typical camera height the layers are composed around
 const QMAP = { low: 0, medium: 1, high: 2 };
 
 /* ------------------------------------------------------------------ math */
@@ -301,10 +318,12 @@ class Layer {
   constructor(A, p, py, o = {}) {
     const s = A.s, m = o.margin ?? 34;
     this.A = A; this.s = s; this.p = p; this.py = py;
-    const hw = 320 + CAMX * p + m;
+    // everything the camera can ever show of a layer at this depth, at the widest zoom
+    const vw = 320 * A.zoom, vh = 180 * A.zoom, B = A.def.blast;
+    const hw = vw * (1 - p) + (B.r + 40) * p + m;
     this.xa = -hw; this.xb = hw;
-    this.ya = o.ya ?? (CAMY0 * py - 180 - m);
-    this.yb = o.yb ?? (CAMY1 * py + 180 + m);
+    this.ya = o.ya ?? (-vh * (1 - py) + (B.t - 30) * py - m);
+    this.yb = o.yb ?? (vh * (1 - py) + (B.b + 30) * py + m);
     this.ox = Math.floor(this.xa * s); this.oy = Math.floor(this.ya * s);
     this.w = Math.ceil(this.xb * s) - this.ox; this.h = Math.ceil(this.yb * s) - this.oy;
     this.c = mkCanvas(this.w, this.h); this.g = ctx2d(this.c); A.canvases.push(this.c);
@@ -404,12 +423,12 @@ function makeRain(A, n, o) {
     drops.push({ x: r(), y: r(), k, v: lerp(o.speed[0], o.speed[1], depth) * (0.9 + r() * 0.2), par: lerp(0.5, 1.2, depth) });
   }
   return function draw(ctx, cam, t) {
-    const W = A.W, H = A.H, mw = W + 40, mh = H + 40;
+    const mw = A.WM + 40, mh = A.HM + 40;
     for (let i = 0; i < drops.length; i++) {
       const d = drops[i], fall = t * d.v * s;
       const y = mod(d.y * mh + fall - cam.y * s * d.par * 0.3, mh) - 30;
       const x = mod(d.x * mw - fall * slope - cam.x * s * d.par, mw) - 20;
-      ctx.drawImage(sprites[d.k], x | 0, y | 0);
+      if (x < A.W && y < A.H) ctx.drawImage(sprites[d.k], x | 0, y | 0);
     }
   };
 }
@@ -542,7 +561,7 @@ function building(A, L, b, c) {
 function buildRooftop(A) {
   const s = A.s, q = A.q;
   const P = (v) => Math.max(1, Math.round(v * s));
-  const st = STAGES.rooftop, M = st.main;
+  const st = A.def, M = st.main;
   const noise = makeNoise(101), noise2 = makeNoise(202);
 
   /* ---- sky */
@@ -905,11 +924,16 @@ function buildRooftop(A) {
 
   // billboards (soft platforms)
   const boards = [];
-  const BB = [
-    { pl: st.plats[0], word: 'BRAWL', bg: ['#6a1f5c', '#3d1648'], fg: '#ffcdea', acc: '#ff6fb5' },
-    { pl: st.plats[1], word: 'SODA', bg: ['#155866', '#14304d'], fg: '#cffaff', acc: '#5fe0ee' },
-    { pl: st.plats[2], word: 'KO!', bg: ['#6e4416', '#3a1c22'], fg: '#ffe6b0', acc: '#ffb84d' },
+  const ADS = [
+    { word: 'BRAWL', bg: ['#6a1f5c', '#3d1648'], fg: '#ffcdea', acc: '#ff6fb5' },
+    { word: 'SODA', bg: ['#155866', '#14304d'], fg: '#cffaff', acc: '#5fe0ee' },
+    { word: 'KO!', bg: ['#6e4416', '#3a1c22'], fg: '#ffe6b0', acc: '#ffb84d' },
+    { word: 'RAMEN', bg: ['#6b2020', '#38121e'], fg: '#ffd9c8', acc: '#ff8a6a' },
+    { word: 'ARCADE', bg: ['#2c2a7a', '#1a1848'], fg: '#d8d6ff', acc: '#8f8aff' },
+    { word: 'GYM', bg: ['#1f5a34', '#12302a'], fg: '#d6ffe0', acc: '#6fe39a' },
   ];
+  // highest first, so the poles of tall billboards stand behind the lower ones
+  const BB = st.plats.map((pl, i) => ({ pl, ...ADS[i % ADS.length] })).sort((p, q2) => p.pl.y - q2.pl.y);
   for (const bd of BB) {
     const pl = bd.pl, b = new WSprite(A, pl.x1, pl.y, pl.x1 - 1, pl.y - 1, pl.x2 + 1, 0);
     const g = b.g, X = (v) => b.X(v), Y = (v) => b.Y(v);
@@ -1028,7 +1052,7 @@ function buildRooftop(A) {
         for (let i = 0; i < 10; i++) {
           const per = 22, tt = t + i * 37, k = Math.floor(tt / per), ph = tt - k * per;
           if (ph > 6) continue;
-          const sf = surfaces[Math.floor(hash(k * 7 + i) * 4)], wx = lerp(sf.x1 + 4, sf.x2 - 4, hash(k * 11 + i * 3));
+          const sf = surfaces[Math.floor(hash(k * 7 + i) * surfaces.length)], wx = lerp(sf.x1 + 4, sf.x2 - 4, hash(k * 11 + i * 3));
           const x = Math.round((wx - cam.x) * s + A.W / 2), y = Math.round((sf.y - cam.y) * s + A.H / 2);
           if (ph < 3) R(ctx, '#c8c6f0', x, y - 2, 1, 1); else { R(ctx, '#a8a6dc', x - 1, y - 1, 1, 1); R(ctx, '#a8a6dc', x + 1, y - 1, 1, 1); }
         }
@@ -1042,7 +1066,7 @@ function buildRooftop(A) {
 function buildCitadel(A) {
   const s = A.s, q = A.q;
   const P = (v) => Math.max(1, Math.round(v * s));
-  const st = STAGES.citadel, M = st.main;
+  const st = A.def, M = st.main;
 
   /* sky: gradient + stacked puff-cloud banks (normal + lightning-lit variant) */
   const sky = new Layer(A, 0.02, 0.03, { opaque: true, margin: 40 });
@@ -1550,7 +1574,7 @@ function buildCitadel(A) {
 function buildLab(A) {
   const s = A.s, q = A.q;
   const P = (v) => Math.max(1, Math.round(v * s));
-  const st = STAGES.lab, M = st.main;
+  const st = A.def, M = st.main;
 
   /* back wall: slate with grid + measurement markings */
   const wall = new Layer(A, 0.12, 0.08, { opaque: true, margin: 40 });
@@ -1768,8 +1792,8 @@ function buildLab(A) {
     },
     drawFront(ctx, cam, t) {
       for (let i = 0; i < motes.length; i++) {
-        const m = motes[i], x = Math.round(mod(m.x * (A.W + 20) + Math.sin(t * 0.01 + m.ph) * 8 * s - cam.x * s * 0.9, A.W + 20)) - 10;
-        const y = Math.round(mod(m.y * (A.H + 20) - t * m.v * s - cam.y * s * 0.9, A.H + 20)) - 10;
+        const m = motes[i], x = Math.round(mod(m.x * (A.WM + 20) + Math.sin(t * 0.01 + m.ph) * 8 * s - cam.x * s * 0.9, A.WM + 20)) - 10;
+        const y = Math.round(mod(m.y * (A.HM + 20) - t * m.v * s - cam.y * s * 0.9, A.HM + 20)) - 10;
         R(ctx, 'rgba(140,220,235,0.35)', x, y, 1, 1);
       }
     },
@@ -1779,9 +1803,10 @@ function buildLab(A) {
 /* ================================================================ API */
 const BUILDERS = { rooftop: buildRooftop, citadel: buildCitadel, lab: buildLab };
 
-export function createStageArt(stageId, W, H, quality = 'high') {
-  const id = BUILDERS[stageId] ? stageId : 'rooftop';
-  const A = { id, W: W | 0, H: H | 0, s: W / 640, q: QMAP[quality] ?? 2, canvases: [], pats: new Map() };
+// `def` comes from stageFor(). W x H is the view at zoom 1; art.view(w, h) tells it how much is being shown right now.
+export function createStageArt(def, W, H, quality = 'high') {
+  const id = def.id;
+  const A = { id, def, zoom: def.view, W: W | 0, H: H | 0, WM: Math.ceil(W * def.view) + 2, HM: Math.ceil(H * def.view) + 2, s: W / 640, q: QMAP[quality] ?? 2, canvases: [], pats: new Map() };
   const impl = BUILDERS[id](A);
   const art = impl.flash !== undefined ? impl : Object.assign(impl, { flash: 0 });
   const prep = (ctx) => { ctx.imageSmoothingEnabled = false; };
@@ -1794,14 +1819,17 @@ export function createStageArt(stageId, W, H, quality = 'high') {
     A.canvases.length = 0; A.pats.clear();
   };
   art.stageId = id;
+  art.view = (w, h) => { A.W = w; A.H = h; };
   return art;
 }
 
 export function stageThumb(stageId, w = 160, h = 90) {
-  const SW = 640, SH = 360;
-  const art = createStageArt(stageId, SW, SH, 'low');
+  // zoomed out far enough to show the whole two-player stage
+  const SW = 832, SH = 468;
+  const art = createStageArt(stageFor(stageId, 2), 640, 360, 'low');
+  art.view(SW, SH);
   const src = mkCanvas(SW, SH), g = ctx2d(src);
-  const cam = { x: 0, y: -66, W: SW, H: SH, scale: 1 };
+  const cam = { x: 0, y: -76, W: SW, H: SH, scale: 1 };
   art.drawBack(g, cam, 240); art.drawStage(g, cam, 240); art.drawFront(g, cam, 240);
   // area-average downscale (thumbnails are UI chrome, not gameplay pixels)
   const d = g.getImageData(0, 0, SW, SH).data, out = domCanvas(w, h), og = ctx2d(out);

@@ -6,7 +6,7 @@ export const SAVE_KEY = 'brawlperiod.v1';
 export const SCHEMES = {
   solo: {
     name: 'Keyboard + trackpad',
-    hint: 'WASD move · Space jump · J or click attack · K or two-finger click special · L/Shift shield · I grab · arrows or hold attack smash',
+    hint: 'WASD move · Space jump · J or click attack · K or two-finger click special · L/Shift shield (+ direction = dash) · I grab · arrows or hold attack smash',
     keys: {
       left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'],
       jump: ['Space'], attack: ['KeyJ', 'Mouse0'], special: ['KeyK', 'Mouse2'], shield: ['KeyL', 'ShiftLeft', 'ShiftRight'],
@@ -38,7 +38,7 @@ export const SCHEMES = {
 };
 export const ACTIONS = [
   ['left', 'Left'], ['right', 'Right'], ['up', 'Up (jumps if Up to jump is on)'], ['down', 'Down / fast fall / drop'],
-  ['jump', 'Jump'], ['attack', 'Attack'], ['special', 'Special'], ['shield', 'Shield / dodge'], ['grab', 'Grab'],
+  ['jump', 'Jump'], ['attack', 'Attack'], ['special', 'Special'], ['shield', 'Shield / dash'], ['grab', 'Grab'],
   ['smash', 'Smash attack (aimed)'], ['super', 'Super move'], ['taunt', 'Taunt'],
   ['cLeft', 'Smash/aerial left'], ['cRight', 'Smash/aerial right'], ['cUp', 'Smash/aerial up'], ['cDown', 'Smash/aerial down'],
 ];

@@ -51,7 +51,7 @@ app.view = {
 app.applyGfx = () => {
   const R = app.renderer;
   if (R.resKey !== settings.gfx.res) R.setRes(settings.gfx.res);
-  if (app.match) { R.stageId = null; R.setStage(app.match.stage.id); }
+  if (app.match) R.setStage(app.match.stage);
   app.fx.setQuality(settings.gfx.fx, settings.gfx.glow);
   fpsEl.hidden = !settings.gfx.showFps;
 };
@@ -82,7 +82,7 @@ app.startMatch = (setup, opts = {}) => {
   const usesTouch = players.some((p) => p.type === 'human' && p.control === 'touch');
   app.touch.show(usesTouch && !opts.demo);
   app.renderer.resetVisuals();
-  app.renderer.setStage(m.stage.id);
+  app.renderer.setStage(m.stage);
   app.fx.clear(); app.hud.reset();
   app.paused = false; app.menuOpen = false; app.resultsShown = false;
   app.scene = opts.demo ? 'title' : 'match';

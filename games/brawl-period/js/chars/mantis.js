@@ -188,7 +188,7 @@ const moves = {
   nspecial: {
     name: 'Petal Disc', frames: 32, drift: 0.8,
     anim: [[0, {}], [7, { t: -0.05, sF: -0.3, eF: 1.2, k1: 1, sB: 0.9, eB: 1.6 }, 'out'], [10, { t: 0.45, sF: 1.6, eF: 0.0, gF: 1, k1: 0.6, sB: -0.2, eB: 1.4, hF: 0.8, kF: -1.0, hB: -0.6, kB: -0.2 }, 'snap'], [18, { t: 0.4, sF: 1.6, eF: 0.1, gF: 1, k1: 0.3 }], [32, {}]],
-    on: (F, f, G) => { if (f === 10) { G.spawnProj(F, 'disc', { x: F.x + F.facing * 24, y: F.y - 36, vx: F.facing * 8.6, vy: 0, r: 8, life: 92 }); G.sfx('whoosh_m', F, { pitch: 1.5 }); } },
+    on: (F, f, G) => { if (f === 10) { G.spawnProj(F, 'disc', { x: F.x + F.facing * 24, y: F.y - 36, vx: F.facing * 10.4, vy: 0, r: 8, life: 96 }); G.sfx('whoosh_m', F, { pitch: 1.5 }); } },
   },
   sspecial: {
     name: 'Pounce', frames: 46, noGrav: true, offEdge: true, land: 12,
@@ -274,11 +274,11 @@ const projectiles = {
     init(p, F) { p.pal = F.pal; p.dir = F.facing; p.back = false; },
     update(p, G) {
       if (p.reflected) { p.x += p.vx; p.y += p.vy; return true; }
-      p.vx -= p.dir * 0.21;
+      p.vx -= p.dir * 0.26;
       if (!p.back && p.vx * p.dir <= 0) { p.back = true; p.hitSet.clear(); }
       const O = G.fighter(p.owner);
       if (p.back && O && !O.dead) { p.y += Math.max(-3, Math.min(3, (O.y - 34 - p.y) * 0.08)); if (Math.hypot(O.x - p.x, O.y - 34 - p.y) < 18) { G.sfx('grab', O, { vol: 0.4, pitch: 1.6 }); return false; } }
-      p.vx = Math.max(-9.5, Math.min(9.5, p.vx)); p.x += p.vx;
+      p.vx = Math.max(-11.5, Math.min(11.5, p.vx)); p.x += p.vx;
       return true;
     },
     draw(R, p) {
@@ -367,9 +367,9 @@ export const mantis = {
   ai: { recover: 'rise', superRange: 175, zone: [95], side: [60, 125], link: [105, 60], sideRecover: true },
   tauntFrames: 64, tauntSfx: 'slice',
   stats: {
-    walk: 2.1, dash: 4.9, run: 4.6, dashFrames: 9, groundFric: 0.52, airSpeed: 3.05, airAccel: 0.28, airFric: 0.06,
-    gravity: 0.47, maxFall: 6.7, ffFall: 10.5, jumpSquat: 3, fullHop: 10.4, shortHop: 6.7, djump: 10.0, airJumps: 1,
-    weight: 93, width: 15, height: 60, hurtR: 8.5, ledgeX: 10, shieldR: 27, shieldY: 0.5, rollDist: 82, rollFrames: 28, sfxPitch: 1.04,
+    walk: 2.8, dash: 6.8, run: 6.5, dashFrames: 7, groundFric: 0.76, airSpeed: 4.3, airAccel: 0.45, airFric: 0.07,
+    gravity: 0.66, maxFall: 8.9, ffFall: 13.4, jumpSquat: 3, fullHop: 12.7, shortHop: 8.3, djump: 12.2, airJumps: 1,
+    weight: 93, width: 15, height: 60, hurtR: 8.5, ledgeX: 10, shieldR: 27, shieldY: 0.5, dashSpeed: 10.2, rollFrames: 19, sfxPitch: 1.04,
   },
   moveList: [
     ['Snip, Snap, Cross Cut', 'Attack (x3)'], ['Reap', 'Side + Attack'], ['Crescent', 'Up + Attack'], ['Ankle Cut', 'Down + Attack'],
