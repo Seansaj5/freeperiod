@@ -1,6 +1,6 @@
 import { h } from '../ui.js';
 import { icon } from '../icons.js';
-import { onChange, userKey } from '../session.js';
+import { getToken, onChange, userKey } from '../session.js';
 import { getEffects, getSounds, onPrefs } from '../theme.js';
 import { flightDay, flightLog, flightStatus, flightProgress, flightPaint, savePaint, saveFlight, STAR_COUNT } from './status.js';
 import { HZ, TICKS, course, newFlight, advance, readChallenge, bestChallenge, challengeHash } from './engine.js';
@@ -9,7 +9,7 @@ import { renderer, liveries, planeSprite } from './art.js';
 let css, dispose, ticket = 0;
 function styles() {
   return css ||= new Promise((resolve, reject) => {
-    const link = h('link', { rel: 'stylesheet', href: new URL('flight.css', import.meta.url) });
+    const link = h('link', { rel: 'stylesheet', href: new URL('flight.css?v=pass1', import.meta.url) });
     link.onload = resolve;
     link.onerror = () => { css = null; link.remove(); reject(new Error('Paper Flight styles unavailable')); };
     document.head.append(link);
@@ -43,6 +43,7 @@ const tool = (label, onclick, child) => h('button', {
 }, child);
 const star = () => h('span', { class: 'pf-star', 'aria-hidden': 'true' }, '★');
 const focus = el => el.focus({ preventScroll: true });
+const ghostURL = hash => new URL('./', location.href).href + hash;
 
 // A little map of the actual run for the results ticket. Rings are missed stars.
 function trace(run, ghost) {
@@ -103,7 +104,11 @@ function mount(hash, personal) {
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const stop = new AbortController();
   const listen = (el, type, fn) => el.addEventListener(type, fn, { signal: stop.signal });
-  const unsubscribe = onChange(() => { if (owner !== userKey()) closeFlight(); });
+  let picker;
+  const unsubscribe = onChange(() => {
+    if (owner !== userKey()) closeFlight();
+    else if (picker && picker.session !== getToken()) dismissPicker();
+  });
   const unprefs = onPrefs(preferences);
   let mode = 'ready', run, ghost, result, pointer = null, space = false;
   let art, bounds, frame, last = 0, elapsed = 0, drift = 0;
@@ -213,6 +218,7 @@ function mount(hash, personal) {
   }
 
   function show(next, content, first) {
+    dismissPicker();
     mode = next;
     watchDay();
     stage.dataset.state = mode;
@@ -315,11 +321,50 @@ function mount(hash, personal) {
       h('p', {}, 'Unlock colors on this device. Every plane flies the same.'), back), picks[paintIndex]);
   }
 
+  // Cancel even a pending import when the originating screen goes away.
+  function dismissPicker() {
+    picker?.controller.abort();
+    picker = null;
+  }
+
+  function messageAction(href, feedback, bestDay) {
+    if (!owner) return null;
+    const label = bestDay ? 'Message a friend with your best flight for ' + dateLabel(bestDay) : 'Message a friend';
+    const action = button(bestDay ? 'pf-send' : 'pf-message', bestDay ? h('span', {}, 'Send') : label, async () => {
+      if (picker || !action.isConnected || owner !== userKey()) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      picker = { controller, session: getToken() };
+      action.setAttribute('aria-busy', 'true');
+      try {
+        const { openPass } = await import('../chat/share-pass.js?v=pass1');
+        if (signal.aborted || owner !== userKey() || !action.isConnected) return;
+        await openPass({ href, returnFocus: action, signal });
+      } catch {
+        if (!signal.aborted && action.isConnected) {
+          feedback.textContent = bestDay ? 'Couldn’t open Messages. Try again later.'
+            : 'Couldn’t open Messages. Copy the ghost link instead.';
+          focus(action);
+        }
+      } finally {
+        action.removeAttribute('aria-busy');
+        if (picker?.controller === controller) picker = null;
+      }
+    }, 'chat');
+    action.setAttribute('aria-haspopup', 'dialog');
+    if (bestDay) {
+      action.setAttribute('aria-label', label);
+      action.title = label;
+    }
+    return action;
+  }
+
   function showLog() {
     returnTo = mode === 'finished' ? finish : ready;
     const back = button('pf-second', 'Back', returnTo, 'chevL');
     const rows = flightLog().sort((a, b) => b.day.localeCompare(a.day));
     const streak = flightStatus().streak;
+    const feedback = h('div', { class: 'pf-send-note', role: 'status' });
     show('log', h('div', { class: 'pf-flight-card pf-log' },
       h('h2', {}, 'Flight log'),
       h('strong', {}, icon('flame'), streak + ' day streak'),
@@ -329,9 +374,11 @@ function mount(hash, personal) {
         if (play) play.setAttribute('aria-label', 'Race best for ' + dateLabel(row.day));
         return h('li', {},
           h('span', {}, dateLabel(row.day), h('small', {}, row.runs + (row.runs === 1 ? ' run' : ' runs'))),
-          h('b', {}, star(), ' ' + row.best + '/40'), play);
+          h('b', {}, star(), ' ' + row.best + '/40'), play,
+          race && owner && messageAction(ghostURL(row.ghost), feedback, row.day));
       })) :
         h('p', {}, 'Finish a flight to start your log.'),
+      owner && feedback,
       h('p', {}, 'Bests stay on this device. Daily routes change at midnight in New York.'),
       h('div', { class: 'pf-flight-actions' }, back,
         challenge && button('pf-link', 'Today’s flight', () => openFlight(), 'sunrise'))), back);
@@ -339,24 +386,23 @@ function mount(hash, personal) {
 
   function finish() {
     const retry = button('pf-primary', 'Fly again', startFlight, 'play');
-    const link = new URL('./', location.href);
-    link.hash = challengeHash(day, run);
+    const href = ghostURL(challengeHash(day, run));
     const feedback = h('div', { class: 'pf-feedback', role: 'status' },
-      'Your link replays this flight without your name.');
+      owner ? 'The ghost link contains only the route and controls.' : 'Your link replays this flight without your name.');
     function manual() {
-      const input = h('input', { readonly: true, 'aria-label': 'Ghost link', value: link.href });
+      const input = h('input', { readonly: true, 'aria-label': 'Ghost link', value: href });
       feedback.replaceChildren(input);
       input.select();
     }
     const copy = button('pf-second', 'Copy ghost link', async () => {
       try {
-        await navigator.clipboard.writeText(link.href);
+        await navigator.clipboard.writeText(href);
         feedback.textContent = 'Copied! Send the link to race your ghost.';
       } catch { manual(); }
     }, 'users');
     const share = navigator.share && tool('Share ghost link', async () => {
       try {
-        await navigator.share({ title: 'Paper Flight', text: 'I caught ' + run.score + ' stars. Race my ghost!', url: link.href });
+        await navigator.share({ title: 'Paper Flight', text: 'I caught ' + run.score + ' stars. Race my ghost!', url: href });
       } catch (e) { if (e.name !== 'AbortError') manual(); }
     }, icon('arrow'));
     const heading = personal ? (run.score === ghost.score ? 'Best matched!' : run.score > ghost.score ? 'New best!' : 'Best stands')
@@ -372,7 +418,8 @@ function mount(hash, personal) {
       trace(run, ghost),
       h('p', { class: 'pf-stats' }, h('b', {}, 'Best ' + result.best), h('b', { class: ghost ? 'pf-target' : '' }, summary),
         h('b', {}, flightStatus().streak + ' day streak')),
-      h('div', { class: 'pf-flight-actions' }, retry, copy, share), feedback,
+      h('div', { class: 'pf-flight-actions' }, retry, copy, share),
+      messageAction(href, feedback), feedback,
       h('div', { class: 'pf-links' }, button('pf-link', 'Flight log', showLog, 'calendar'),
         (challenge || day !== flightDay()) && button('pf-link', 'Today’s flight', () => openFlight(), 'sunrise')),
       !result.saved && h('p', {}, 'Storage unavailable. Log kept for this tab only.'));
@@ -419,7 +466,7 @@ function mount(hash, personal) {
   });
   listen(dialog, 'click', e => { if (e.target === dialog) closeFlight(); });
   listen(window, 'blur', pause);
-  listen(window, 'pagehide', pause);
+  listen(window, 'pagehide', () => { dismissPicker(); pause(); });
   listen(document, 'visibilitychange', () => {
     if (document.hidden) pause();
     watchDay();
@@ -439,6 +486,7 @@ function mount(hash, personal) {
 
   return () => {
     dispose = null;
+    dismissPicker();
     observer.disconnect();
     unsubscribe();
     unprefs();

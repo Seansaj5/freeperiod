@@ -23,6 +23,11 @@ open these features without starting a game automatically.
   link can use while the room is open. The launcher clears the fragment and passes confirmed codes
   through short-lived tab storage. A standalone room or ghost link sent in Messages becomes a playable
   pass. Online rooms and Messages use the configured game and chat services.
+- **Message a friend** appears when signed in, on a room invite or a completed or saved flight.
+  Pick one accepted friend and review the username and link before pressing **Send**. The picker
+  checks friendship and blocks again, then sends the link in a direct message. Browsing and reviewing
+  leave existing conversations and drafts alone. You can still copy links without signing in.
+  Run `node --test tests/share-pass.test.mjs` for local tests using mock friends and messages.
 - **Break timer** is the stopwatch in the header and game toolbar. Choose a preset, drag the plane
   around the dial or use the arrow keys to set 1–60 minutes. Start a timer, reload, then pause it in
   a second tab to check synchronization. The timer is browser-local and shared across tabs and accounts.

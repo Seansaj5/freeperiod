@@ -1,9 +1,9 @@
 import { toast } from '../ui.js';
 
 const features = {
-  flight: { title: 'Paper Flight', load: () => import('../flight/index.js') },
-  rooms: { title: 'Play together', load: () => import('../rooms/index.js') },
-  updates: { title: 'What’s new', load: () => import('../whatsnew-ui.js?v=break1') },
+  flight: { title: 'Paper Flight', load: () => import('../flight/index.js?v=pass1') },
+  rooms: { title: 'Play together', load: () => import('../rooms/index.js?v=pass1') },
+  updates: { title: 'What’s new', load: () => import('../whatsnew-ui.js?v=pass1') },
 };
 
 // Only claim our own fragments. In particular, leave auth callbacks alone.

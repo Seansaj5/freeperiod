@@ -10,7 +10,7 @@ export const WHATS_NEW = Object.freeze([
   { id: 'fp-paper-flight', date: '2026-12-15', game: 'free-period', action: 'flight', title: 'Paper Flight',
     text: 'Race a friend’s ghost on a new course every day. Collect stars to unlock plane colors and trophies.' },
   { id: 'fp-play-together', date: '2026-12-15', game: 'free-period', action: 'rooms', title: 'Play together',
-    text: 'Host or join with a code. Paste an invite link on its own in Messages to send a room pass.' },
+    text: 'Host or join with a code. Copy a room or ghost link, or choose a friend and review it before sending in Messages.' },
   { id: 'fp-break-timer', date: '2026-12-15', game: 'free-period', action: 'timer', title: 'Break timer',
     text: 'Set a reminder before you play. When time’s up, dismiss it or add five minutes without leaving the game.' },
   { id: 'fp-start-game', date: '2026-12-15', game: 'free-period', action: 'themes', title: 'Make Games your own',

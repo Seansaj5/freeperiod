@@ -14,7 +14,7 @@ import { checkin, showPending } from './streak.js';
 import { mountFriendsNow } from './chat/activity.js';
 import { setLauncherSection } from './theme-sheet.js';
 import { readHome, homeOptions, openingGame, mountSunset } from './launcher/preferences.js';
-import { mountLauncher } from './launcher/index.js?v=flight1';
+import { mountLauncher } from './launcher/index.js?v=pass1';
 import { libraryGames, shelfSelection } from './library.js?v=arcade2';
 
 const games = (window.GAMES || []).map(resolveGame);

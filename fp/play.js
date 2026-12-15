@@ -87,7 +87,7 @@ async function run(rawGame) {
     const request = ++roomRequest;
     let panel;
     try {
-      rooms = await import('./rooms/index.js');
+      rooms = await import('./rooms/index.js?v=pass1');
       if (request !== roomRequest) return;
       panel = await (manual ? rooms.manualJoin(game, code) : rooms.shareRoom(game, code));
     } catch {
@@ -110,7 +110,9 @@ async function run(rawGame) {
       }, { once: true });
     }
     panel?.addEventListener('close', () => {
-      if (manual && !chatOverlay.isOpen && !document.querySelector('dialog[open]')) frame?.focus();
+      if (chatOverlay.isOpen || document.querySelector('dialog[open]')) return;
+      if (manual || invite.hidden) frame?.focus();
+      else invite.focus({ preventScroll: true });
     }, { once: true });
   }
   invite.addEventListener('click', () => { if (currentRoom) openRoomTools(currentRoom); });

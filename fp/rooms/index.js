@@ -1,12 +1,13 @@
 import { h } from '../ui.js';
 import { icon } from '../icons.js';
+import * as session from '../session.js';
 import { trackKeyboard } from '../viewport.js';
 import { roomInfo, roomCode, readInvite, pastedInvite, inviteLink, playPath, rememberJoin } from './model.js';
 
 let styles, current, generation = 0;
 function loadStyles() {
   return styles ||= new Promise((resolve, reject) => {
-    const link = h('link', { rel: 'stylesheet', href: new URL('./rooms.css', import.meta.url).href });
+    const link = h('link', { rel: 'stylesheet', href: new URL('./rooms.css?v=pass1', import.meta.url).href });
     link.onload = resolve;
     link.onerror = () => { styles = null; link.remove(); reject(new Error('Room styles did not load')); };
     document.head.append(link);
@@ -15,7 +16,9 @@ function loadStyles() {
 
 export function closeRooms() {
   generation++;
-  current?.close();
+  // Dismiss any child picker before closing its parent and returning focus.
+  current?.controller.abort();
+  current?.dialog.close();
 }
 
 async function show(title, build) {
@@ -29,9 +32,11 @@ async function show(title, build) {
     h('header', { class: 'rm-head' }, icon('users'), heading,
       h('button', { type: 'button', 'aria-label': 'Close', onclick: closeRooms }, icon('x'))), content);
   const setGame = game => dialog.style.setProperty('--rm-accent', game.accent);
-  build({ content, heading, setGame });
+  const controller = new AbortController();
+  build({ content, heading, setGame, dialog, signal: controller.signal });
   dialog.addEventListener('close', () => {
-    if (current === dialog) current = null;
+    controller.abort();
+    if (current?.dialog === dialog) current = null;
     dialog.remove();
   }, { once: true });
   dialog.addEventListener('click', e => {
@@ -39,7 +44,7 @@ async function show(title, build) {
     const box = dialog.getBoundingClientRect();
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) dialog.close();
   });
-  current = dialog;
+  current = { dialog, controller };
   document.body.append(dialog);
   dialog.showModal();
   return dialog;
@@ -198,15 +203,47 @@ function copyTools(note) {
   return { manual, copy };
 }
 
+function friendAction(href, note, dialog, signal) {
+  const signedIn = () => session.getToken() && session.userKey();
+  const account = signedIn();
+  if (!account) return null;
+  const unsubscribe = session.onChange(() => {
+    if (dialog.open && account !== signedIn()) closeRooms();
+  });
+  signal.addEventListener('abort', unsubscribe, { once: true });
+
+  const label = h('span', {}, 'Message a friend');
+  const message = h('button', { type: 'button', class: 'rm-action rm-message', 'aria-haspopup': 'dialog', onclick: pick },
+    icon('chat'), label, icon('chevR'));
+  function active() { return dialog.open && !signal.aborted && account === signedIn(); }
+  async function pick(event) {
+    if (!event.isTrusted || message.hasAttribute('aria-busy') || !active()) return;
+    message.focus({ preventScroll: true });
+    message.setAttribute('aria-busy', 'true');
+    label.textContent = 'Opening…';
+    try {
+      const { openPass } = await import('../chat/share-pass.js?v=pass1');
+      if (active()) await openPass({ href, returnFocus: message, signal });
+    } catch {
+      if (active()) note.textContent = 'Couldn’t open Messages. Try Copy invite.';
+    } finally {
+      message.removeAttribute('aria-busy');
+      label.textContent = 'Message a friend';
+    }
+  }
+  return message;
+}
+
 // Only opened from the player after a validated fp:room event.
 export function shareRoom(game, code) {
   const url = inviteLink(game, code, location.href);
   if (!url) return;
-  return show('Invite friends', ({ content, setGame }) => {
+  return show('Invite friends', ({ content, setGame, dialog, signal }) => {
     setGame(game);
     const note = h('p', { role: 'status' }, 'Anyone with the link can try to join. Share it with people you trust.');
     const { manual, copy } = copyTools(note);
-    const actions = h('div', { class: 'rm-actions' },
+    const message = friendAction(url, note, dialog, signal);
+    const actions = h('div', { class: message ? 'rm-actions rm-invite' : 'rm-actions' }, message,
       button('Copy code', null, () => copy(code, 'Room code copied.')),
       button('Copy invite', 'arrow', () => copy(url, 'Invite link copied.'), 'rm-go'));
     if (typeof navigator.share === 'function') {

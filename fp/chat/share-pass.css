@@ -1,0 +1,106 @@
+/* A second native dialog, scoped separately from the room, flight and game overlays. */
+.fp-share-pass {
+  --pad: clamp(15px, 4vw, 24px);
+  --view: calc(var(--fp-vvh, 100dvh) - var(--sa-t) - var(--sa-b));
+  position: fixed; inset: auto 0; top: calc(var(--fp-vvtop, 0px) + var(--sa-t) + var(--view)/2); transform: translateY(-50%);
+  width: 448px; max-width: calc(100% - 20px - var(--sa-l) - var(--sa-r)); max-height: calc(var(--view) - 20px);
+  padding: 0; margin: 0 auto; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line-2); border-radius: var(--radius);
+  background: radial-gradient(ellipse 80% 140px at 8% -35px, rgb(var(--lime-rgb) / .16), transparent), var(--panel);
+  color: var(--text); box-shadow: 0 28px 100px #000b; font: 500 16px/1.35 var(--font-ui);
+}
+.fp-share-pass::backdrop { background: #04040db8; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.fp-share-pass button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; font-weight: 700; }
+.fp-share-pass button:disabled { cursor: wait; opacity: .65; }
+.fp-share-pass .ic { width: 19px; height: 19px; flex: none; }
+.sp-head { padding: 12px calc(var(--pad) - 9px) 10px var(--pad); display: flex; gap: 10px; align-items: center; }
+.sp-head > .ic { color: var(--lime); width: 25px; height: 25px; }
+.sp-head #sp-heading { margin: 0; font: 800 clamp(20px,5.65vw,26px)/1.1 var(--font-ui); letter-spacing: -.04em; }
+.sp-head button { margin-left: auto; flex: none; width: 44px; border-radius: 50%; color: var(--soft); }
+.sp-head button:hover { background: var(--panel-2); color: var(--text); }
+.fp-share-pass [tabindex="-1"]:focus { outline: none; }
+.fp-share-pass p { margin: 0; color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
+.fp-share-pass .sp-status { padding: 20px var(--pad) 0; }
+.sp-status .ic { vertical-align: middle; color: var(--lime); margin-right: 4px; }
+.sp-status:empty, .sp-error:empty { display: none; }
+.sp-body { padding: 18px var(--pad) var(--pad); }
+.sp-body > button { width: 100%; }
+
+/* The stub repeats the artwork and verified details shown in Messages. */
+.sp-ticket {
+  --ink: #ffcc85;
+  display: grid; grid-template-columns: 26% minmax(0,1fr) auto; overflow: hidden;
+  margin-inline: var(--pad); border: 1px solid color-mix(in srgb, var(--ink) 32%, #181929); border-radius: 14px;
+  background: linear-gradient(125deg, color-mix(in srgb,var(--ink) 17%,#131223), #17162a); color: #fff;
+}
+.sp-ticket[data-art=close-call] { --ink: #ff9cc0; }
+.sp-ticket[data-art=brawl-period] { --ink: #c8fa65; }
+.sp-ticket[data-art=nova-party] { --ink: #a4c6ff; }
+.sp-art { background: center / cover; }
+.sp-ticket[data-art=close-call] .sp-art { background-image: url('../../assets/close-call-hero.jpg'); background-position: 73% center; }
+.sp-ticket[data-art=brawl-period] .sp-art { background-image: url('../../assets/brawl-period-hero.jpg'); background-position: 58% center; }
+.sp-ticket[data-art=nova-party] .sp-art { background: url('../../games/nova-party/icon.svg') center / auto 75% no-repeat, radial-gradient(circle 1px at 14px 9px, #accaff 60%, transparent) 0 0/23px 31px, #080a20; }
+.sp-ticket[data-art=flight] .sp-art { background: url('../launcher/plane.svg') center / 65% auto no-repeat, url('../launcher/sunset.svg') 75% center / cover; }
+.sp-game, .sp-stub { display: grid; align-content: center; gap: 4px; padding: 16px 14px; line-height: 1.15; }
+.sp-ticket small { color: var(--ink); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+.sp-game strong { font-size: 19px; letter-spacing: -.025em; }
+.sp-stub { position: relative; min-width: 86px; text-align: center; background: #06061952; border-left: 1px dashed #fff4; }
+.sp-stub small { color: #d2d1e1; }
+.sp-stub b { color: var(--ink); font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: .05em; }
+.sp-stub::before, .sp-stub::after { content: ''; position: absolute; width: 12px; height: 12px; left: -6px; top: -6px; border-radius: 50%; background: var(--panel); }
+.sp-stub::after { top: auto; bottom: -6px; }
+
+.sp-field { position: relative; }
+.sp-field::before, .sp-field::after { content: ''; position: absolute; pointer-events: none; }
+.sp-field::before { left: 15px; top: 14px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--soft); }
+.sp-field::after { left: 26px; top: 28px; width: 7px; height: 2px; transform: rotate(45deg); background: var(--soft); }
+.sp-search { display: block; width: 100%; height: 46px; padding: 0 12px 0 42px; background: #0002; color: var(--text); font: inherit; border: 1px solid var(--line-2); border-radius: 12px; }
+.sp-search::placeholder { color: var(--muted); }
+.sp-list { margin: 12px -6px -6px; padding: 4px; max-height: clamp(108px, var(--view) - 290px, 304px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.sp-list p { padding: 16px 4px; text-align: center; }
+.fp-share-pass .sp-friend { width: 100%; padding: 9px 10px; gap: 12px; text-align: left; }
+.sp-friend:hover, .sp-friend:focus-visible { background: rgb(var(--lime-rgb) / .1); }
+.sp-friend > .ic { margin-left: auto; color: var(--muted); }
+.sp-friend:hover > .ic { color: var(--lime); }
+.sp-avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(145deg,#fff5,transparent 65%), var(--tone,#bba2ff); color: #121020; font-size: 19px; font-weight: 800; }
+.sp-avatar[data-tone="1"] { --tone: #79d4ff; }
+.sp-avatar[data-tone="2"] { --tone: #ffaacc; }
+.sp-avatar[data-tone="3"] { --tone: #ffcb70; }
+.sp-avatar[data-tone="4"] { --tone: #73e7b8; }
+.sp-name { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; }
+.sp-name bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-name bdi + bdi { color: var(--soft); font-size: 14px; font-weight: 500; }
+
+.fp-share-pass .sp-question { margin-bottom: 7px; color: var(--text); font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+.sp-question bdi { color: var(--lime); }
+.sp-body summary { padding: 12px 0; color: var(--soft); font-size: 14px; font-weight: 600; cursor: pointer; width: fit-content; }
+.sp-body code { display: block; user-select: all; overflow-wrap: anywhere; padding: 10px; margin-bottom: 10px; background: var(--panel-2); border-radius: 8px; font: 13px/1.45 monospace; }
+.sp-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; padding-top: 8px; }
+.fp-share-pass .sp-back { border: 1px solid var(--line-2); }
+.fp-share-pass .sp-primary { background: var(--btn-bg); color: var(--btn-text); font-weight: 800; min-height: 48px; }
+.sp-back:hover { background: var(--panel-2); }
+.sp-primary:hover { filter: brightness(1.1); }
+@media (max-width: 414px) {
+  .sp-ticket { grid-template-columns: 23% minmax(0,1fr) auto; }
+  .sp-game, .sp-stub { padding: 13px 8px; }
+  .sp-stub { min-width: 70px; }
+  .sp-ticket small { font-size: 10px; }
+  .sp-game strong, .sp-stub b { font-size: 16px; }
+}
+@media (max-width: 350px) {
+  .sp-head > .ic { display: none; }
+  .sp-ticket { grid-template-columns: 19% minmax(0,1fr) auto; }
+  .sp-game strong, .sp-stub b { font-size: 14px; }
+}
+@media (max-height: 440px) {
+  .sp-head { padding-block: 3px; }
+  .sp-game, .sp-stub { padding-block: 9px; }
+  .sp-body { padding-block: 10px 14px; }
+  .sp-list { margin-top: 5px; max-height: max(105px, var(--view) - 218px); }
+}
+.fp-kb-up .fp-share-pass:has(.sp-picker) .sp-ticket { display: none; }
+.fp-kb-up .fp-share-pass .sp-list { max-height: max(60px, var(--view) - 200px); }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx=on] .sp-friend, :root[data-fx=on] .sp-friend .ic { transition: background .15s, transform .15s; }
+  :root[data-fx=on] .sp-friend:hover .ic { transform: translateX(2px); }
+}

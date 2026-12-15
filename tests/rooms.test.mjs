@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { consumeJoin, inviteLink, pastedInvite, readInvite, rememberJoin, roomCode, roomInfo } from '../fp/rooms/model.js';
+import { passFor } from '../fp/chat/share-pass-model.js';
 import { NetSession } from '../games/nova-party/js/net.js';
 
 const game = id => ({ id, url: 'games/' + id + '/', joins: true });
@@ -34,6 +35,19 @@ test('only exact invites round trip, without page parameters, credentials or unr
     assert.equal(pastedInvite(prefix + '#room=nova-party.ABCD', home), null);
   }
   assert.equal(pastedInvite(home + 'games/brawl-period/?join=1234&other=5', home), null);
+});
+
+test('the Messages picker gets only the active room, even when play opened from an older friend link', () => {
+  for (const item of [nova, brawl, close]) {
+    const from = home + 'play.html?g=' + item.id + '&room=PAST#other';
+    const code = item === brawl ? 'B9Q0NX' : 'NEWT';
+    const href = inviteLink(item, code.toLowerCase(), from);
+    const pass = passFor(href, home, [item]);
+    assert.equal(pass.href, home + '#room=' + item.id + '.' + code);
+    assert.equal(pass.value, code);
+    assert.equal(passFor(from, home, [item]), null);
+    assert.equal(passFor(inviteLink(item, null, from), home, [item]), null);
+  }
 });
 
 test('a manual room is single-use and never overrides a chat link, another game or a reload', () => {
