@@ -1,292 +1,226 @@
-// Free Period library, favorites, gameplay previews and player panels.
+// Game launcher. The backdrop follows the selected game, with direct launch links in the shelf.
 import * as session from './session.js';
-import { getMeta, toggleFav, pullMerge } from './meta.js';
+import { getMeta, toggleFav, pullMerge, flush } from './meta.js';
 import { syncAll } from './saves.js';
 import { watchStatus, resolveGame } from './status.js';
-import { h, fmtTime } from './ui.js';
+import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
-import { openAuthSheet } from './account-ui.js';
 import { mountShell } from './shell.js';
-import { mountTicker } from './ticker.js';
-import { mountWhatsNew } from './whatsnew-ui.js';
-import { startTrophies, mountTrophyTeaser, refresh as refreshTrophies, metaSettled } from './trophy-data.js';
+import { startTrophies, refresh as refreshTrophies, metaSettled } from './trophy-data.js';
 import { mountSuggest } from './suggest.js';
-import { mountStreakCard, onStreak, peekStreak } from './streak.js';
+import { checkin, showPending } from './streak.js';
 import { mountFriendsNow } from './chat/activity.js';
-import { mountTopPlayers } from './top-players.js';
-import { pickInView } from './previews.js';
+import { libraryGames } from './library.js';
 
-const GAMES = (window.GAMES || []).map(resolveGame);
+const games = (window.GAMES || []).map(resolveGame);
 const $ = (id) => document.getElementById(id);
-const mq = (q) => (typeof matchMedia === 'function' ? matchMedia(q) : { matches: false });
-const reduced = mq('(prefers-reduced-motion: reduce)');
-const noHover = mq('(hover: none)');
-const playLink = g => 'play.html?g=' + encodeURIComponent(g.id);
-const accentOf = g => /^#[0-9a-f]{6}$/i.test(g.accent) ? g.accent : '#b6a1ff';
+const search = $('q');
+const playLink = game => 'play.html?g=' + encodeURIComponent(game.id);
+const genre = game => game.tags.filter(tag => !['3D', 'Multiplayer'].includes(tag)).join(' · ');
+const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+const effects = () => motion.matches && document.documentElement.dataset.fx !== 'off';
+const live = new Map();
+let scope = 'All games', shown = [], active = null;
 
-// An <img> that quietly hides itself (or tries a fallback) instead of showing a broken-image icon.
-function picture(src, fallback, props) {
-  const img = h('img', { alt: '', decoding: 'async', ...props, src });
-  img.addEventListener('error', () => {
-    if (fallback && img.getAttribute('src') !== fallback) img.src = fallback;
-    else img.classList.add('broken');
-  });
+function openPreview(game) {
+  const video = h('video', { class: 'game-film', poster: game.thumb, controls: true, playsinline: true,
+    loop: true, muted: true, 'aria-label': game.title + ' gameplay' },
+    game.preview && h('source', { src: game.preview, type: 'video/webm' }),
+    game.previewMp4 && h('source', { src: game.previewMp4, type: 'video/mp4' }));
+  const sheet = openSheet({ title: game.title, onClose: () => video.pause() });
+  sheet.el.classList.add('preview-sheet');
+  sheet.body.append(video,
+    h('h3', { text: 'How to play' }),
+    h('div', { class: 'commands' }, game.controls.split(' · ').map(text => h('span', { text }))),
+    h('a', { class: 'game-go', href: playLink(game) }, icon('play'), 'Play now'));
+  video.muted = true;
+  if (effects()) video.play().catch(() => {}); // native controls remain available
+}
+
+// Build a wide composition with the very same pixel sprites as the game.
+async function drawParty(scene) {
+  const { drawNova, drawAstro, makePlanet } = await import('../games/nova-party/js/pix.js');
+  if (!scene.isConnected) return;
+  const sky = h('canvas', { class: 'stardust', width: 500, height: 220 });
+  const ctx = sky.getContext('2d');
+  let seed = 32;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 510; i++) {
+    const x = Math.floor(random() * 500), y = Math.floor(random() * 220);
+    ctx.fillStyle = ['#cfbfff', '#fff', '#84c3ff', '#ffc090'][i % 4];
+    ctx.globalAlpha = .22 + random() * .78;
+    if (i % 17 === 0) {
+      ctx.fillRect(x - 1, y, 3, 1);
+      ctx.fillRect(x, y - 1, 1, 3);
+    } else ctx.fillRect(x, y, 1, 1);
+  }
+  const nova = h('canvas', { class: 'nova' });
+  drawNova(nova);
+  const planet = makePlanet(27, ['#483172', '#9c488d', '#ee75a7', '#ffafa3', '#ffdfb8'], { bands: 20, ring: ['#e7a97f', '#ffe2cb'] });
+  planet.className = 'planet';
+  const moon = makePlanet(16, ['#212965', '#4f50c8', '#627ee7', '#85bdf2', '#abcfff'], { craters: 8 });
+  moon.className = 'moon';
+  const astronauts = [6, 0, 4, 3].map((color, i) => drawAstro(h('canvas', { class: 'pilot pilot-' + i }),
+    { c: color, top: [2, 1, 4, 0][i] }, 'idle', i === 3));
+  scene.append(sky, h('div', { class: 'orbit' }, planet, moon, ...astronauts, nova));
+}
+
+function sceneFor(game) {
+  if (game.id === 'nova-party') {
+    const scene = h('div', { class: 'party-art' });
+    drawParty(scene).catch(() => { scene.style.backgroundImage = 'url("' + game.thumb + '")'; });
+    return scene;
+  }
+  const img = h('img', { class: 'poster-art', alt: '', src: game.hero || game.thumb, fetchpriority: 'high' });
+  if (game.hero) img.addEventListener('error', () => { img.src = game.thumb; }, { once: true });
   return img;
 }
 
-// ---------- live status ----------
-const live = new Map(); // game id -> latest status from watchStatus
-function statusView(g, st) {
-  if (st?.state === 'online' && st.players > 0) return { k: 'on', text: st.players + ' playing' };
-  return { k: 'solo', text: g.tags.filter(t => t !== '3D' && t !== 'Multiplayer').join(' · ') };
-}
-function paintPill(el, g) {
-  const v = statusView(g, live.get(g.id));
-  for (const k of ['on', 'solo', 'check', 'wake']) el.classList.toggle('is-' + k, v.k === k);
-  el.replaceChildren(h('i', { class: 'dot', 'aria-hidden': 'true' }), h('span', { text: v.text }));
-}
-function pill(g, cls) {
-  const el = h('span', { class: 'live' + (cls ? ' ' + cls : ''), dataset: { live: g.id } });
-  paintPill(el, g);
-  return el;
-}
-let ticker = null;
-function onStatus(g, st) {
-  live.set(g.id, st);
-  if (ticker && st) ticker.setStatus(g.id, st);
-  document.querySelectorAll('[data-live]').forEach((el) => { if (el.dataset.live === g.id) paintPill(el, g); });
-  document.querySelectorAll('[data-wakehint]').forEach((el) => {
-    if (el.dataset.wakehint === g.id) el.hidden = !!(st && st.state === 'online');
-  });
+function gameTitle(game) {
+  const title = h('h1', { class: 'game-title', 'aria-label': game.title });
+  if (game.id === 'close-call') {
+    const mark = h('img', { alt: game.title, src: 'assets/close-call-title.svg' });
+    mark.addEventListener('error', () => { title.textContent = game.title; });
+    title.append(mark);
+  } else if (game.id === 'nova-party') {
+    title.classList.add('pixel-title');
+    title.append(h('span', { text: 'NOVA' }), ' ', h('span', { text: 'PARTY' }));
+  } else title.textContent = game.title;
+  return title;
 }
 
-// ---------- favorites + play time (painted in place, so the page never re-renders under the pointer) ----------
-function favButton(g, cls) {
-  const b = h('button', { type: 'button', class: 'fav' + (cls ? ' ' + cls : ''), dataset: { fav: g.id }, 'aria-label': 'Favorite ' + g.title }, icon('star'));
-  b.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const on = toggleFav(g.id);
-    b.classList.remove('pop');
-    if (on) { void b.offsetWidth; b.classList.add('pop'); }
-    refreshMeta();
-  });
-  return b;
+function paintActivity() {
+  if (!active) return;
+  const current = $('playing');
+  const status = live.get(active.id);
+  current.hidden = !status;
+  current.textContent = status || '';
 }
-function playedTag(g) { return h('span', { class: 'played', dataset: { played: g.id } }, icon('clock'), h('span')); }
-function paintMeta() {
-  const m = getMeta();
-  document.querySelectorAll('[data-fav]').forEach((b) => {
-    const on = m.favs.includes(b.dataset.fav);
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.title = on ? 'In your favorites' : 'Add to favorites';
-  });
-  document.querySelectorAll('[data-played]').forEach((el) => {
-    const secs = m.play[el.dataset.played] || 0;
-    el.hidden = !(secs >= 60);
-    el.lastChild.textContent = fmtTime(secs) + ' played';
-  });
+
+function paintFavorite() {
+  const fav = $('favorite');
+  if (!fav || !active) return;
+  const on = getMeta().favs.includes(active.id);
+  fav.setAttribute('aria-pressed', String(on));
+  fav.title = on ? 'Remove from favorites' : 'Add to favorites';
 }
+
+function select(game) {
+  if (!game) return;
+  for (const choice of $('grid').querySelectorAll('[data-choice]')) {
+    choice.setAttribute('aria-pressed', String(choice.dataset.choice === game.id));
+  }
+  if (game === active) return;
+  active = game;
+  $('spotlight').dataset.game = game.id;
+  $('scene').replaceChildren(sceneFor(game));
+  const favorite = h('button', { type: 'button', id: 'favorite', class: 'game-fav', 'aria-label': 'Favorite ' + game.title,
+    onclick: () => { toggleFav(game.id); refreshMeta(); } }, icon('star'));
+  const facts = h('div', { class: 'game-facts' },
+    h('span', {}, icon(game.id === 'close-call' ? 'car' : 'sparkle'), genre(game)),
+    game.tags.includes('Multiplayer') && h('span', {}, icon('users'), 'Multiplayer'),
+    h('span', { id: 'playing', hidden: true }));
+  const actions = h('div', { class: 'launch-actions' },
+    h('a', { class: 'game-go', 'aria-label': 'Play ' + game.title, href: playLink(game) }, icon('play'), 'Play now'),
+    (game.preview || game.previewMp4) && h('button', { type: 'button', class: 'game-more', 'aria-haspopup': 'dialog',
+      onclick: () => openPreview(game) }, icon('eye'), 'Preview'), favorite);
+  $('feature').replaceChildren(h('div', { class: 'feature-copy' }, gameTitle(game), facts,
+    h('p', { class: 'game-description', text: game.tagline }), actions));
+  paintFavorite();
+  paintActivity();
+}
+
+function tile(game) {
+  const pick = h('button', { class: 'choose-game', type: 'button', dataset: { choice: game.id },
+    'aria-label': 'Show ' + game.title, 'aria-controls': 'spotlight',
+    onclick: () => {
+      select(game);
+      if ($('feature').getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: effects() ? 'smooth' : 'auto' });
+    } },
+    h('img', { src: game.thumb, alt: '', width: 160, height: 90 }),
+    h('span', { class: 'tile-copy' }, h('strong', { text: game.title }), h('span', { text: genre(game) })));
+  return h('article', { class: 'shelf-game', dataset: { id: game.id } }, pick,
+    h('a', { class: 'quick-play', href: playLink(game), title: 'Play ' + game.title, 'aria-label': 'Launch ' + game.title }, icon('play')));
+}
+
+const tabs = ['All games', 'Favorites', 'Recent'].map((label, i) => h('button', {
+  type: 'button', class: 'shelf-filter', 'aria-pressed': String(!i),
+  onclick: () => {
+    scope = label;
+    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.textContent === scope));
+    render({ first: true });
+  },
+}, i ? icon(i === 1 ? 'star' : 'clock') : null, label));
+
+function render({ first = false } = {}) {
+  const query = search.value.trim();
+  shown = libraryGames(games, getMeta(), scope, query);
+  $('count').textContent = shown.length + (shown.length === 1 ? ' game' : ' games');
+  $('grid').replaceChildren(...shown.map(tile));
+  $('empty').hidden = !!shown.length;
+  if (!shown.length) {
+    const text = query ? 'No matches for “' + query + '”.' : scope === 'Recent' ? 'Games you play will appear here.' : 'Star a game to add it to your favorites.';
+    $('empty').replaceChildren(h('span', { text }), h('button', { type: 'button', text: 'Show all games', onclick: () => {
+      search.value = ''; tabs[0].click(); tabs[0].focus();
+    } }));
+  }
+  select(!first && shown.includes(active) ? active : shown[0]);
+}
+
 function refreshMeta() {
   refreshTrophies();
-  paintMeta();
-  if (tag === 'Favorites') renderGrid();
+  paintFavorite();
+  if (scope !== 'All games') render();
 }
 
-let tag = 'All';
-const searchBox = $('q');
-function renderChips() {
-  $('chips').replaceChildren(...['All', 'Favorites'].map(t => h('button', {
-    type: 'button', class: 'scope', 'aria-pressed': String(t === tag),
-    onclick() {
-      tag = t;
-      for (const button of $('chips').children) button.setAttribute('aria-pressed', String(button === this));
-      renderGrid();
-    },
-  }, t === 'Favorites' ? icon('star') : null, t === 'All' ? 'All games' : t)));
-}
-
-function card(g) {
-  const thumb = h('div', { class: 'thumb' },
-    picture(g.thumb, null, { class: 'poster', fetchpriority:'high' }),
-    g.id === 'close-call' ? h('div', { class: 'racing-type', 'aria-hidden':'true' }, 'Close', h('b', {}, 'Call')) : null,
-    favButton(g),
-    h('a', { class:'thumb-go', href:playLink(g), tabindex:'-1', 'aria-hidden':'true' }));
-  const el = h('article', { class:'card', style:'--accent:' + accentOf(g), dataset:{ id:g.id } },
-    thumb,
-    h('div', { class:'card-body' },
-      h('div', { class:'game-copy' },
-        h('div', { class:'game-info' }, pill(g), playedTag(g)),
-        h('h3', {}, h('a', { class:'stretch', href:playLink(g), 'aria-label':'Play ' + g.title, text:g.title })),
-        h('p', { text:g.tagline })),
-      h('span', { class:'launch-game', 'aria-hidden':'true' }, icon('play'), 'Play')));
-  if (g.preview || g.previewMp4) autoPreview(el, g.id, wirePreview(el, thumb, g));
-  return el;
-}
-
-function renderGrid() {
-  const q = searchBox.value.trim().toLowerCase();
-  const { favs, recent } = getMeta();
-  const list = GAMES.filter(g => (tag !== 'Favorites' || favs.includes(g.id)) &&
-    (!q || [g.title, g.tagline, ...g.tags].join(' ').toLowerCase().includes(q)));
-  for (const video of $('grid').querySelectorAll('video')) video.pause();
-  $('grid').replaceChildren(...list.map(card));
-  const last = list.filter(g => recent[g.id]).sort((a, b) => recent[b.id] - recent[a.id])[0];
-  if (last) $('grid').querySelector('[data-id="' + last.id + '"] .launch-game').lastChild.textContent = 'Play again';
-  $('empty').hidden = !!list.length;
-  $('empty').textContent = q ? 'No matching games. Try another search.' : 'Star a game to keep it here.';
-  $('count').textContent = list.length + (list.length === 1 ? ' game' : ' games');
-  paintMeta();
-}
-
-// The card's preview video: <source> webm (Chrome, Firefox) then mp4 (Safari, iPhones). Returns { play, pause } so the phone
-// picker below can drive it; the hover/focus wiring is for mice and keyboards.
-function wirePreview(el, thumb, g) {
-  let timer = null, video = null, wanted = false;
-  const allowed = () => !reduced.matches && document.documentElement.dataset.fx !== 'off' && !el.dataset.nopreview;
-  function ensure() {
-    if (video) return video;
-    video = h('video', { class: 'preview', muted: true, loop: true, playsinline: true, preload: 'none', disablepictureinpicture: true, 'aria-hidden': 'true', tabindex: '-1' });
-    video.muted = true;
-    video.addEventListener('playing', () => thumb.classList.add('previewing'));
-    const fail = () => { // no file or no playable format: never try again, the poster stays
-      el.dataset.nopreview = '1';
-      thumb.classList.remove('previewing');
-      if (video) video.remove();
-      video = null;
-    };
-    const srcs = [[g.preview, 'video/webm'], [g.previewMp4, 'video/mp4']].filter(([u]) => u);
-    srcs.forEach(([src, type], i) => {
-      const so = h('source', { src, type });
-      if (i === srcs.length - 1) so.addEventListener('error', fail, { once: true }); // only the last source failing means none played
-      video.append(so);
-    });
-    // A webm that loads but fails to decode (Chrome does this now and then when several previews start one after another)
-    // gets one more try as the mp4 before the card gives up; the mp4 failing too leaves the poster for good.
-    let retried = false;
-    video.addEventListener('error', () => {
-      const v = video;
-      if (v && !retried && g.preview && g.previewMp4 && v.currentSrc && !v.currentSrc.endsWith(g.previewMp4)) {
-        retried = true;
-        v.replaceChildren();
-        v.src = g.previewMp4;
-        v.load();
-        if (wanted) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
-        return;
-      }
-      fail();
-    });
-    thumb.querySelector('.poster').after(video);
-    return video;
-  }
-  function play() {
-    if (!allowed() || !el.isConnected) return;
-    wanted = true;
-    if (video && !video.paused) return;
-    const p = ensure().play();
-    if (p && p.catch) p.catch(() => {});
-  }
-  function pause() {
-    clearTimeout(timer);
-    wanted = false;
-    thumb.classList.remove('previewing');
-    if (video) video.pause();
-  }
-  function hover() {
-    if (noHover.matches || !allowed()) return;
-    clearTimeout(timer);
-    timer = setTimeout(play, 250);
-  }
-  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hover(); });
-  // Mouse, pen and keyboard only: on a touch screen a finger lifting (pointerleave) or a scroll starting (pointercancel) must not
-  // pause the card; there the phone picker below alone decides.
-  el.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' && !coarse.matches) pause(); });
-  el.addEventListener('focusin', hover);
-  el.addEventListener('focusout', (e) => { if (!coarse.matches && !el.contains(e.relatedTarget)) pause(); });
-  return { play, pause };
-}
-
-// Phones: no hover, so the card most in view (at least 60% of it) plays its preview and the others pause. Not with Data
-// Saver or reduced motion, and everything pauses while the tab is hidden.
-const coarse = mq('(pointer: coarse)');
-const ratios = new Map();       // card element -> { id, ratio, ctl }
-let seen = null;
-function autoPlayOk() {
-  return coarse.matches && !reduced.matches && !(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
-}
-function pickPlaying() {
-  const live = [...ratios.entries()].filter(([el]) => el.isConnected);
-  for (const [el] of ratios) if (!el.isConnected) { seen && seen.unobserve(el); ratios.delete(el); }
-  const want = autoPlayOk() && !document.hidden ? pickInView(live.map(([, c]) => ({ id: c.id, ratio: c.ratio }))) : null;
-  for (const [, c] of live) { if (c.id === want) c.ctl.play(); else c.ctl.pause(); }
-}
-function autoPreview(el, id, ctl) {
-  if (typeof IntersectionObserver === 'undefined' || !coarse.matches) return;
-  if (!seen) {
-    seen = new IntersectionObserver((entries) => {
-      for (const e of entries) { const c = ratios.get(e.target); if (c) c.ratio = e.isIntersecting ? e.intersectionRatio : 0; }
-      pickPlaying();
-    }, { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] });
-    document.addEventListener('visibilitychange', pickPlaying);
-  }
-  ratios.set(el, { id, ratio: 0, ctl });
-  seen.observe(el);
-}
-
-// ---------- search, keys ----------
-searchBox.addEventListener('input', renderGrid);
-{ // another page's search box sends you here with ?q=
-  const q = new URLSearchParams(location.search).get('q');
-  if (q) { searchBox.value = q.slice(0, 60); requestAnimationFrame(() => document.querySelector('.games').scrollIntoView({ block: 'start' })); }
-}
-addEventListener('keydown', (e) => {
-  const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-  if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.fp-backdrop')) {
-    e.preventDefault();
-    searchBox.focus();
-  }
-  if (e.key === 'Escape' && t === searchBox) { searchBox.value = ''; renderGrid(); searchBox.blur(); }
+search.addEventListener('input', () => render());
+search.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && shown.length) location.href = playLink(active);
+  if (e.key === 'Escape') { search.value = ''; render(); search.blur(); }
+});
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('.fp-backdrop,.fp-me')) return;
+  if (e.key === '/') { e.preventDefault(); search.focus(); return; }
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || shown.length < 2) return;
+  e.preventDefault();
+  select(shown[(shown.indexOf(active) + (e.key === 'ArrowLeft' ? -1 : 1) + shown.length) % shown.length]);
+  if (e.target.closest('#grid')) $('grid').querySelector('[aria-pressed="true"]').focus();
 });
 
-// ---------- account: cloud saves + meta, once per sign-in (not on every render) ----------
+const suggest = h('div');
+mountSuggest(suggest);
+$('feedback').addEventListener('click', () => {
+  const sheet = openSheet({ title: 'Send feedback' });
+  sheet.el.classList.add('feedback-sheet');
+  sheet.body.append(suggest);
+});
+
+// Keep favorites, recent games, daily check-ins and cloud saves in sync across accounts.
 let syncedToken = null;
 function syncAccount() {
-  const t = session.getToken();
-  if (!t) { syncedToken = null; return; }
-  if (t === syncedToken) return;
-  syncedToken = t;
+  const token = session.getToken();
+  if (!token) { syncedToken = null; return; }
+  if (token === syncedToken) return;
+  syncedToken = token;
   syncAll(window.GAMES || []).catch(() => {});
-  pullMerge().then(() => { refreshMeta(); metaSettled(); }, metaSettled); // trophies count this account's play time from here
+  pullMerge().then(() => { refreshMeta(); metaSettled(); }, metaSettled);
+  checkin().then(showPending);
 }
-session.onChange(() => {
-  syncAccount();
-  refreshMeta(); // meta belongs to an account: logout clears it, another account reads as empty until its copy arrives
+session.onChange(() => { syncAccount(); refreshMeta(); });
+addEventListener('storage', e => { if (e.key === 'fp.meta') refreshMeta(); });
+addEventListener('pagehide', () => flush({ keepalive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkin(); });
+
+mountShell({ search: 'home' });
+mountFriendsNow($('friends-now'), { games });
+startTrophies({ sync: false });
+$('chips').replaceChildren(...tabs);
+search.value = (new URLSearchParams(location.search).get('q') || '').slice(0, 60);
+render();
+if (!active) select(games[0]);
+for (const game of games) if (game.status) watchStatus(game, status => {
+  live.set(game.id, status?.state === 'online' && status.players > 0 ? status.players + ' playing' : '');
+  if (game === active) paintActivity();
 });
-addEventListener('storage', (e) => { if (e.key === 'fp.meta') refreshMeta(); });
-
-// ---------- start ----------
-mountShell({ search: 'home' }); // accent, account chip, Messages, clock, header, ambient background
-mountFriendsNow($('friends-now'), { games: GAMES }); // "Friends playing now": hidden unless a chat friend is playing
-mountSuggest($('suggest'));
-mountStreakCard($('streak'), { onLogin: () => openAuthSheet('login') }); // daily check-in + the streak card
-ticker = mountTicker($('ticker'), { games: GAMES });
-const streakDays = () => { const v = peekStreak(); ticker.setStreak(v ? v.days : 0); };
-onStreak(streakDays);
-session.onChange(streakDays);
-streakDays();
-mountWhatsNew($('whatsnew'), { games: GAMES });
-mountTrophyTeaser($('trophy-teaser'));
-startTrophies({ sync: false }); // evaluates now, then as the streak, the career card and chat come in (toasts for new trophies)
-renderChips();
-renderGrid();
-mountTopPlayers($('tops'), { games: GAMES }); // every game's top 3, linking to leaderboards.html
-$('foot-count').textContent = `${GAMES.length} game${GAMES.length === 1 ? '' : 's'} and counting`;
-
-for (const g of GAMES) if (g.status) watchStatus(g, (st) => onStatus(g, st));
-// Free servers nap after ~15 idle minutes: poke the ones nothing else is checking, so they wake before Play.
-GAMES.filter((g) => (g.wakes || g.wake) && !g.status)
-  .forEach((g) => fetch(g.wake || g.url, { mode: 'no-cors', cache: 'no-store' }).catch(() => {}));
-
 syncAccount();
 session.resume();

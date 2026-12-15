@@ -20,15 +20,11 @@
   <link rel="stylesheet" href="hub.css" />
   <link rel="stylesheet" href="themes.css?v=wave1" />
   <script src="fp/theme-boot.js?v=wave1"></script>
-  <link rel="stylesheet" href="ribbon.css?v=wave1" />
+  <link rel="stylesheet" href="ribbon.css?v=wave2" />
+  <link rel="preload" href="assets/close-call-hero.jpg" as="image" fetchpriority="high" />
+  <link rel="stylesheet" href="fp/home.css?v=arcade1" />
 </head>
-<body class="home">
-  <div class="sky" aria-hidden="true">
-    <i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i>
-    <i class="paper"></i>
-    <i class="sweep"></i>
-  </div>
-
+<body class="home launcher">
   <header class="top">
     <div class="wrap top-in">
       <a class="logo" href="./" aria-label="Free Period home">
@@ -50,58 +46,60 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H5.5a2.5 2.5 0 0 0 2.6 4.4M16 6h2.5a2.5 2.5 0 0 1-2.6 4.4M12 14v3.5M8.5 20.5h7M10 17.5h4v3h-4z" /></svg>
           <span>Trophies</span><i class="nav-dot" data-trophy-dot hidden></i>
         </a>
-        <a class="nav-a" href="chad.html" aria-label="Chad Rankings">
+        <a class="nav-a" href="chad.html" aria-label="Chads">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8l4.5 3.5L12 5l4 6.5L20.5 8l-1.8 10.5H5.3z" /></svg>
           <span>Chads</span>
         </a>
       </nav>
-      <div class="clock" id="clock" aria-live="off"><span id="time">--:--</span><em id="mood">free period</em></div>
       <div class="account-slot" id="account"></div>
     </div>
   </header>
 
-  <main class="wrap">
-    <div class="mast">
-      <h1 aria-label="Free Period"><span>Free</span> <span>Period<span class="period-dot">.</span></span></h1>
-      <p>Games made by us, for us.</p>
-    </div>
+  <main>
+    <section class="spotlight" id="spotlight" aria-label="Featured game">
+      <div class="scene" id="scene" aria-hidden="true"></div>
+      <div class="launcher-width stage">
+        <div id="feature"></div>
+      </div>
+    </section>
 
-    <section class="games" aria-labelledby="games-h">
-      <h2 id="games-h" class="sr-only">Game library</h2>
-      <div class="library-bar">
-        <div class="chips" id="chips"></div>
-      <label class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search games" />
-        <kbd aria-hidden="true">/</kbd>
-      </label>
+    <section class="launcher-width collection" aria-label="Game library">
+      <div class="shelf-tools">
+        <div class="shelf-tabs" id="chips" role="group" aria-label="Filter games"></div>
+        <label class="game-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input id="q" type="search" placeholder="Search games" maxlength="60" autocomplete="off" spellcheck="false" aria-label="Search games" />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
         <span class="sr-only" role="status" id="count"></span>
       </div>
-      <div class="grid" id="grid"></div>
-      <p class="empty" id="empty" hidden></p>
+      <div class="shelf" id="grid"></div>
+      <div class="shelf-empty" id="empty" hidden></div>
     </section>
-    <section class="friends-now" id="friends-now" data-reveal hidden></section>
-    <section class="streak-slot" id="streak" aria-label="Daily streak" hidden></section>
-    <div class="live-strip" id="ticker" hidden></div>
-    <div class="home-row" id="home-row">
-      <section class="hp hp-new" id="whatsnew" aria-labelledby="whatsnew-h" data-reveal></section>
-      <section class="hp hp-trophies" id="trophy-teaser" aria-labelledby="trophy-teaser-h" data-reveal hidden></section>
-    </div>
-
-    <!-- Top players (fp/top-players.js, the leaderboards branch): every game's top 3, full width under the panels -->
-    <section class="tops" id="tops" aria-label="Top players" data-reveal hidden></section>
-
-    <section class="fp-suggest-section" id="suggest" aria-label="Tell Sean" data-reveal></section>
-
+    <section class="launcher-width friends-now" id="friends-now" hidden></section>
   </main>
 
-  <footer class="wrap foot">
-    <span class="foot-brand"><b>FREE PERIOD</b> · games made by us, for us</span>
-    <span id="foot-count"></span>
-    <span class="foot-keys"><kbd>/</kbd> search</span>
+  <footer class="launcher-width arcade-footer">
+    <span>Games made by us, for us.</span>
+    <button type="button" id="feedback" aria-haspopup="dialog">Send feedback</button>
   </footer>
 
   <script src="games.js?v=wave1"></script>
-  <script type="module" src="fp/home.js?v=wave1"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "./fp/chat/data.js": "./fp/chat/data.js?v=messages1",
+        "./fp/account-ui.js": "./fp/account-ui.js?v=messages1",
+        "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages1",
+        "./fp/chat/frames.js": "./fp/chat/frames.js?v=messages1",
+        "./fp/chat/effects.js": "./fp/chat/effects.js?v=messages1",
+        "./fp/chat/flair.js": "./fp/chat/flair.js?v=messages1",
+        "./fp/chat/views/common.js": "./fp/chat/views/common.js?v=messages1",
+        "./fp/chat/views/profile-editor.js": "./fp/chat/views/profile-editor.js?v=messages1",
+        "./fp/chat/views/profile-card.js": "./fp/chat/views/profile-card.js?v=messages1"
+      }
+    }
+  </script>
+  <script type="module" src="fp/home.js?v=arcade1"></script>
 </body>
 </html>

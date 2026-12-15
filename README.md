@@ -1,14 +1,16 @@
 # Free Period
 
-Games made by us, for us. Live at https://seansaj5.github.io/freeperiod/
+Games made by us, for us. Live at https://freeperiod.seansaj.net/
 
 ## Add a game
-1. Put its poster in `assets/<id>.jpg` (16:9, 1280x720). Optional: `assets/<id>-hero.jpg` (1920x820) for the featured
-   banner and `assets/<id>.webm` (6-8 s, 640x360, VP9, no audio, under 1.2 MB) for the card's hover preview.
-2. Copy the Bing Ball entry in `games.js` and change the fields (the comments at the top explain each one).
-3. Push to `main`. GitHub Pages updates in about a minute.
+1. Put a 16:9 poster in `assets/<id>.jpg` (1280×720). You can also add a wide `assets/<id>-hero.jpg` (1920×820)
+   and a short gameplay clip in WebM or MP4. The launcher loads the clip when a player chooses Preview.
+2. Copy a public entry in `games.js`. Give it a unique `id`, a `title`, a `tagline`, a `url`, a `thumb` and an array of
+   `tags`. Set `hero`, `preview` and `previewMp4` to the optional asset paths. List `controls` separated by ` · `.
+   Use only the status, save and multiplayer settings your game supports.
+3. Test Preview and Play now locally, then push to `main` to publish on GitHub Pages.
 
-A game can be anything with a URL that allows being shown in a frame: a GitHub Pages site, a Render server, or a folder inside this repo (for example `games/my-game/index.html`, then `url: 'games/my-game/'`).
+A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) or on a site that allows embedding in a frame.
 
 ## Games
 - **Bing Ball** runs on its own Render server (bing-ball.onrender.com) and is shown in a frame.
@@ -66,25 +68,24 @@ A game can be anything with a URL that allows being shown in a frame: a GitHub P
 Shared libraries for games go in `lib/` (Three.js r170 is there, plus the post-processing addons it needs for bloom in `lib/addons/`, mapped as `three/addons/`).
 
 ## Files
-- `index.html` + `fp/home.js`: the home page (the banner carousel of every game with live server status, the live strip,
-  Jump back in, What's new, the trophies teaser, Top players, Tell Sean bar, game grid with favorites / play time / hover
-  previews, search with `/`)
-- Every hub page (home, leaderboards, trophies, profile) shares one header: copy the `<header class="top">` block from
-  `index.html` and put `aria-current="page"` on its own nav link; `fp/shell.js` wires it (account chip, Messages, clock,
-  search, accent, ambient background), and `fp/theme-boot.js` in `<head>` puts the saved accent on before the first paint.
-- `trophies.html` + `fp/trophies-page.js`: 22 trophies worked out on the device (`fp/trophies.js` = the list and rules,
-  `fp/trophy-data.js` = the facts, the per-account record that celebrates each unlock once, the home teaser)
-- `profile.html?u=<name>` + `fp/profile-page.js`: a player card from the public Bing Ball career card, plus the chat
-  profile look for chat members, plus (your own) games, play time and trophies
-- `fp/whatsnew.js`: the What's new list (add a line at the top: it shows on the home page and in the live strip)
-- `fp/ticker.js` (live strip), `fp/carousel.js` (banner), `fp/ambient.js` (background canvas), `fp/theme.js` (five
-  accents; `--lime` is the accent and `--cyan` the second color in every stylesheet), `fp/account-model.js` (the account
-  card's statuses), `fp/chat-profile.js` (chat profiles on hub pages, read without a Realtime socket), `fp/icons.js`
-- `leaderboards.html` + `fp/leaderboards.js`: every game's leaderboards (a tab per game, a chip per board, podium + top 50,
-  your row pinned when you are further down, This week for the counters, a Friends filter from chat, the owner's hide switch).
-  `fp/boards.js` is the catalog (tabs, boards, number formats) and the checks shared with the home card (`fp/top-players.js`);
-  `boards.css` is the look of both. The Bing Ball server works out every board (`GET /api/fp/leaderboard?board=<id>`,
-  `GET /api/fp/leaderboards`, owner-only `POST /api/fp/board-hide`; its `server/fpboards.js` says which save fields are read)
+- `index.html`, `fp/home.js` and `fp/home.css` run the launcher. Choose a game to see its art, preview and controls,
+  or launch it directly from its tile. Press `/` to search. `fp/library.js` filters the public catalog by search,
+  favorites and recent play.
+- `fp/shell.js` connects the shared header to the account menu, Messages, themes and sound. Copy the
+  `<header class="top">` block from `index.html` for new hub pages and mark the current link with `aria-current="page"`.
+  `fp/theme-boot.js` applies saved settings before the first paint.
+- `leaderboards.html`, `fp/leaderboards.js` and `leaderboards.css` show the podium, searchable standings and your
+  position. Players can filter by friends or choose weekly totals for supported boards. `fp/boards.js` defines the
+  boards and number formats. The Bing Ball server calculates ranks and handles the owner's hide controls.
+- `trophies.html`, `fp/trophies-page.js` and `trophies.css` show progress and shareable trophy details.
+  `fp/trophy-collection.js` filters the collection by category and unlock status and sorts by progress or date.
+  `fp/trophies.js` defines the rules and `fp/trophy-data.js` tracks unlocks for each account on this device.
+- `chat.html` and `fp/chat/app.js` run Messages, including dated conversations, search, wallpaper and message density.
+  `fp/chat/overlay.js` opens Messages in a game. The profile editor in `fp/chat/views/profile-editor.js` uses
+  `fp/chat/profile-art.js` for the built-in avatar and banner gallery.
+- `profile.html?u=<name>` and `fp/profile-page.js` show the player's profile. `fp/chat-profile.js` reads chat profile
+  details for hub pages without opening a Realtime socket.
+- `chad.html` shows only the full `assets/chads.jpeg` photo, sized by `chad.css`.
 - `play.html`: plays one game full-window in a frame, with Reload / New tab / Fullscreen
 - `games.js`: the list of games (a plain script that sets `window.GAMES`)
 - `fp/`: the hub's modules. `api.js` (Bing Ball server calls, `?api=` test override), `store.js` (safe localStorage),
@@ -94,7 +95,7 @@ Shared libraries for games go in `lib/` (Three.js r170 is there, plus the post-p
   home panels, trophies, profile page, ambient background), `assets/`: pictures, fonts
   (Bungee + Outfit, both SIL Open Font License)
 - `tests/`: `node --test tests/`
-- `tools/posters/`: makes each game's card poster, banner poster and hover preview from real gameplay (see its README)
+- `tools/posters/`: makes each game's card poster, banner poster and preview from real gameplay (see its README)
 
 Accounts are Bing Ball accounts: the hub talks to `https://bing-ball.onrender.com/api/*`. To test against a local
 Bing Ball server, open the hub with `?api=http://localhost:3100` (kept for the tab's session).
