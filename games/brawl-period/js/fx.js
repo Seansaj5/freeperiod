@@ -2,6 +2,7 @@
 // on the pixel grid. Particle counts follow the Effects quality setting.
 import { CHARS } from './chars/index.js';
 import { rng } from './util.js';
+import { drawText } from './font.js';
 
 const rand = rng(1234567);
 const R0 = () => rand();
@@ -78,6 +79,21 @@ export class FX {
       case 'armor': this.add({ kind: 'ring', x, y, r0: 6, r1: 20, life: 8, c: '#ffd34d' }); break;
       case 'clank': this.add({ kind: 'burst', x, y, life: 8, r: 10, c: '#ffffff', rays: 4, ang: 0.78 }); break;
       case 'poof': for (let i = 0; i < n(5); i++) this.part({ x, y, vx: RS(1.5), vy: RS(1.5), drag: 0.9, life: 14, size: 2, c: o.c || '#ffffff', kind: 'puff' }); break;
+      case 'parry': {
+        const c = PLAYER_COLORS[o.s ?? 0];
+        this.add({ kind: 'hex', x, y, life: 16, r: 22, c: '#ffffff' }); this.add({ kind: 'ring', x, y, r0: 6, r1: 44, life: 14, c });
+        this.add({ kind: 'burst', x, y, life: 14, r: 24, c, rays: 8, ang: 0.4 });
+        this.add({ kind: 'text', x, y: y - 34, life: 38, text: 'PARRY!', c });
+        break;
+      }
+      case 'burst': {
+        const c = PLAYER_COLORS[o.s ?? 0];
+        this.add({ kind: 'ring', x, y, r0: 10, r1: 84, life: 18, c }); this.add({ kind: 'ring', x, y, r0: 4, r1: 60, life: 14, c: '#ffffff' });
+        this.add({ kind: 'burst', x, y, life: 18, r: 40, c, rays: 12, ang: 0 });
+        this.add({ kind: 'text', x, y: y - 44, life: 40, text: 'BURST!', c });
+        for (let i = 0; i < n(22); i++) { const a = R0() * 6.28, sp = 3 + R0() * 5; this.part({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 0.9, life: 20 + R0() * 12, size: 1.5 + R0() * 2, c, c2: '#ffffff', kind: 'shard' }); }
+        break;
+      }
       case 'reflect': this.add({ kind: 'hex', x, y, life: 12, r: 14, c: '#ffffff' }); break;
       case 'wallhit': this.spawn('dust', x, y, { n: 4 }); this.add({ kind: 'star', x, y, life: 8, r: 8, c: '#ffffff' }); break;
       case 'tech': this.add({ kind: 'ring', x, y, r0: 6, r1: 26, life: 12, c: '#ffffff' }); this.add({ kind: 'star', x, y, life: 10, r: 14, c: '#ffffff' }); break;
@@ -210,6 +226,7 @@ function drawFx(R, f, glow) {
       }
       break;
     }
+    case 'text': drawText(ctx, f.text, R.X(f.x), R.Y(f.y - 10 * Math.min(1, k * 3)), { scale: Math.max(1, Math.round(2 * R.s * (f.t < 4 ? 1.4 : 1))), colors: ['#ffffff', f.c], outline: '#0c0818', align: 'center', alpha: Math.min(1, (1 - k) * 3) }); break;
     case 'hex': R.poly(hexPts(f.x, f.y, f.r * (0.6 + k * 0.6)), null, f.c, 1.5); break;
     case 'beam': {
       const a = 1 - k;

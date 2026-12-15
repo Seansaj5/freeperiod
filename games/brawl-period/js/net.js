@@ -9,8 +9,8 @@ const WS = SERVER.replace(/^http/, 'ws');
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 
-const SKIP = new Set(['char', 'S', 'move', 'in', 'pin', 'buf', 'stale', 'hitSet', 'hitTimers', 'prevHit', 'chain', 'spawnX']);
-const REF = new Set(['grabbing', 'grabbedBy', 'lastHitBy']);
+const SKIP = new Set(['char', 'S', 'move', 'in', 'pin', 'buf', 'stale', 'hitSet', 'hitTimers', 'prevHit', 'chain', 'spawnX', 'bufDir']);
+const REF = new Set(['grabbing', 'grabbedBy', 'lastHitBy', 'lastTarget']);
 const r2 = (v) => Math.round(v * 100) / 100;
 
 function plain(v, depth = 0) {

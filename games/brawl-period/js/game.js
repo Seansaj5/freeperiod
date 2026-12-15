@@ -1,14 +1,16 @@
 // A match: fighters, projectiles, the stage, hit resolution, KOs, respawns and the rules.
 // Visual and audio side effects are queued as events (this.ev) so the same stream can drive the local
 // renderer and be sent to online guests.
-import { Fighter, SHIELD_MAX } from './fighter.js';
+import { Fighter, SHIELD_MAX, BURST_COST } from './fighter.js';
 import { CHARS } from './chars/index.js';
 import { STAGES } from './stage-art.js';
 import { clamp, sign, DEG } from './util.js';
 
-export const KB_SPEED = 0.105;
-export const LAUNCH_DECAY = 0.2;
-export const HITSTUN_MUL = 0.4;
+// Launches start fast and brake hard: same distance as a softer curve, but the hit reads instantly and the target is
+// still close by when hitstun ends, which is what makes follow-ups possible.
+export const KB_SPEED = 0.14;
+export const LAUNCH_DECAY = 0.355;
+export const HITSTUN_MUL = 0.43;
 
 export function stageGeometry(id) {
   const def = STAGES[id] || STAGES.rooftop;
@@ -96,6 +98,16 @@ export class Match {
   fx(n, x, y, o) { this.ev.push({ k: 'fx', n, x, y, o: o || null }); }
   shake(a) { this.ev.push({ k: 'shake', a }); }
   opponents(F) { return this.fighters.filter((o) => o !== F && !o.dead && o.state !== 'out' && o.team !== F.team); }
+  // the closest living rival within `range` (horizontal), with the offset to them
+  nearFoe(F, range = 1e9) {
+    let best = null;
+    for (const o of this.fighters) {
+      if (o === F || o.dead || o.state === 'out' || o.state === 'respawn' || o.team === F.team) continue;
+      const dx = o.x - F.x, dy = o.y - F.y;
+      if (Math.abs(dx) <= range && Math.abs(dy) < 90 && (!best || Math.abs(dx) < Math.abs(best.dx))) best = { o, dx, dy };
+    }
+    return best;
+  }
   fighter(slot) { return this.fighters.find((f) => f.slot === slot); }
 
   cinematic(F, frames) {
@@ -140,6 +152,7 @@ export class Match {
       F.feed(inputs[F.slot]);
     }
     for (const F of this.fighters) if (F.state !== 'out') F.update(this);
+    this.pushBodies();
     this.updateProjs();
     this.resolveHits();
     for (const F of this.fighters) this.checkBlast(F);
@@ -161,6 +174,24 @@ export class Match {
     this.winner = ranked[0];
     this.ranked = ranked;
     this.emit({ k: 'game', s: this.winner ? this.winner.slot : -1, why });
+  }
+
+  // Grounded fighters are solid-ish: they shove each other apart instead of standing inside one another.
+  pushBodies() {
+    const ok = (F) => F.grounded && F.hitlag <= 0 && !F.intangible && !['out', 'dead', 'grabbing', 'grabbed', 'captured', 'trapped', 'ledge', 'ledgeact', 'roll'].includes(F.state);
+    for (let i = 0; i < this.fighters.length; i++) for (let j = i + 1; j < this.fighters.length; j++) {
+      const A = this.fighters[i], B = this.fighters[j];
+      if (!ok(A) || !ok(B) || Math.abs(A.y - B.y) > 4) continue;
+      const dx = B.x - A.x, over = (A.S.width + B.S.width) * 0.48 - Math.abs(dx);
+      if (over <= 0) continue;
+      const d = (sign(dx) || 1) * Math.min(1.4, over * 0.5);
+      for (const [F, v] of [[A, -d], [B, d]]) { const P = F.plat || this.stage.main; F.x = clamp(F.x + v, P.x1 + 1, P.x2 - 1); }
+    }
+  }
+  // is a grounded rival standing right in front of F? (sliding attacks stop at them instead of passing through)
+  blocked(F) {
+    const n = this.nearFoe(F, (F.S.width + 18) * 0.62);
+    return !!n && sign(n.dx) === F.facing && Math.abs(n.dy) < 12 && n.o.grounded && !n.o.intangible;
   }
 
   // ---- projectiles ----
@@ -211,6 +242,11 @@ export class Match {
         }
         p.hitSet.add(T.slot);
         const h = { ...def.hit, dmg: (def.hit.dmg + (p.dmgBonus || 0)) * p.dmgMul, kbg: def.hit.kbg + (p.kbgBonus || 0) };
+        if (T.shielding && !h.unblock && T.parryT > 0 && def.reflect !== false) {
+          this.parry(T, null);
+          p.owner = T.slot; p.vx = -p.vx * 1.4; p.vy = -p.vy * 0.5; p.dmgMul *= 1.4; p.t = 0; p.life = Math.max(p.life, 60); p.hitSet.clear(); p.reflected = true;
+          break;
+        }
         if (T.shielding && !h.unblock) {
           this.shieldHit(owner || T, T, h, p.x, true);
           if (!def.pierce) p.dead = true;
@@ -274,8 +310,9 @@ export class Match {
       if (h.rehit) A.hitTimers.set(B.slot, this.frame); else A.hitSet.add(B.slot);
       if (h.grab) { if (A.state === 'attack' && !A.grabbing && B.state !== 'grabbed') this.grabConnect(A, B); continue; }
       if (h.cmd) { if (A.state === 'attack' && !A.data.victim && B.state !== 'grabbed' && B.state !== 'captured') this.capture(A, B, h); continue; }
-      if (B.shielding && !h.unblock) { this.shieldHit(A, B, h, x); continue; }
+      if (B.shielding && !h.unblock) { if (B.parryT > 0) this.parry(B, A); else this.shieldHit(A, B, h, x); continue; }
       const res = this.applyHit(A, B, h, { px: x, py: y });
+      if (!res.armor) { A.confirm = 18; A.lastTarget = B; }
       if (A.move && A.move.onHit) A.move.onHit(A, B, this, h, res);
     }
   }
@@ -313,7 +350,10 @@ export class Match {
     const moveId = opts.moveId || (A ? A.moveId : '');
     const chargeMul = A && !opts.proj && A.charge ? 1 + A.charge / 60 * 0.4 : 1;
     const stale = A ? this.staleMul(A, moveId) : 1;
-    let dmg = h.dmg * chargeMul * stale * this.rules.ratio;
+    const wasStunned = B.state === 'hitstun' || B.hitlag > 0 || B.state === 'grabbed' || B.state === 'captured' || B.state === 'trapped' || B.state === 'dizzy';
+    const nth = wasStunned ? B.combo + 1 : 1; // which hit of the combo this is: long combos fade so nothing is endless
+    const fade = nth <= 3 ? 1 : Math.max(0.5, 1 - (nth - 3) * 0.08);
+    let dmg = h.dmg * chargeMul * stale * fade * this.rules.ratio;
     // super armor: take the damage, ignore the knockback
     if (B.state === 'attack' && B.move && B.move.armor && B.mf >= B.move.armor.f[0] && B.mf <= B.move.armor.f[1] && dmg < B.move.armor.dmg) {
       B.percent = Math.min(999, B.percent + dmg);
@@ -322,7 +362,6 @@ export class Match {
       this.sfx('shield_hit', B, { pitch: 0.7 });
       return { armor: true };
     }
-    const wasStunned = B.state === 'hitstun' || B.hitlag > 0 || B.state === 'grabbed' || B.state === 'captured' || B.state === 'trapped' || B.state === 'dizzy';
     B.percent = Math.min(999, B.percent + dmg);
     let kb = this.calcKB(h, dmg / this.rules.ratio, B.percent, B.S.weight);
     if (A) kb *= 1 + clamp((A.percent - 35) / 115, 0, 1) * 0.1; // rage
@@ -343,7 +382,7 @@ export class Match {
     } else a = Math.atan2(ly, lx);
     const speed = kb * KB_SPEED;
     let kbx = Math.cos(a) * speed, kby = -Math.sin(a) * speed;
-    let hitstun = Math.floor(kb * HITSTUN_MUL);
+    let hitstun = Math.floor(kb * HITSTUN_MUL * (nth <= 5 ? 1 : Math.max(0.55, 1 - (nth - 5) * 0.07)) + (h.stun || 0));
     // release holds
     if (B.grabbing) { const T = B.grabbing; B.grabbing = null; if (T.grabbedBy === B) { T.grabbedBy = null; T.setState('air'); T.grounded = false; T.vx = B.facing * 2; } }
     if (B.grabbedBy && B.grabbedBy !== A) { const G2 = B.grabbedBy; G2.grabbing = null; if (G2.state === 'grabbing') G2.setState('idle'); B.grabbedBy = null; }
@@ -354,7 +393,7 @@ export class Match {
     const stay = grounded && kby > -2.2 && kb < 70;
     B.grabbedBy = null;
     B.move = null; B.moveId = ''; B.mf = 0; B.charge = 0;
-    B.state = 'hitstun'; B.sf = 0; B.hitstun = Math.max(stay ? 8 : 10, hitstun);
+    B.state = 'hitstun'; B.sf = 0; B.hitstun = Math.max(stay ? 9 : 10, hitstun); B.confirm = 0; B.string = '';
     B.vx = 0; B.vy = 0; B.fastFall = false;
     B.kbx = kbx; B.kby = stay ? 0 : kby;
     B.kbSpeed = speed; B.kbAngle = a;
@@ -374,12 +413,13 @@ export class Match {
     // bookkeeping
     if (A) {
       A.stats.dmg += dmg; A.stats.hits++;
-      A.meter = Math.min(100, A.meter + dmg * 1.15);
+      A.meter = Math.min(100, A.meter + (moveId === 'super' ? 0 : dmg * 0.85));
       A.stale.unshift(moveId); if (A.stale.length > 9) A.stale.pop();
     }
     B.stats.taken += dmg;
-    B.meter = Math.min(100, B.meter + dmg * 0.55);
-    B.combo = wasStunned ? B.combo + 1 : 1;
+    B.meter = Math.min(100, B.meter + dmg * 0.5);
+    B.combo = nth;
+    B.comboDmg = wasStunned ? B.comboDmg + dmg : dmg;
     B.comboTimer = B.hitstun + hl + 6;
     if (A) A.stats.maxCombo = Math.max(A.stats.maxCombo, B.combo);
     // effects
@@ -394,6 +434,7 @@ export class Match {
     }
     this.lastHit = {
       move: A && A.move ? A.move.name || moveId : (opts.proj ? opts.proj.type : moveId), dmg: Math.round(dmg * 10) / 10, kb: Math.round(kb),
+      adv: A && A.move && !opts.proj ? B.hitstun - (A.move.frames - A.mf) : null, comboDmg: Math.round(B.comboDmg * 10) / 10,
       hitstun: B.hitstun, ang: Math.round(a / DEG), attacker: A ? A.slot : -1, target: B.slot, combo: B.combo,
       frames: A && A.move ? { startup: A.move.hit?.[0]?.f[0], total: A.move.frames } : null,
       path: this.training ? (() => { const p = []; this.predict(B, B.kbx, B.kby, hitstun, p); return p; })() : null,
@@ -413,6 +454,29 @@ export class Match {
     this.sfx('shield_hit', B, { pitch: 1.1 - Math.min(0.4, dmg / 60) });
     this.fx('shieldspark', (px + B.x) / 2, B.y - B.S.height * 0.5, { s: B.slot });
     if (B.shieldHP <= 0) this.shieldBreak(B);
+  }
+
+  // A shield raised right as the hit lands: no shield damage, the attacker is left wide open, projectiles bounce back.
+  parry(B, A) {
+    B.setState('idle'); B.vx = 0; B.hitlag = 7; B.invuln = Math.max(B.invuln, 12); B.parryT = 0; B.parryCd = 0;
+    B.flash = 5; B.meter = Math.min(100, B.meter + 8);
+    if (A) { A.hitlag = 26; A.vx = -A.facing * 1.5; if (A.x !== B.x) B.facing = sign(A.x - B.x); }
+    this.sfx('reflect', B); this.sfx('tech', B);
+    this.fx('parry', B.x + B.facing * 12, B.y - B.S.height * 0.55, { s: B.slot });
+    this.shake(3); this.slow = Math.max(this.slow, 8);
+  }
+  // Spend half the super meter while being hit to blow everyone off you.
+  burst(F) {
+    F.meter -= BURST_COST;
+    F.setState(F.grounded ? 'idle' : 'air');
+    F.kbx = F.kby = 0; F.hitstun = 0; F.tumble = false; F.invuln = Math.max(F.invuln, 22); F.vy = F.grounded ? 0 : -3; F.combo = 0; F.comboTimer = 0;
+    this.sfx('barrier', F); this.sfx('hit_l', F, { pitch: 0.8 });
+    this.fx('burst', F.x, F.y - F.S.height * 0.5, { s: F.slot });
+    this.shake(6);
+    for (const o of this.opponents(F)) {
+      if (o.intangible || Math.hypot(o.x - F.x, o.y - F.y) > 78) continue;
+      this.applyHit(F, o, { dmg: 2, ang: 40, bkb: 74, kbg: 0, fx: 'plasma' }, { dirX: sign(o.x - F.x) || 1, px: o.x, py: o.y - 30, moveId: 'burst' });
+    }
   }
 
   shieldBreak(B) {

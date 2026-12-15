@@ -60,96 +60,96 @@ const anims = {
 const elec = 'elec';
 const moves = {
   jab1: {
-    name: 'Backhand', frames: 20, chain: { next: 'jab2', from: 7, to: 18 }, iasa: 17,
-    hit: [{ f: [5, 6], x: 23, y: -47, r: 9, dmg: 3.5, ang: 72, bkb: 16, kbg: 30, fkb: 24 }],
+    name: 'Backhand', frames: 20, chain: { next: 'jab2', from: 7, to: 18 }, iasa: 17, lunge: [2, 2.4],
+    hit: [{ f: [4, 6], x: 23, y: -46, r: 10.5, dmg: 3.5, ang: 18, bkb: 18, kbg: 26, fkb: 24 }, { f: [4, 6], x: 9, y: -44, r: 8, dmg: 3.5, ang: 18, bkb: 18, kbg: 26, fkb: 24 }],
     anim: [[0, { t: 0.0, sF: -0.3, eF: 2.0, gF: 0 }], [5, { t: 0.25, sF: 1.45, eF: 0.25, gF: 0, sB: -0.3, eB: 0.5 }, 'snap'], [9, { t: 0.22, sF: 1.4, eF: 0.3, gF: 0 }], [20, {}]],
     trail: { j: 'haF', f: [4, 6] }, sfx: [[4, 'whoosh_m', { pitch: 0.8 }]],
   },
   jab2: {
-    name: 'Plasma Palm', frames: 34,
-    hit: [{ f: [6, 8], x: 27, y: -45, r: 11.5, dmg: 7, ang: 40, bkb: 42, kbg: 88, fx: elec }],
+    name: 'Plasma Palm', frames: 32, lunge: [3, 2.8],
+    hit: [{ f: [6, 8], x: 27, y: -45, r: 13, dmg: 7, ang: 40, bkb: 44, kbg: 86, fx: elec }, { f: [6, 8], x: 10, y: -44, r: 9, dmg: 6, ang: 42, bkb: 42, kbg: 80, fx: elec }],
     anim: [[0, { t: 0.1, sB: -0.5, eB: 1.6, sF: 0.6, eF: 1.0 }], [6, { t: 0.38, sB: 1.55, eB: 0.05, gB: 1, sF: 0.1, eF: 1.3, hF: 0.6, kF: -0.6, hB: -0.5, kB: -0.1 }, 'snap'], [14, { t: 0.35, sB: 1.5, eB: 0.1, gB: 1, sF: 0.1, eF: 1.3 }], [34, {}]],
     on: (F, f, G) => { if (f === 6) G.fx('plasmapop', F.x + F.facing * 30, F.y - 45, { pal: F.pal, r: 10 }); },
     sfx: [[5, 'plasma_fire', { vol: 0.6, pitch: 1.3 }]],
   },
   ftilt: {
-    name: 'Gauntlet Thrust', frames: 32,
-    hit: [{ f: [9, 11], x: 31, y: -43, r: 10, dmg: 11, ang: 38, bkb: 30, kbg: 95, sfx: 'hit_m' }, { f: [9, 11], x: 16, y: -43, r: 8, dmg: 9, ang: 40, bkb: 28, kbg: 90 }],
+    name: 'Gauntlet Thrust', frames: 31, iasa: 27, lunge: [4, 3.2],
+    hit: [{ f: [8, 11], x: 31, y: -42, r: 11, dmg: 10.5, ang: 36, bkb: 28, kbg: 86, sfx: 'hit_m' }, { f: [8, 11], x: 15, y: -42, r: 9, dmg: 9, ang: 38, bkb: 27, kbg: 82, sfx: 'hit_m' }],
     anim: [[0, {}], [6, { t: -0.2, sF: -0.9, eF: 1.9, gF: 0, sB: 0.3, eB: 0.6 }], [9, { t: 0.38, sF: 1.57, eF: 0.0, gF: 0, sB: -0.7, eB: 0.4, hF: 0.8, kF: -0.6, hB: -0.6, kB: -0.1 }, 'snap'], [16, { t: 0.35, sF: 1.55, eF: 0.05, gF: 0 }], [32, {}]],
     trail: { j: 'haF', f: [8, 11] }, sfx: [[7, 'whoosh_m', { pitch: 0.8 }]],
   },
   utilt: {
-    name: 'Arc Orb', frames: 36,
-    hit: [{ f: [8, 10], x: 20, y: -64, r: 12, dmg: 9, ang: 95, bkb: 40, kbg: 100, fx: elec }, { f: [11, 15], x: 4, y: -82, r: 14, dmg: 10, ang: 90, bkb: 40, kbg: 102, fx: elec }],
+    name: 'Arc Orb', frames: 33, iasa: 29, lunge: [3, 2.2],
+    hit: [{ f: [7, 10], x: 20, y: -52, r: 15, dmg: 8, ang: 88, bkb: 34, kbg: 70, fx: elec }, { f: [11, 15], x: 4, y: -80, r: 15, dmg: 8, ang: 90, bkb: 34, kbg: 70, fx: elec }],
     anim: [[0, {}], [5, { t: 0.2, sF: 0.8, eF: 0.6 }], [9, { t: 0.0, sF: 2.1, eF: 0.3, gF: 1 }, 'snap'], [12, { t: -0.2, sF: 3.0, eF: 0.15, gF: 1 }], [16, { t: -0.3, sF: 3.5, eF: 0.15, gF: 1 }], [36, {}]],
     on: (F, f, G) => { if (f === 9 || f === 12) G.fx('plasmapop', F.x + F.facing * (f === 9 ? 20 : 4), F.y - (f === 9 ? 64 : 82), { pal: F.pal, r: 9 }); },
     trail: { j: 'haF', f: [8, 15], energy: true }, sfx: [[7, 'elec', { vol: 0.5 }]],
   },
   dtilt: {
-    name: 'Low Sweep', frames: 26, ground: 'all',
-    hit: [{ f: [7, 9], x: 26, y: -7, r: 10, dmg: 8, ang: 72, bkb: 42, kbg: 68 }],
+    name: 'Low Sweep', frames: 24, ground: 'all', iasa: 21, lunge: [3, 2.2],
+    hit: [{ f: [6, 9], x: 26, y: -8, r: 11, dmg: 7, ang: 80, bkb: 30, kbg: 44 }, { f: [6, 9], x: 12, y: -9, r: 8, dmg: 7, ang: 80, bkb: 30, kbg: 44 }],
     anim: [[0, anims.crouch()], [7, { t: 0.5, h: -0.2, hF: 1.5, kF: -0.05, fF: 0.0, hB: 0.95, kB: -2.35, sF: 0.9, eF: 0.4, sB: 1.4, eB: 0.5 }, 'snap'], [12, { t: 0.5, hF: 1.45, kF: -0.1, hB: 0.95, kB: -2.35, sF: 0.9, eF: 0.4, sB: 1.4, eB: 0.5 }], [26, anims.crouch()]],
     trail: { j: 'toF', f: [6, 9] }, sfx: [[6, 'whoosh_m', { pitch: 0.8 }]],
   },
   dashattack: {
-    name: 'Shoulder Charge', frames: 40, fric: 0.3,
-    hit: [{ f: [7, 11], x: 16, y: -42, r: 13, dmg: 12, ang: 45, bkb: 60, kbg: 75, sfx: 'hit_l' }, { f: [12, 17], x: 14, y: -40, r: 11, dmg: 8, ang: 55, bkb: 45, kbg: 65 }],
+    name: 'Shoulder Charge', frames: 38, fric: 0.3,
+    hit: [{ f: [6, 11], x: 16, y: -40, r: 14, dmg: 11, ang: 50, bkb: 52, kbg: 68, sfx: 'hit_l' }, { f: [12, 18], x: 14, y: -38, r: 12, dmg: 8, ang: 60, bkb: 44, kbg: 58 }],
     start: (F) => { F.vx = F.facing * 6.6; },
     anim: [[0, anims.dash()], [6, { t: 0.6, h: -0.25, sF: -0.4, eF: 1.9, sB: -0.7, eB: 1.6, hF: 0.9, kF: -1.1, hB: -0.6, kB: -0.3 }, 'snap'], [20, { t: 0.55, sF: -0.4, eF: 1.8, sB: -0.7, eB: 1.5, hF: 0.9, kF: -1.1, hB: -0.6, kB: -0.3 }], [40, {}]],
     sfx: [[5, 'rush']],
   },
   fsmash: {
-    name: 'Plasma Cannon', frames: 54, charge: 10, kind: 'smash',
-    hit: [{ f: [18, 20], x: 31, y: -45, r: 14, dmg: 19, ang: 36, bkb: 34, kbg: 98, fx: elec, sfx: 'hit_xl' }, { f: [18, 20], x: 54, y: -45, r: 9, dmg: 14, ang: 38, bkb: 30, kbg: 92, fx: 'plasma' }],
-    anim: [[0, {}], [10, { t: -0.35, h: 0.1, sF: -1.2, eF: 1.7, gF: 1, sB: 0.6, eB: 1.2, hF: 0.5, kF: -0.7, hB: -0.55, kB: -0.2 }, 'out'], [17, { t: -0.3, sF: -1.1, eF: 1.6, gF: 1 }], [18, { t: 0.42, sF: 1.57, eF: 0.0, gF: 1, sB: -0.5, eB: 0.6, hF: 0.9, kF: -0.9, hB: -0.75, kB: -0.1 }, 'snap'], [28, { t: 0.4, sF: 1.55, eF: 0.05, gF: 1 }], [54, {}]],
+    name: 'Plasma Cannon', frames: 51, charge: 10, kind: 'smash', lunge: [12, 3.4],
+    hit: [{ f: [16, 19], x: 31, y: -44, r: 16, dmg: 18, ang: 36, bkb: 36, kbg: 76, fx: elec, sfx: 'hit_xl' }, { f: [16, 19], x: 12, y: -44, r: 11, dmg: 16, ang: 38, bkb: 34, kbg: 75, fx: elec, sfx: 'hit_l' }, { f: [16, 19], x: 54, y: -44, r: 10, dmg: 14, ang: 38, bkb: 32, kbg: 90, fx: 'plasma' }],
+    anim: [[0, {}], [10, { t: -0.35, h: 0.1, sF: -1.2, eF: 1.7, gF: 1, sB: 0.6, eB: 1.2, hF: 0.5, kF: -0.7, hB: -0.55, kB: -0.2 }, 'out'], [14, { t: -0.32, sF: -1.15, eF: 1.65, gF: 1 }], [17, { t: 0.42, sF: 1.57, eF: 0.0, gF: 1, sB: -0.5, eB: 0.6, hF: 0.9, kF: -0.9, hB: -0.75, kB: -0.1 }, 'snap'], [28, { t: 0.4, sF: 1.55, eF: 0.05, gF: 1 }], [54, {}]],
     on: (F, f, G) => {
-      if (f === 18) { G.fx('blast', F.x + F.facing * 34, F.y - 45, { dir: F.facing, pal: F.pal, len: 40 }); G.sfx('plasma_fire', F); }
-      if (f > 0 && f < 18 && f % 4 === 0) G.fx('gather', F.x + F.facing * 6, F.y - 46, { pal: F.pal });
+      if (f === 16) { G.fx('blast', F.x + F.facing * 34, F.y - 45, { dir: F.facing, pal: F.pal, len: 40 }); G.sfx('plasma_fire', F); }
+      if (f > 0 && f < 16 && f % 4 === 0) G.fx('gather', F.x + F.facing * 6, F.y - 46, { pal: F.pal });
     },
-    sfx: [[16, 'whoosh_l', { pitch: 0.8 }]],
+    sfx: [[14, 'whoosh_l', { pitch: 0.8 }]],
   },
   usmash: {
-    name: 'Storm Pillar', frames: 54, charge: 8, kind: 'smash',
-    hit: [{ f: [15, 22], x: 6, y: -84, r: 16, dmg: 17, ang: 90, bkb: 38, kbg: 100, fx: elec, sfx: 'hit_xl' }, { f: [15, 17], x: 10, y: -50, r: 11, dmg: 12, ang: 88, bkb: 40, kbg: 90, fx: elec }],
+    name: 'Storm Pillar', frames: 51, charge: 8, kind: 'smash', lunge: [10, 2],
+    hit: [{ f: [15, 22], x: 6, y: -84, r: 16, dmg: 17, ang: 90, bkb: 38, kbg: 82, fx: elec, sfx: 'hit_xl' }, { f: [15, 17], x: 10, y: -50, r: 11, dmg: 12, ang: 88, bkb: 40, kbg: 90, fx: elec }],
     anim: [[0, {}], [8, { t: 0.35, h: 0.2, sF: 0.6, eF: 1.2, gF: 1, sB: 0.4, eB: 1.3, gB: 1, hF: 0.9, kF: -1.4, hB: 0.1, kB: -1.0 }, 'out'], [15, { t: -0.15, h: -0.45, sF: 3.0, eF: 0.1, gF: 1, sB: 2.9, eB: 0.1, gB: 1, hF: 0.3, kF: -0.2, hB: -0.3, kB: -0.1 }, 'snap'], [26, { t: -0.12, h: -0.4, sF: 2.95, eF: 0.15, gF: 1, sB: 2.85, eB: 0.15, gB: 1 }], [54, {}]],
     on: (F, f, G) => { if (f === 15) { G.fx('pillar', F.x + F.facing * 6, F.y, { pal: F.pal }); G.sfx('elec', F, { pitch: 0.7 }); G.shake(3); } },
   },
   dsmash: {
     name: 'Quake Stomp', frames: 52, charge: 8, kind: 'smash', ground: 'all',
-    hit: [{ f: [15, 17], x: 30, y: -8, r: 13, dmg: 15, ang: 28, bkb: 34, kbg: 96, sfx: 'hit_l' }, { f: [15, 17], x: -30, y: -8, r: 13, dmg: 15, ang: 28, bkb: 34, kbg: 96, back: true, sfx: 'hit_l' }],
+    hit: [{ f: [15, 17], x: 30, y: -8, r: 13, dmg: 15, ang: 28, bkb: 34, kbg: 80, sfx: 'hit_l' }, { f: [15, 17], x: -30, y: -8, r: 13, dmg: 15, ang: 28, bkb: 34, kbg: 80, back: true, sfx: 'hit_l' }],
     anim: [[0, {}], [8, { t: -0.1, h: -0.1, hF: 1.7, kF: -1.9, sF: 2.0, eF: 0.6, gF: 1, sB: -1.2, eB: 0.5 }, 'out'], [15, { t: 0.3, h: 0.2, hF: 0.45, kF: -0.5, hB: -0.5, kB: -0.3, sF: 0.9, eF: 0.5, sB: 0.7, eB: 0.6 }, 'snap'], [28, { t: 0.28, hF: 0.45, kF: -0.5, hB: -0.5, kB: -0.3 }], [52, {}]],
     on: (F, f, G) => { if (f === 15) { G.fx('quake', F.x, F.y, { pal: F.pal }); G.shake(5); G.sfx('hit_l', F, { pitch: 0.6 }); } },
   },
   nair: {
-    name: 'Static Field', kind: 'air', frames: 40, land: 10, ac0: 4, ac1: 32,
-    hit: [{ f: [8, 11], x: 0, y: -36, r: 17, dmg: 11, ang: 45, bkb: 30, kbg: 90, fx: elec, away: true }, { f: [12, 20], x: 0, y: -36, r: 15, dmg: 6, ang: 55, bkb: 20, kbg: 70, fx: elec, away: true }],
-    anim: [[0, anims.rise()], [7, { t: 0.0, sF: 2.0, eF: 0.1, gF: 1, sB: -2.0, eB: 0.1, gB: 1, hF: 0.6, kF: -1.0, hB: -0.5, kB: -0.8 }, 'snap'], [20, { t: 0.0, sF: 1.9, eF: 0.15, gF: 1, sB: -1.9, eB: 0.15, gB: 1 }], [40, anims.fall()]],
-    on: (F, f, G) => { if (f === 8) G.fx('field', F.x, F.y - 36, { pal: F.pal, r: 18 }); },
+    name: 'Static Field', kind: 'air', frames: 40, land: 8, ac0: 4, ac1: 32,
+    hit: [{ f: [6, 11], x: 0, y: -36, r: 19, dmg: 10, ang: 48, bkb: 30, kbg: 76, fx: elec, away: true }, { f: [12, 22], x: 0, y: -36, r: 17, dmg: 6, ang: 60, bkb: 26, kbg: 58, fx: elec, away: true }],
+    anim: [[0, anims.rise()], [6, { t: 0.0, sF: 2.0, eF: 0.1, gF: 1, sB: -2.0, eB: 0.1, gB: 1, hF: 0.6, kF: -1.0, hB: -0.5, kB: -0.8 }, 'snap'], [20, { t: 0.0, sF: 1.9, eF: 0.15, gF: 1, sB: -1.9, eB: 0.15, gB: 1 }], [40, anims.fall()]],
+    on: (F, f, G) => { if (f === 6) G.fx('field', F.x, F.y - 36, { pal: F.pal, r: 18 }); },
     sfx: [[7, 'elec', { vol: 0.7 }]],
   },
   fair: {
-    name: 'Hammer Fist', kind: 'air', frames: 44, land: 14, ac0: 4, ac1: 36,
-    hit: [{ f: [13, 16], x: 24, y: -32, r: 11.5, dmg: 14, ang: 40, bkb: 30, kbg: 96, sfx: 'hit_l' }, { f: [15, 16], x: 22, y: -14, r: 8, dmg: 15, ang: -60, bkb: 20, kbg: 85, sfx: 'hit_l' }],
-    anim: [[0, anims.rise()], [9, { t: -0.25, sF: 3.0, eF: 0.4, gF: 0, sB: 2.6, eB: 0.5 }, 'out'], [14, { t: 0.45, sF: 1.0, eF: 0.1, gF: 0, sB: 0.9, eB: 0.2 }, 'snap'], [22, { t: 0.4, sF: 0.9, eF: 0.2 }], [44, anims.fall()]],
+    name: 'Hammer Fist', kind: 'air', frames: 41, land: 11, ac0: 4, ac1: 36,
+    hit: [{ f: [11, 15], x: 24, y: -34, r: 14, dmg: 13, ang: 40, bkb: 32, kbg: 84, sfx: 'hit_l' }, { f: [13, 15], x: 22, y: -14, r: 10, dmg: 15, ang: -60, bkb: 22, kbg: 85, sfx: 'hit_l' }],
+    anim: [[0, anims.rise()], [8, { t: -0.25, sF: 3.0, eF: 0.4, gF: 0, sB: 2.6, eB: 0.5 }, 'out'], [12, { t: 0.45, sF: 1.0, eF: 0.1, gF: 0, sB: 0.9, eB: 0.2 }, 'snap'], [22, { t: 0.4, sF: 0.9, eF: 0.2 }], [44, anims.fall()]],
     trail: { j: 'haF', f: [12, 16] }, sfx: [[11, 'whoosh_l', { pitch: 0.8 }]],
   },
   bair: {
-    name: 'Cape Lash', kind: 'air', frames: 36, land: 10, ac0: 4, ac1: 28,
-    hit: [{ f: [9, 12], x: -26, y: -36, r: 12.5, dmg: 13, ang: 38, bkb: 30, kbg: 98, back: true, sfx: 'hit_l' }],
+    name: 'Cape Lash', kind: 'air', frames: 34, land: 8, ac0: 4, ac1: 28,
+    hit: [{ f: [8, 12], x: -26, y: -36, r: 14.5, dmg: 13, ang: 38, bkb: 32, kbg: 86, back: true, sfx: 'hit_l' }],
     anim: [[0, anims.fall()], [7, { t: -0.2, sB: 1.0, eB: 1.0, sF: 1.4, eF: 0.8 }], [10, { t: 0.45, sB: -2.0, eB: 0.1, gB: 0, sF: 0.6, eF: 1.0, hB: -1.3, kB: -0.3, hF: 0.5, kF: -1.0 }, 'snap'], [18, { t: 0.4, sB: -1.9, eB: 0.2 }], [36, anims.fall()]],
     on: (F, f, G) => { if (f === 9) F.capeWhip = 10; },
     trail: { j: 'haB', f: [8, 12] }, sfx: [[8, 'whoosh_l', { pitch: 0.75 }]],
   },
   uair: {
-    name: 'Crown Orb', kind: 'air', frames: 38, land: 10, ac0: 4, ac1: 30,
-    hit: [{ f: [8, 13], x: 4, y: -80, r: 13, dmg: 11, ang: 88, bkb: 32, kbg: 95, fx: elec }],
+    name: 'Crown Orb', kind: 'air', frames: 34, land: 8, ac0: 4, ac1: 30,
+    hit: [{ f: [7, 13], x: 4, y: -76, r: 15.5, dmg: 9, ang: 84, bkb: 32, kbg: 76, fx: elec }],
     anim: [[0, anims.rise()], [8, { t: -0.1, h: -0.4, sF: 3.1, eF: 0.15, gF: 1, sB: 2.85, eB: 0.25, gB: 1, hF: 0.8, kF: -1.4, hB: 0.0, kB: -0.8 }, 'snap'], [18, { t: -0.1, sF: 3.0, eF: 0.2, gF: 1, sB: 2.8, eB: 0.3, gB: 1 }], [38, anims.fall()]],
     on: (F, f, G) => { if (f === 8) G.fx('plasmapop', F.x + F.facing * 4, F.y - 82, { pal: F.pal, r: 13 }); },
     sfx: [[7, 'elec', { pitch: 1.2, vol: 0.7 }]],
   },
   dair: {
-    name: 'Meteor Stomp', kind: 'air', frames: 46, land: 18, ac0: 4, ac1: 38,
-    hit: [{ f: [16, 17], x: 2, y: 2, r: 11, dmg: 15, ang: -85, bkb: 25, kbg: 88, fx: 'fire', sfx: 'fire' }, { f: [18, 22], x: 2, y: -2, r: 10, dmg: 9, ang: 68, bkb: 30, kbg: 70, fx: 'fire' }],
+    name: 'Meteor Stomp', kind: 'air', frames: 43, land: 14, ac0: 4, ac1: 38,
+    hit: [{ f: [14, 16], x: 2, y: 2, r: 13, dmg: 15, ang: -85, bkb: 26, kbg: 88, fx: 'fire', sfx: 'fire' }, { f: [17, 22], x: 2, y: -2, r: 12, dmg: 9, ang: 68, bkb: 32, kbg: 66, fx: 'fire' }],
     anim: [[0, anims.fall()], [12, { t: 0.1, hF: 1.5, kF: -2.3, hB: 1.25, kB: -2.1, sF: 2.1, eF: 0.6, sB: -1.8, eB: 0.6 }], [16, { t: 0.08, hF: 0.06, kF: -0.02, fF: 1.4, hB: -0.06, kB: -0.02, fB: 1.4, sF: 2.0, eF: 0.6, sB: -2.0, eB: 0.6 }, 'snap'], [26, { hF: 0.15, kF: -0.2, hB: -0.1, kB: -0.2 }], [46, anims.fall()]],
     on: (F, f, G) => { if (f >= 16 && f <= 22) G.fx('jetfire', F.x, F.y + 2, { pal: F.pal, n: 2 }); },
     sfx: [[15, 'jet_burst']],
@@ -291,7 +291,7 @@ const moves = {
     hit: (() => {
       const h = [];
       for (let k = 0; k < 11; k++) h.push({ f: [24, 84], x: 46 + k * 44, y: -44, r: 30, dmg: 2.2, ang: 0, bkb: 30, kbg: 0, fkb: 0, rehit: 6, fx: 'plasma', unblock: false, sfx: 'plasma_hit', hitlag: 0.5 });
-      for (let k = 0; k < 11; k++) h.push({ f: [86, 88], x: 46 + k * 44, y: -44, r: 34, dmg: 15, ang: 32, bkb: 92, kbg: 95, fx: 'plasma', sfx: 'hit_xl' });
+      for (let k = 0; k < 11; k++) h.push({ f: [86, 88], x: 46 + k * 44, y: -44, r: 34, dmg: 13, ang: 34, bkb: 76, kbg: 66, fx: 'plasma', sfx: 'hit_xl' });
       return h;
     })(),
     anim: [[0, {}], [12, { t: -0.35, h: -0.3, sF: -1.3, eF: 1.6, gF: 1, sB: -1.1, eB: 1.5, gB: 1, hF: 0.6, kF: -0.8, hB: -0.6, kB: -0.2 }, 'out'], [24, { t: 0.4, sF: 1.57, eF: 0.0, gF: 1, sB: 1.47, eB: 0.08, gB: 1, hF: 1.0, kF: -1.1, hB: -0.8, kB: -0.1 }, 'snap'], [88, { t: 0.38, sF: 1.55, eF: 0.04, gF: 1, sB: 1.45, eB: 0.1, gB: 1, hF: 1.0, kF: -1.1, hB: -0.8, kB: -0.1 }], [118, {}]],
@@ -421,11 +421,12 @@ export const drevil = {
   hitColor: '#ff3df2',
   energy: '#ff3df2',
   chain: { n: 6, seg: 6.2, anchor: 'shoulders', back: 4, grav: 0.38, cape: true },
+  ai: { recover: 'rise', sideRecover: true, superRange: 340, zone: [100], zoneHold: 45, side: [60, 130], link: [100, 26], reflect: true },
   tauntFrames: 70,
   tauntSfx: 'taunt_de',
   stats: {
-    walk: 1.75, dash: 3.7, run: 3.45, dashFrames: 12, groundFric: 0.4, airSpeed: 2.4, airAccel: 0.16, airFric: 0.05,
-    gravity: 0.35, maxFall: 5.7, ffFall: 8.4, jumpSquat: 5, fullHop: 8.8, shortHop: 5.6, djump: 8.6, airJumps: 1,
+    walk: 1.95, dash: 4.5, run: 4.2, dashFrames: 10, groundFric: 0.48, airSpeed: 2.85, airAccel: 0.25, airFric: 0.06,
+    gravity: 0.46, maxFall: 6.9, ffFall: 10.2, jumpSquat: 4, fullHop: 10.1, shortHop: 6.5, djump: 9.9, airJumps: 1,
     weight: 116, width: 18, height: 66, hurtR: 10, ledgeX: 11, shieldR: 31, shieldY: 0.5, rollDist: 70, rollFrames: 32, sfxPitch: 0.85,
   },
   moveList: [

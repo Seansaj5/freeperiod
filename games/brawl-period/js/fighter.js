@@ -2,10 +2,17 @@
 // Hits between fighters are resolved by game.js (hit detection, knockback, KOs).
 import { clamp, approach, sign } from './util.js';
 
-export const BUFFER = 8;
+export const BUFFER = 9;
+export const PARRY = 5; // a hit in the first frames of a fresh shield is parried
+export const BURST_COST = 50;
 export const SHIELD_MAX = 50;
-const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, special: false, shield: false, grab: false, smash: false, super: false, taunt: false, cx: 0, cy: 0, ax: 0, ay: 0 };
+const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, special: false, shield: false, grab: false, smash: false, super: false, taunt: false, cx: 0, cy: 0, ax: 0, ay: 0, dig: false };
 const BTN = ['jump', 'attack', 'special', 'shield', 'grab', 'smash', 'super', 'taunt'];
+
+// Cancel tiers: a move that HITS can be cancelled into a move of the same tier or higher (never the same move twice in
+// one string), into a special, or into a jump. Whiffed and blocked moves can't be cancelled.
+const TIER = { jab1: 0, jab2: 0, jab3: 2, dtilt: 1, ftilt: 1, utilt: 1, dashattack: 1, nair: 1, uair: 1, fair: 2, bair: 2, dair: 2, fsmash: 3, usmash: 3, dsmash: 3 };
+const HOLD_SMASH = { ftilt: 'fsmash', utilt: 'usmash', dtilt: 'dsmash' };
 
 const GROUND_FREE = new Set(['idle', 'walk', 'dash', 'run', 'crouch', 'skid']);
 
@@ -25,6 +32,7 @@ export class Fighter {
     this.in = { ...NEUTRAL };
     this.pin = { ...NEUTRAL };
     this.buf = Object.fromEntries(BTN.map((b) => [b, 0]));
+    this.bufDir = { x: 0, y: 0, ax: 0, ay: 0 };
     this.tapX = 99; this.tapY = 99; this.tapDirX = 0; this.tapDirY = 0;
     this.stale = [];
     this.phase = 0;
@@ -42,6 +50,7 @@ export class Fighter {
       webbed: 0, trapped: 0, dizzy: 0, flash: 0, combo: 0, comboTimer: 0, lastHitBy: null, lastHitFrame: -999,
       techWindow: 0, techLock: 0, squatTap: false, djumpF: 0, respawnT: 0, deadT: 0, superCd: 0, data: {},
       kbAngle: 0, kbSpeed: 0, ko: false, prevHit: null, reflect: 0,
+      confirm: 0, lastTarget: null, string: '', holdAtk: false, parryCd: 0, parryT: 0, comboDmg: 0, ffTap: false,
     });
   }
 
@@ -62,7 +71,8 @@ export class Fighter {
   get shielding() { return this.state === 'shield' || this.state === 'shieldstun'; }
 
   setState(s, keepMove = false) {
-    this.state = s; this.sf = 0; this.line = null;
+    this.state = s; this.sf = 0; this.line = null; this.confirm = 0;
+    if (s !== 'squat' && s !== 'attack') this.string = '';
     if (!keepMove) { this.move = null; this.moveId = ''; this.mf = 0; this.charge = 0; }
   }
 
@@ -72,9 +82,12 @@ export class Fighter {
     this.in = inp || NEUTRAL;
     const I = this.in, P = this.pin;
     for (const b of BTN) {
-      if (I[b] && !P[b]) this.buf[b] = BUFFER;
-      else if (this.buf[b] > 0) this.buf[b]--;
+      if (I[b] && !P[b]) {
+        this.buf[b] = BUFFER;
+        if (b === 'attack' || b === 'special' || b === 'smash') this.bufDir = { x: I.x, y: I.y, ax: I.ax, ay: I.ay };
+      } else if (this.buf[b] > 0 && this.hitlag <= 0) this.buf[b]--; // presses during the hit freeze are never lost
     }
+    if (!I.attack) this.holdAtk = false;
     // stick taps (for dashes, smash attacks, fast falls, drops)
     const ax = Math.abs(I.x), pax = Math.abs(P.x);
     if (ax > 0.8 && (pax < 0.5 || sign(I.x) !== sign(P.x))) { this.tapX = 0; this.tapDirX = sign(I.x); } else this.tapX++;
@@ -95,14 +108,24 @@ export class Fighter {
   pressed(b) { return this.buf[b] > 0; }
   use(b) { this.buf[b] = 0; }
 
-  // The direction an attack is aimed: C-stick, then the aim override (trackpad pointer), then the stick.
+  // The direction an attack is aimed: C-stick, the stick, the stick as it was when the button went down, then the
+  // trackpad pointer. Keyboards are all-or-nothing, so only analog sticks can flick for a smash attack.
   attackDir() {
-    const I = this.in;
+    const I = this.in, D = this.bufDir;
     if (I.cx || I.cy) return { x: I.cx, y: I.cy, smash: true };
     let x = I.x, y = I.y;
-    if (Math.abs(x) < 0.3 && Math.abs(y) < 0.3 && (I.ax || I.ay)) { x = I.ax; y = I.ay; }
-    const smash = I.smash || this.buf.smash > 0 || (Math.abs(x) > 0.8 && this.tapX <= 4 && Math.abs(y) < 0.6) || (Math.abs(y) > 0.8 && this.tapY <= 4 && Math.abs(x) < 0.6);
-    return { x, y, smash };
+    if (Math.abs(x) < 0.3 && Math.abs(y) < 0.3) {
+      if (Math.abs(D.x) > 0.3 || Math.abs(D.y) > 0.3) { x = D.x; y = D.y; }
+      else if (I.ax || I.ay) { x = I.ax; y = I.ay; }
+      else if (D.ax || D.ay) { x = D.ax; y = D.ay; }
+    }
+    const flick = !I.dig && ((Math.abs(x) > 0.8 && this.tapX <= 4 && Math.abs(y) < 0.6) || (Math.abs(y) > 0.8 && this.tapY <= 4 && Math.abs(x) < 0.6));
+    return { x, y, smash: I.smash || this.buf.smash > 0 || flick };
+  }
+  // nothing aimed: turn to the closest rival right behind you
+  autoFace(G) {
+    const n = G.nearFoe(this, 90);
+    if (n && sign(n.dx) === -this.facing && Math.abs(n.dx) > 6) this.facing = -this.facing;
   }
   dirName(d) {
     const ax = Math.abs(d.x), ay = Math.abs(d.y);
@@ -117,6 +140,7 @@ export class Fighter {
     if (!m) return false;
     if (opts.turn != null) this.facing = opts.turn;
     this.state = 'attack'; this.sf = 0; this.line = null;
+    this.confirm = 0; this.string += id + ' '; this.holdAtk = this.in.attack;
     this.move = m; this.moveId = id; this.mf = 0; this.charge = 0; this.armorHits = 0;
     this.hitSet.clear(); this.hitTimers.clear();
     this.data = {};
@@ -125,35 +149,40 @@ export class Fighter {
     return true;
   }
 
-  groundAttack(G) {
-    const d = this.attackDir();
-    const dir = this.dirName(d);
-    const dashing = this.state === 'dash' || this.state === 'run';
-    if (dir === 'b' && !d.smash) this.facing = -this.facing; // back tilt turns around into a forward tilt
-    if (d.smash || this.buf.smash > 0) {
-      this.use('smash');
-      if (dir === 'u') return this.startMove('usmash', G);
-      if (dir === 'd') return this.startMove('dsmash', G);
-      if (dir === 'b') this.facing = -this.facing;
-      return this.startMove('fsmash', G);
+  // Which ground attack the buttons mean right now (turns the fighter when `turn` is set)
+  groundPick(G, turn = true) {
+    const d = this.attackDir(), dir = this.dirName(d);
+    if (dir === 'b' && turn) this.facing = -this.facing;
+    if (d.smash) {
+      if (dir === 'n' && turn) this.autoFace(G);
+      return dir === 'u' ? 'usmash' : dir === 'd' ? 'dsmash' : 'fsmash';
     }
-    if (dashing && dir !== 'u' && dir !== 'd') return this.startMove('dashattack', G);
-    if (dir === 'u') return this.startMove('utilt', G);
-    if (dir === 'd' || this.state === 'crouch') return this.startMove('dtilt', G);
-    if (dir === 'f' || dir === 'b') return this.startMove('ftilt', G);
-    return this.startMove('jab1', G);
+    if (dir === 'u') return 'utilt';
+    if (dir === 'd' || this.state === 'crouch') return 'dtilt';
+    if (this.state === 'run') {
+      // running: a slide attack from range, the normal attack when they are already in front of you
+      const n = G.nearFoe(this, 54);
+      return n && sign(n.dx) === this.facing && Math.abs(n.dy) < 40 ? 'ftilt' : 'dashattack';
+    }
+    if (dir === 'f' || dir === 'b') return 'ftilt';
+    if (turn) this.autoFace(G);
+    return 'jab1';
   }
-  airAttack(G) {
-    const d = this.attackDir();
+  groundAttack(G) {
+    const id = this.groundPick(G);
     this.use('smash');
-    const dir = this.dirName(d);
-    return this.startMove({ n: 'nair', f: 'fair', b: 'bair', u: 'uair', d: 'dair' }[dir], G);
+    return this.startMove(id, G);
+  }
+  airPick() { return { n: 'nair', f: 'fair', b: 'bair', u: 'uair', d: 'dair' }[this.dirName(this.attackDir())]; }
+  airAttack(G) {
+    const id = this.airPick();
+    this.use('smash');
+    return this.startMove(id, G);
   }
   special(G) {
-    const I = this.in;
-    let x = I.x, y = I.y;
-    if (Math.abs(x) < 0.3 && Math.abs(y) < 0.3 && (I.ax || I.ay)) { x = I.ax; y = I.ay; }
-    const dir = this.dirName({ x, y });
+    const a = this.attackDir();
+    const dir = this.dirName(a);
+    if (dir === 'n' && this.grounded) this.autoFace(G);
     if (dir === 'u') {
       if (!this.grounded && this.usedUp) return false;
       this.usedUp = !this.grounded;
@@ -167,6 +196,30 @@ export class Fighter {
       return this.startMove('sspecial', G);
     }
     return this.startMove('nspecial', G);
+  }
+  // After a clean hit: cancel the rest of the move into the next one. This is what combos are made of.
+  tryCancel(G) {
+    const cur = TIER[this.moveId];
+    if (cur === undefined) return false;
+    const used = this.string.split(' ');
+    if (this.trySuper(G)) return true;
+    if (cur < 3 && (this.buf.jump > 0 || (G.tapJump(this) && this.tapY <= 2 && this.tapDirY > 0 && this.buf.attack <= 0 && this.buf.special <= 0))) {
+      if (this.grounded) { this.squatTap = this.buf.jump <= 0; this.use('jump'); this.setState('squat'); this.vx *= 0.6; return true; }
+      if (this.jumpsLeft > 0) { this.setState('air'); if (this.buf.jump <= 0) this.buf.jump = 1; return 'air'; }
+    }
+    if (cur < 3 && this.buf.special > 0) {
+      const d = this.dirName(this.attackDir());
+      const id = { n: 'nspecial', u: 'uspecial', d: 'dspecial', f: 'sspecial', b: 'sspecial' }[d];
+      if (!used.includes(id)) { this.use('special'); if (this.special(G)) return true; }
+    }
+    if (this.buf.attack > 0 || this.buf.smash > 0 || this.in.cx || this.in.cy) {
+      const was = this.facing;
+      const id = this.grounded ? this.groundPick(G) : this.airPick();
+      const up = TIER[id] > cur || (TIER[id] === cur && cur > 0);
+      if (up && !used.includes(id)) { this.use('attack'); this.use('smash'); this.startMove(id, G); return true; }
+      this.facing = was;
+    }
+    return false;
   }
   trySuper(G) {
     if (!G.rules.supers || this.meter < 100 || !this.char.moves.super) return false;
@@ -201,6 +254,8 @@ export class Fighter {
     if (this.in.shield && !this.pin.shield) { if (this.techLock === 0) this.techWindow = 20; this.techLock = 40; }
     if (!this.shielding && this.state !== 'dizzy') this.shieldHP = Math.min(SHIELD_MAX, this.shieldHP + 0.09);
     if (this.superCd > 0) this.superCd--;
+    if (this.parryCd > 0 && !this.shielding) this.parryCd--;
+    if (this.parryT > 0) this.parryT--;
     const S = this.S;
     const speedMul = this.webbed > 0 ? 0.6 : 1;
 
@@ -220,7 +275,7 @@ export class Fighter {
           const full = this.squatTap ? this.in.y > 0.5 : this.in.jump;
           this.vy = -(full ? S.fullHop : S.shortHop);
           this.vx = clamp(this.vx * 0.85 + this.in.x * S.airSpeed * 0.35, -S.airSpeed * 1.1, S.airSpeed * 1.1);
-          this.grounded = false; this.plat = null;
+          this.grounded = false; this.plat = null; this.use('jump'); // mashing jump must not burn the double jump
           this.setState('air');
           G.sfx('jump', this, { pitch: S.sfxPitch || 1 });
           G.fx('dust', this.x, this.y, { n: 4 });
@@ -238,6 +293,7 @@ export class Fighter {
         this.runMove(G, speedMul); break;
       case 'hitstun':
         this.hitstun--;
+        if (this.buf.super > 0 && this.meter >= BURST_COST && G.rules.supers && this.sf > 2) { this.use('super'); G.burst(this); break; }
         if (!this.grounded) this.airPhysics(0, true);
         else { this.vx = approach(this.vx, 0, S.groundFric); }
         if (this.hitstun <= 0) {
@@ -335,11 +391,11 @@ export class Fighter {
       this.setState('squat'); return;
     }
     if (this.buf.grab > 0 || (I.shield && this.buf.attack > 0)) {
-      this.use('grab'); this.use('attack');
+      this.use('grab'); this.use('attack'); if (Math.abs(I.x) < 0.3) this.autoFace(G);
       const dash = this.state === 'dash' || this.state === 'run';
       this.startMove(dash ? 'dashgrab' : 'grab', G); return;
     }
-    if (I.shield) { this.use('shield'); this.setState('shield'); G.sfx('shield_on', this, { vol: 0.5 }); return; }
+    if (I.shield) { this.use('shield'); this.setState('shield'); this.parryT = this.parryCd > 0 ? 0 : PARRY; this.parryCd = 34; G.sfx('shield_on', this, { vol: 0.5 }); return; }
     if (this.buf.special > 0) { this.use('special'); if (this.special(G)) return; }
     if (this.buf.attack > 0 || this.buf.smash > 0 || I.cx || I.cy) {
       const cst = I.cx || I.cy;
@@ -402,6 +458,7 @@ export class Fighter {
     else this.vy = Math.min(this.vy + S.gravity, S.maxFall);
   }
 
+  // (airControl and runMove only set velocities: update() moves the fighter once, at the end of the frame)
   airControl(G, speedMul) {
     const S = this.S, I = this.in;
     if (this.djumpF > 0) this.djumpF--;
@@ -412,15 +469,15 @@ export class Fighter {
       this.jumpsLeft--; this.tumble = false;
       this.vy = -S.djump; this.fastFall = false;
       this.vx = I.x * S.airSpeed * 0.95;
-      if (Math.abs(I.x) > 0.3) this.facing = this.facing; // keep facing (jumps don't turn)
+      if (Math.abs(I.x) > 0.5 && !this.tumble) this.facing = sign(I.x); // a double jump turns you around
       this.djumpF = 24; this.sf = 0;
       G.sfx('djump', this, { pitch: S.sfxPitch || 1 });
       G.fx('djump', this.x, this.y - 6, { char: this.char.id, pal: this.pal });
-      return this.integrate(G);
+      return;
     }
-    if (this.buf.special > 0) { this.use('special'); this.tumble = false; if (this.special(G)) return this.integrate(G); }
+    if (this.buf.special > 0) { this.use('special'); this.tumble = false; if (this.special(G)) return; }
     if (this.buf.attack > 0 || this.buf.smash > 0 || ((I.cx || I.cy) && (I.cx !== this.pin.cx || I.cy !== this.pin.cy))) {
-      this.use('attack'); this.tumble = false; this.airAttack(G); return this.integrate(G);
+      this.use('attack'); this.tumble = false; this.airAttack(G); return;
     }
     if (this.buf.shield > 0 && !this.airdodgeUsed) {
       this.use('shield'); this.tumble = false;
@@ -431,7 +488,7 @@ export class Fighter {
       this.vx *= 0.3; this.vy = Math.min(this.vy, 1);
       this.fastFall = false;
       G.sfx('airdodge', this);
-      return this.integrate(G);
+      return;
     }
     if (I.y < -0.8 && this.tapY <= 2 && this.tapDirY < 0 && this.vy > -1.5) {
       if (!this.fastFall) G.fx('ffspark', this.x, this.y - this.S.height * 0.5, {});
@@ -446,7 +503,11 @@ export class Fighter {
     this.shieldHP -= 0.13;
     if (this.shieldHP <= 0) { G.shieldBreak(this); return; }
     if (this.buf.jump > 0 || (G.tapJump(this) && this.tapY <= 2 && this.tapDirY > 0)) { this.use('jump'); this.squatTap = !I.jump; this.setState('squat'); return; }
-    if (this.buf.attack > 0 || this.buf.grab > 0) { this.use('attack'); this.use('grab'); this.startMove('grab', G); return; }
+    // out of shield: up attack, any smash and the up special come out at once; plain attack grabs
+    if (this.buf.special > 0 && this.dirName(this.attackDir()) === 'u') { this.use('special'); this.state = 'idle'; if (this.special(G)) return; this.state = 'shield'; }
+    if (this.buf.smash > 0 || I.cx || I.cy) { this.use('attack'); this.groundAttack(G); return; }
+    if (this.buf.attack > 0 && this.dirName(this.attackDir()) === 'u') { this.use('attack'); this.startMove('utilt', G); return; }
+    if (this.buf.attack > 0 || this.buf.grab > 0) { this.use('attack'); this.use('grab'); this.autoFace(G); this.startMove('grab', G); return; }
     if (Math.abs(I.x) > 0.8 && this.tapX <= 3) {
       this.setState('roll'); this.data = { rollDir: sign(I.x) }; this.facing = sign(I.x);
       G.sfx('roll', this); return;
@@ -465,38 +526,55 @@ export class Fighter {
         if (this.charge === 1) G.sfx('smash_charge', this, { loop: true });
         if (this.charge % 6 === 0) G.fx('charge', this.x, this.y - S.height * 0.55, { pal: this.pal, char: this.char.id });
         this.vx = approach(this.vx, 0, S.groundFric);
-        return this.integrate(G);
+        return;
       }
       G.stopLoop(this, 'smash_charge');
     }
+    if (this.confirm > 0) {
+      this.confirm--;
+      const c = this.tryCancel(G);
+      if (c === 'air') { this.airControl(G, speedMul); return; }
+      if (c) return;
+    }
     this.mf++;
+    if (m.lunge && this.mf === m.lunge[0] && this.grounded) {
+      // step into the attack; a rival just out of reach pulls the step a little longer
+      const n = G.nearFoe(this, 92);
+      let v = m.lunge[1];
+      if (n && sign(n.dx) === this.facing && Math.abs(n.dy) < 50) v = clamp((Math.abs(n.dx) - 26) * 0.1 + 0.8, 0.3, m.lunge[1] * 1.8);
+      if (this.vx * this.facing < v) this.vx = this.facing * v;
+    }
     if (m.sfx) for (const [f, n, o] of m.sfx) if (f === this.mf) G.sfx(n, this, o);
     if (m.on) m.on(this, this.mf, G);
     if (this.state !== 'attack' || this.move !== m) return; // the hook changed state
     // chains (jab combos) and IASA
-    if (m.chain && this.mf >= m.chain.from && this.mf <= m.chain.to && this.buf.attack > 0 && this.dirName(this.attackDir()) === 'n') {
-      this.use('attack'); this.startMove(m.chain.next, G); return this.integrate(G);
+    if (m.chain && this.mf >= m.chain.from && this.mf <= m.chain.to && (this.buf.attack > 0 || this.holdAtk) && this.dirName(this.attackDir()) === 'n') {
+      this.use('attack'); this.startMove(m.chain.next, G); return;
     }
+    // keep holding attack after a tilt and it flows into a charged smash
+    if (this.holdAtk && HOLD_SMASH[this.moveId] && this.mf >= (m.hold || m.hit[0].f[1] + 4) && this.grounded) { this.startMove(HOLD_SMASH[this.moveId], G); return; }
+    // aerials can fast fall
+    if (m.kind === 'air' && !this.grounded && !this.fastFall && this.in.y < -0.8 && this.tapY <= 2 && this.tapDirY < 0 && this.vy > -1.5 && this.mf > 3) { this.fastFall = true; G.fx('ffspark', this.x, this.y - S.height * 0.5, {}); }
     if (m.iasa && this.mf >= m.iasa) {
-      if (this.grounded) { const s = this.state; this.state = 'idle'; this.groundControl(G, speedMul); if (this.state !== 'idle') return this.integrate(G); this.state = s; }
+      if (this.grounded) { const s = this.state; this.state = 'idle'; this.groundControl(G, speedMul); if (this.state !== 'idle') return; this.state = s; }
       else if (this.buf.jump || this.buf.attack || this.buf.special || this.buf.shield) { this.setState('air'); this.airControl(G, speedMul); return; }
     }
-    if (this.mf >= m.frames + (m.kind === 'smash' ? 0 : 0)) {
+    if (this.mf >= m.frames) {
       if (m.end) m.end(this, G);
       if (this.state === 'attack' && this.move === m) {
         if (m.helpless && !this.grounded) this.setState('helpless');
         else this.setState(this.grounded ? 'idle' : 'air');
       }
-      return this.integrate(G);
+      return;
     }
     // physics during a move
     if (this.grounded) {
       if (!m.noFric) this.vx = approach(this.vx, 0, S.groundFric * (m.fric ?? 1));
+      if (this.vx * this.facing > 0.5 && m.kind !== 'grab' && G.blocked(this)) this.vx = 0;
     } else if (!m.noGrav) {
       const drift = m.drift ?? 1;
       this.airPhysics(drift * speedMul);
     }
-    this.integrate(G);
   }
 
   grabControl(G) {
