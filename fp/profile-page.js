@@ -1,6 +1,4 @@
-// profile.html?u=<username>: a player's public card. Everyone sees the Bing Ball career card (public: GET /api/player)
-// and, for chat members, the person's chat profile (avatar, frame, name style, badges, status, streak; the database
-// decides who may read it). Your own page adds what only this device knows about you: favorite game, play time, trophies.
+// A player's account card with chat details for members. Only the account owner sees local games and trophies.
 import * as session from './session.js';
 import { mountShell } from './shell.js';
 import { careerCard, validName, saveFacts } from './profile.js';
@@ -8,7 +6,6 @@ import { getMeta } from './meta.js';
 import { peekStreak, bestBadge } from './streak.js';
 import { startTrophies, onTrophies, trophyMedal } from './trophy-data.js';
 import { chatConfigured, chatKit, chatReady, pickProfile } from './chat-profile.js';
-import { TIERS, RANKED_MODES } from './tiers.js';
 import { h, fmtTime } from './ui.js';
 import { icon } from './icons.js';
 import { openAuthSheet } from './account-ui.js';
@@ -18,20 +15,12 @@ const root = document.getElementById('pf-root');
 const GAMES = Array.isArray(window.GAMES) ? window.GAMES : [];
 const num = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0);
 const fmt = (v) => num(v).toLocaleString('en-US');
-/** 'bb2aizen' -> 'Aizen', 'isagi' -> 'Isagi'. */
-const styleName = (k) => String(k || '').replace(/^bb2/, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-
 let offTrophies = null;
 let target = new URLSearchParams(location.search).get('u') || '';
 const isMe = () => !!session.getUser() && target.toLowerCase() === session.getUser().username.toLowerCase();
 
 function stat(label, value, hi) { return h('div', { class: 'pf-stat' + (hi ? ' hi' : '') }, h('b', { text: String(value) }), h('small', { text: label })); }
 function sec(title, ic, ...kids) { return h('section', { class: 'pf-sec' }, h('h2', {}, icon(ic), title), ...kids); }
-function tierChip(key) {
-  const t = TIERS[key] || null;
-  return t ? h('span', { class: 'tier', style: '--tier:' + t[1], text: t[0] }) : h('span', { class: 'tier', style: '--tier:#8b95a7', text: 'Unranked' });
-}
-
 function missing(title, text, action) {
   root.replaceChildren(h('div', { class: 'pf-missing' }, h('span', { class: 'hp-ic', 'aria-hidden': 'true' }, icon('user')), h('h1', { text: title }), h('p', { text: text }), action || null));
 }
@@ -57,8 +46,6 @@ function card(p, chat, kit) {
   const streak = mine ? mine.days : st;
   const best = mine ? bestBadge(mine.badges) : null;
   const chips = [
-    p.title ? h('span', { class: 'pf-chip' }, icon('crown'), p.title) : null,
-    h('span', { class: 'pf-chip' }, icon('bolt'), 'Level ' + num(p.level)),
     streak > 0 ? h('span', { class: 'pf-chip streak' }, icon('flame'), `${streak}-day streak`) : null,
     best && !(chat && kit) ? h('span', { class: 'pf-chip streak' }, best.label) : null,
     since ? h('span', { class: 'pf-chip' }, icon('calendar'), 'Since ' + new Date(since).toLocaleDateString([], { month: 'short', year: 'numeric' })) : null,
@@ -82,24 +69,6 @@ async function copyLink() {
 }
 
 // ---------- the sections (right) ----------
-function careerSec(p) {
-  const c = p.career || {};
-  const m = num(c.matches), w = num(c.wins);
-  const rate = m ? Math.round((w / m) * 100) + '%' : '-';
-  return sec('Bing Ball career', 'ball',
-    h('div', { class: 'pf-grid' },
-      stat('Matches', fmt(m)), stat('Wins', fmt(w), true), stat('Win rate', rate), stat('Goals', fmt(c.goals), true),
-      stat('Assists', fmt(c.assists)), stat('Saves', fmt(c.saves)), stat('Steals', fmt(c.steals)), stat('MVPs', fmt(c.mvps), true)),
-    h('div', { class: 'pf-ranks' }, RANKED_MODES.map((q) => {
-      const r = p.ranked && p.ranked[q];
-      return h('div', { class: 'pf-rank' }, h('small', { text: 'Ranked ' + q }),
-        r && r.n ? h('b', { text: fmt(r.r) }) : h('b', { text: '-' }),
-        r && r.n ? tierChip(r.tier) : tierChip(null),
-        h('span', { text: r && r.n ? `${num(r.w)}W ${num(r.l)}L${r.pos ? ` · #${r.pos} of ${num(r.of)}` : ''}` : 'No ranked games yet' }));
-    })),
-    Array.isArray(p.styles) && p.styles.length ? h('div', { class: 'pf-chips', style: 'margin-top:12px' },
-      p.styles.map((s, i) => h('span', { class: 'pf-chip' }, icon(i ? 'games' : 'star'), `${styleName(s.style)} · ${fmt(s.matches)} matches`))) : null);
-}
 function meSecs() {
   const m = getMeta(), play = m.play || {};
   const fav = m.favs.find((id) => GAMES.some((g) => g.id === id));
@@ -116,9 +85,7 @@ function meSecs() {
       stat('Played', fmtTime(total), true),
       favGame ? stat('Favorite', favGame.title) : null,
       s.cc ? stat('Close Call best', fmt(s.cc.best)) : null,
-      s.cc ? stat('Cars owned', fmt(s.cc.cars)) : null,
-      s.hx ? stat('horror.exe wins', fmt(s.hx.wins)) : null,
-      s.hx ? stat('Escapes', fmt(s.hx.escapes)) : null));
+      s.cc ? stat('Cars owned', fmt(s.cc.cars)) : null));
   const trophies = sec('Trophies', 'trophy', h('p', { class: 'pf-empty', text: 'Counting...' }));
   if (offTrophies) offTrophies();
   offTrophies = onTrophies(({ results }) => {
@@ -143,11 +110,11 @@ async function load() {
   if (!validName(target)) return missing('No such player', 'Player names are 3 to 16 letters, numbers or _.');
   document.title = target + ' · Free Period';
   let p;
-  const slow = setTimeout(() => { if (my === seq) root.querySelector('.pf') && root.prepend(h('p', { class: 'page-note' }, icon('clock'), 'Waking up the Bing Ball server. The first answer can take a minute.')); }, 5000);
+  const slow = setTimeout(() => { if (my === seq) root.querySelector('.pf') && root.prepend(h('p', { class: 'page-note' }, icon('clock'), 'Loading the profile. The first request can take a minute.')); }, 5000);
   try { p = await careerCard(target, { timeout: 75000 }); } catch {
     clearTimeout(slow);
     if (my !== seq) return;
-    return missing('Can’t reach Bing Ball', 'The server may be asleep. Try again in a minute.', h('button', { type: 'button', class: 'fp-btn', onclick: () => { root.replaceChildren(h('div', { class: 'pf' }, h('div', { class: 'pf-skel' }), h('div', { class: 'pf-skel' }))); load(); } }, 'Try again'));
+    return missing('Can’t reach Free Period', 'The server may be asleep. Try again in a minute.', h('button', { type: 'button', class: 'fp-btn', onclick: () => { root.replaceChildren(h('div', { class: 'pf' }, h('div', { class: 'pf-skel' }), h('div', { class: 'pf-skel' }))); load(); } }, 'Try again'));
   }
   clearTimeout(slow);
   if (my !== seq) return;
@@ -155,8 +122,14 @@ async function load() {
   target = p.name;
   document.title = p.name + ' · Free Period';
   const draw = (chat, kit) => {
-    const side = h('div', { class: 'pf-side' }, careerSec(p), ...(isMe() ? meSecs() : []));
-    root.replaceChildren(h('div', { class: 'pf' }, card(p, chat, kit), side));
+    const stats = chat && chat.game_stats;
+    const sections = isMe() ? meSecs() : [];
+    if (!isMe() && stats && stats.cc) {
+      sections.push(sec('Close Call', 'car', h('div', { class: 'pf-grid' },
+        stat('Cars owned', fmt(stats.cc.cars)), stat('Cash', fmt(stats.cc.cash), true))));
+    }
+    const side = sections.length ? h('div', { class: 'pf-side' }, ...sections) : null;
+    root.replaceChildren(h('div', { class: 'pf', style: side ? null : 'grid-template-columns:minmax(0,380px);justify-content:center' }, card(p, chat, kit), side));
   };
   draw(null, null);
   // the chat profile (members only, decided by the database); the page is already up without it

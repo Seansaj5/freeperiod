@@ -294,7 +294,7 @@ function fakeClient() {
   const client = {
     supabaseUrl: 'https://proj.supabase.co', supabaseKey: 'pub-key',
     auth: { getSession: async () => ({ data: { session: { access_token: 'tok-1' } } }) },
-    rpc: async (fn, args) => { calls.push([fn, args]); return { data: fn === 'set_activity' ? true : fn === 'friends_playing' ? [{ user_id: 'u2', game: 'bing-ball', room: null, playing_secs: 5 }] : null, error: null }; },
+    rpc: async (fn, args) => { calls.push([fn, args]); return { data: fn === 'set_activity' ? true : fn === 'friends_playing' ? [{ user_id: 'u2', game: 'close-call', room: null, playing_secs: 5 }, { user_id: 'u3', game: 'bing-ball' }, { user_id: 'u4', game: 'horror-exe' }] : null, error: null }; },
     from: (t) => ({ select: () => ({ in: async (col, ids) => { calls.push(['from', t, col, ids]); return { data: ids.map((id) => ({ id, username: 'x' + id })), error: null }; } }) }),
   };
   globalThis.fetch = (url, opts) => { fetches.push([url, opts]); return Promise.resolve({ ok: true }); };
@@ -306,10 +306,10 @@ test('data: setActivity checks the game and room first, sends upper-case codes, 
   data._inject({ client, me: () => ({ id: 'u1', username: 'me' }) });
   assert.equal((await data.setActivity('close-call', ' abcd ')), true);
   assert.deepEqual(calls.at(-1), ['set_activity', { game: 'close-call', room: 'ABCD' }]);
-  await data.setActivity('bing-ball');
-  assert.deepEqual(calls.at(-1), ['set_activity', { game: 'bing-ball', room: null }]);
+  await data.setActivity('close-call');
+  assert.deepEqual(calls.at(-1), ['set_activity', { game: 'close-call', room: null }]);
   const n = calls.length;
-  for (const [g, r, field] of [['minecraft', null, 'game'], ['close-call', 'AB', 'room'], ['close-call', '<x>', 'room']]) {
+  for (const [g, r, field] of [['bing-ball', null, 'game'], ['horror-exe', null, 'game'], ['minecraft', null, 'game'], ['close-call', 'AB', 'room'], ['close-call', '<x>', 'room']]) {
     const e = await data.setActivity(g, r).then(() => null, (x) => x);
     assert.equal(e && e.code, 'not_allowed');
     assert.equal(e.detail, field);
@@ -320,7 +320,7 @@ test('data: setActivity checks the game and room first, sends upper-case codes, 
 test('data: clearActivityOnExit sends one keepalive POST with the last heartbeat\'s token, then nothing', async () => {
   const { client, fetches } = fakeClient();
   data._inject({ client, me: () => ({ id: 'u1', username: 'me' }) });
-  await data.setActivity('horror-exe', 'WXYZ');
+  await data.setActivity('close-call', 'WXYZ');
   assert.equal(data.clearActivityOnExit(), true);
   assert.equal(fetches.length, 1);
   const [url, opts] = fetches[0];
@@ -337,7 +337,7 @@ test('data: friendsPlaying joins each row to its profile (one profiles query)', 
   const { client, calls } = fakeClient();
   data._inject({ client, me: () => ({ id: 'u1', username: 'me' }) });
   const rows = await data.friendsPlaying();
-  assert.deepEqual(rows.map((r) => [r.user_id, r.game, r.profile.username]), [['u2', 'bing-ball', 'xu2']]);
+  assert.deepEqual(rows.map((r) => [r.user_id, r.game, r.profile.username]), [['u2', 'close-call', 'xu2']]);
   assert.deepEqual(calls.slice(-2), [['friends_playing', undefined], ['from', 'profiles', 'id', ['u2']]]);
 });
 

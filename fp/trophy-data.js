@@ -1,12 +1,12 @@
 // Trophies on the page: gathers the facts (fp/trophies.js reads them), keeps each account's record on this device
 // (fp.trophies: which trophies are won, so a toast plays only once per account), celebrates new ones, and draws the
-// home teaser. Facts arrive in steps (this device at once, then the streak, the Bing Ball career card and chat), and
+// home teaser. Facts arrive in steps (this device at once, then the streak and chat), and
 // each step re-evaluates.
 import * as store from './store.js';
 import * as session from './session.js';
 import { getMeta, pullMerge } from './meta.js';
 import { peekStreak, onStreak, checkin } from './streak.js';
-import { careerCard, careerFacts, saveFacts } from './profile.js';
+import { saveFacts } from './profile.js';
 import { CHAT } from './chat/config.js';
 import { evaluate, mergeRecord, progressText, TROPHIES } from './trophies.js';
 import { h } from './ui.js';
@@ -25,16 +25,16 @@ function putRecord(rec, user = session.userKey()) { const all = records(); all[u
 export function clearUnseen() { const r = getRecord(); if (r && r.unseen) { r.unseen = 0; putRecord(r); } setTrophyDot(false); }
 
 // ---------- facts ----------
-const facts = { chat: null, bb: null };
+const facts = { chat: null };
 let factsFor = null;
 let localReady = true;      // false while a signed-in page waits for the account's favorites / play time (pullMerge)
 function localFacts() {
-  const m = getMeta(), s = saveFacts(), st = peekStreak();
+  const m = getMeta(), s = saveFacts(), st = peekStreak(), ids = games();
   return {
-    games: games(), play: m.play || {}, favs: m.favs || [], recent: m.recent || {}, times: Object.values(m.recent || {}),
-    cc: s.cc, hx: s.hx, signedIn: !!session.getToken(),
+    games: ids, play: m.play, favs: m.favs.filter((id) => ids.includes(id)), recent: m.recent, times: ids.map((id) => m.recent[id]),
+    cc: s.cc, signedIn: !!session.getToken(),
     streak: st ? { days: st.days, best: st.best } : null,
-    bb: facts.bb, chat: facts.chat, localReady,
+    chat: facts.chat, localReady,
   };
 }
 
@@ -77,7 +77,7 @@ let last = null;
 export function onTrophies(fn) { listeners.add(fn); if (last) fn(last); return () => listeners.delete(fn); }
 export function refresh({ celebrateNew = true } = {}) {
   const user = session.userKey();
-  if (factsFor !== user) { facts.bb = null; facts.chat = null; factsFor = user; localReady = !session.getToken(); }
+  if (factsFor !== user) { facts.chat = null; factsFor = user; localReady = !session.getToken(); }
   const f = localFacts();
   const before = getRecord(user);
   const results = evaluate(f, before && before.got);
@@ -91,17 +91,6 @@ export function refresh({ celebrateNew = true } = {}) {
   return last;
 }
 
-async function loadCareer() {
-  const u = session.getUser();
-  if (!u || !session.getToken()) return;
-  const me = session.userKey();
-  try {
-    const card = await careerCard(u.username, { timeout: 75000 });
-    if (session.userKey() !== me) return;
-    facts.bb = careerFacts(card);
-    refresh();
-  } catch { /* asleep: the Bing Ball trophies wait for the next visit */ }
-}
 function watchChat() {
   if (!CHAT || !CHAT.url || !CHAT.key) return;
   Promise.all([import('./chat/client.js')]).then(([client]) => {
@@ -118,7 +107,7 @@ function watchChat() {
 /** The signed-in account's favorites / play time are in (the home page calls this after its own pull). */
 export function metaSettled() { localReady = true; refresh(); }
 
-/** Starts trophies on a page: evaluates now, then again as the streak, career card, chat and sign-in arrive. */
+/** Starts trophies on a page: evaluates now, then again as the streak, chat and sign-in arrive. */
 export function startTrophies({ sync = true } = {}) {
   refresh();
   // pages other than home: bring this account's favorites / play time down and ask for today's streak (both cheap and
@@ -129,11 +118,10 @@ export function startTrophies({ sync = true } = {}) {
   }
   onStreak(() => refresh());
   session.onChange(() => {
-    refresh(); loadCareer();
+    refresh();
     if (sync && session.getToken()) pullMerge().then(metaSettled, metaSettled);
   });
-  addEventListener('storage', (e) => { if (e.key === 'fp.meta' || e.key === 'closecall.v1' || e.key === 'horrorexe.v1') refresh(); });
-  loadCareer();
+  addEventListener('storage', (e) => { if (e.key === 'fp.meta' || e.key === 'closecall.v1') refresh(); });
   watchChat();
 }
 

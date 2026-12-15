@@ -7,10 +7,10 @@
    Decorations (backgrounds, glass, bubbles, stars) come later and live under [data-theme="x"] selectors. */
 
 :root[data-theme="neon"], [data-theme="neon"] {
-  --bg: #05070c; --bg-2: #0a1220; --panel: #0c111c; --panel-2: #131a2a;
+  --bg: #080811; --bg-2: #100f1d; --panel: #12121f; --panel-2: #1c1b30;
   --line: rgba(255, 255, 255, 0.08); --line-2: rgba(255, 255, 255, 0.15);
-  --text: #eef2ff; --soft: #c3cbe0; --muted: #8b94ad;
-  --lime: #c6ff3d; --lime-rgb: 198 255 61; --cyan: #3de0ff; --cyan-rgb: 61 224 255;
+  --text: #f6f5ff; --soft: #d1cfe3; --muted: #a8a6bf;
+  --lime: #b6a1ff; --lime-rgb: 182 161 255; --cyan: #8bbaff; --cyan-rgb: 139 186 255;
   --lime-hi: color-mix(in srgb, var(--lime) 72%, #fff); --lime-lo: color-mix(in srgb, var(--lime) 80%, var(--cyan));
   --card: linear-gradient(180deg, #0f1522, #0a0e17);
   --radius: 20px; --shadow: 0 12px 40px -24px #000;

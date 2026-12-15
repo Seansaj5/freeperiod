@@ -22,7 +22,7 @@ export function openAuthSheet(startTab = 'login') {
   const tabs = h('div', { class: 'fp-tabs', role: 'tablist' });
   const form = h('form', { class: 'fp-form', novalidate: true });
   sheet.body.append(
-    h('p', { class: 'fp-note', text: 'Your Bing Ball account works here too, and it keeps your favorites, play time and saves.' }),
+    h('p', { class: 'fp-note', text: 'Sign in to keep your favorites, play time and saves across devices.' }),
     tabs, form);
 
   function draw() {
@@ -280,6 +280,7 @@ export function mountAccount(el, { live = !!(document.body && document.body.clas
         ready && p ? item('edit', 'Edit profile', { onClick: openEditor }) : null,
         ready && p ? item('smile', p.status_text || p.status_emoji ? 'Change status' : 'Set a status', { onClick: drawStatus }) : null,
         chatConfigured() && chat.state !== 'off' ? item('chat', 'Messages', { href: 'chat.html', extra: unread ? h('span', { class: 'fp-me-count', 'aria-label': chat.unread + ' unread direct messages', text: unread }) : null }) : null,
+        ['owner', 'admin'].includes(user.role) ? item('star', 'Game archive', { href: 'archives.html' }) : null,
         user.role === 'owner' ? item('inbox', 'Inbox', { onClick: () => { closeCard({ focus: false }); openInbox(); } }) : null,
         h('div', { class: 'fp-me-sep', role: 'separator' }),
         themeRow(),

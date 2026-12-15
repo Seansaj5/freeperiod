@@ -177,21 +177,6 @@ export function nameEl(p, tag = 'span', cls = 'cx-name', { plain = false } = {})
   return el;
 }
 
-// Small badge next to a name in messages: the Bing Ball rank tier (owner/mod: roleMark; bot: the BOT tag). Every other
-// badge is card-only (badgePills), so chat lines stay compact.
-export function badgeMarks(p) {
-  const ids = badgesFor(p || {}).filter((id) => id.startsWith('bb:'));
-  if (!ids.length) return null;
-  const box = h('span', { class: 'cx-badges' });
-  for (const id of ids) {
-    const info = badgeInfo(id);
-    if (!info) continue;
-    const lv = p.game_stats && p.game_stats.bb && Number(p.game_stats.bb.level);
-    const label = 'Bing Ball ' + info.label + (lv > 0 ? ' · Level ' + Math.floor(lv) : '');
-    box.append(h('span', { class: 'cx-bdg rank', title: label, role: 'img', 'aria-label': label, style: '--bc:' + info.color, text: info.label }));
-  }
-  return box.childElementCount ? box : null;
-}
 // The profile card's badge row (Discord-style): one icon per badge, in badgesFor order. Each is a button only so it can
 // be focused and tapped: hover, focus or a tap shows its tooltip (title + "since" line); the aria-label says the same.
 export function badgePills(p) {

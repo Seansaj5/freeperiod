@@ -12,18 +12,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Free Period" />
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon.svg?v=wave1" type="image/svg+xml" />
   <link rel="preload" href="assets/fonts/bungee.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="ui.css" />
   <link rel="stylesheet" href="chat.css" />
   <link rel="stylesheet" href="fp/chat/flair.css" />
-  <link rel="stylesheet" href="themes.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" />
-  <script src="fp/theme-boot.js"></script>
+  <link rel="stylesheet" href="themes.css?v=wave1" />
+  <script src="fp/theme-boot.js?v=wave1"></script>
+  <link rel="stylesheet" href="ribbon.css?v=wave1" />
 </head>
 <body class="chat-page">
   <div class="sky" aria-hidden="true">
@@ -33,13 +31,8 @@
 
   <header class="cx-top">
     <a class="logo" href="./" aria-label="Free Period home">
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <g class="bell" fill="none" stroke="#c6ff3d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 42h28l-3.5-5V27a10.5 10.5 0 0 0-21 0v10z" /><path d="M28 48a4.5 4.5 0 0 0 8 0" /><path d="M32 12v4" />
-        </g>
-        <circle cx="47" cy="17" r="6" fill="#3de0ff" />
-      </svg>
-      <span class="wordmark">FREE <b>PERIOD</b></span>
+      <img class="fp-mark" src="favicon.svg?v=wave1" width="48" height="36" alt="" />
+        <span class="wordmark">Free <b>Period</b></span>
     </a>
     <span class="cx-top-sep" aria-hidden="true"></span>
     <span class="cx-top-title">Messages</span>
@@ -52,7 +45,7 @@
 
   <main id="chat" class="cx-host"></main>
 
-  <script src="games.js"></script>
-  <script type="module" src="fp/chat/page.js"></script>
+  <script src="games.js?v=wave1"></script>
+  <script type="module" src="fp/chat/page.js?v=wave1"></script>
 </body>
 </html>

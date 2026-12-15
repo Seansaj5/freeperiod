@@ -1,4 +1,4 @@
-// M4/M5: profile stats read from the games' own saves; horror.exe in the suggest bar and the inbox.
+// Profile stats and suggestion routing for the active catalog.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -20,23 +20,18 @@ test('M4: Close Call shows how many cars are owned, with no fixed total', () => 
   assert.equal(profile.closeCall(), null);
 });
 
-test('M5: horror.exe section from horrorexe.v1 (rounds, wins, escapes) plus its play time', () => {
-  localStorage.setItem('horrorexe.v1', JSON.stringify({ name: 'x', stats: { rounds: 12, wins: 5, escapes: 3, shards: 40, downs: 2 } }));
-  localStorage.setItem('fp.meta', JSON.stringify({ favs: [], recent: {}, play: { 'horror-exe': 600 }, at: 0 }));
-  const hx = profile.horrorExe();
-  assert.equal(hx.rounds, '12');
-  assert.equal(hx.wins, '5');
-  assert.equal(hx.escapes, '3');
-  assert.equal(hx.played, '10m');
-  localStorage.setItem('horrorexe.v1', JSON.stringify({ name: 'x' })); // no rounds played yet
-  assert.equal(profile.horrorExe().rounds, null);
-  localStorage.setItem('horrorexe.v1', 'not json');
-  assert.equal(profile.horrorExe(), null);
+test('profile stats skip archived saves without changing their contents', () => {
+  const raw = JSON.stringify({ stats: { rounds: 12, wins: 5 } });
+  localStorage.setItem('horrorexe.v1', raw);
+  assert.deepEqual(profile.saveFacts(), { cc: null });
+  assert.equal(localStorage.getItem('horrorexe.v1'), raw);
 });
 
-test('M5: horror.exe is a suggest choice and an inbox label', async () => {
-  const { ABOUT } = await import('../fp/suggest.js');
+test('feedback lists current games and uses supported server categories', async () => {
+  const { ABOUT, suggestionBody } = await import('../fp/suggest.js');
   const { LABELS } = await import('../fp/inbox.js');
-  assert.ok(ABOUT.some(([label, key]) => key === 'fp-horrorexe' && label === 'horror.exe'));
-  assert.equal(LABELS['fp-horrorexe'], 'horror.exe');
+  assert.deepEqual(ABOUT.map(([name]) => name), ['Free Period', 'Close Call', 'Nova Party', 'New game idea']);
+  assert.deepEqual(suggestionBody('fp-novaparty', 'more rounds'), { category: 'fp-site', text: '[Nova Party] more rounds' });
+  assert.deepEqual(suggestionBody('fp-closecall', 'more cars'), { category: 'fp-closecall', text: 'more cars' });
+  assert.equal(LABELS['fp-horrorexe'], 'Archived game');
 });

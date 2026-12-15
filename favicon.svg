@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#06080e"/><g fill="none" stroke="#c6ff3d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 42h28l-3.5-5V27a10.5 10.5 0 0 0-21 0v10z"/><path d="M28 48a4.5 4.5 0 0 0 8 0"/><path d="M32 12v4"/></g><circle cx="47" cy="17" r="6" fill="#3de0ff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 54">
+  <defs><linearGradient id="spectrum" x2="1" y2=".7">
+    <stop stop-color="#83beff"/><stop offset=".45" stop-color="#9277ff"/><stop offset="1" stop-color="#eb94ff"/>
+  </linearGradient></defs>
+  <path fill="url(#spectrum)" d="M15 5H43L39.5 15H22L19.7 21.5H34L30.6 31H16.4L10.5 48H0ZM46 5h12q17 0 12 15-4.7 14-18.7 14H46l-5 14H30.4l8.2-23.5H52q6.1 0 7.4-5.8Q60.7 15 56 15H42.5Z"/>
+</svg>

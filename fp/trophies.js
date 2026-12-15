@@ -1,8 +1,8 @@
 // Free Period trophies: the list and the rules (pure: no DOM, no storage; tested in tests/trophies.test.mjs).
 // Each rule reads `facts` (gathered by fp/trophy-data.js from data the hub already has) and returns { have, need }.
-// A fact that is null is unknown (logged out, Bing Ball asleep, chat off): its trophies stay as they were.
+// A fact that is null is unknown (logged out, chat off): its trophies stay as they were.
 //   src  where the facts come from: 'local' (this device: play time, favorites, saves), 'account' (signed in),
-//        'streak' (the daily streak), 'bb' (the Bing Ball career card), 'chat' (a chat profile)
+//        'streak' (the daily streak), 'chat' (a chat profile)
 //   tier bronze / silver / gold: the medal's color
 
 const HOUR = 3600;
@@ -52,25 +52,11 @@ export const TROPHIES = Object.freeze([
     rule: (f) => (f.streak ? { have: Math.max(n0(f.streak.days), n0(f.streak.best)), need: 30 } : null) },
   { id: 'chatterbox', group: 'Free Period', title: 'Chatterbox', desc: 'Join chat in Messages and get a chat profile.', icon: 'chat', tier: 'bronze', src: 'chat',
     rule: (f) => (f.chat == null ? null : { have: f.chat ? 1 : 0, need: 1 }) },
-  // ---- Bing Ball (the public career card) ----
-  { id: 'bb-win', group: 'Bing Ball', game: 'bing-ball', title: 'First Win', desc: 'Win a Bing Ball match.', icon: 'ball', tier: 'bronze', src: 'bb',
-    rule: (f) => (f.bb ? { have: Math.min(1, n0(f.bb.wins)), need: 1 } : null) },
-  { id: 'bb-goals', group: 'Bing Ball', game: 'bing-ball', title: 'Sharpshooter', desc: 'Score 50 goals in Bing Ball.', icon: 'target', tier: 'silver', src: 'bb',
-    rule: (f) => (f.bb ? { have: n0(f.bb.goals), need: 50 } : null) },
-  { id: 'bb-mvp', group: 'Bing Ball', game: 'bing-ball', title: 'MVP', desc: 'Be the MVP of a Bing Ball match.', icon: 'medal', tier: 'silver', src: 'bb',
-    rule: (f) => (f.bb ? { have: Math.min(1, n0(f.bb.mvps)), need: 1 } : null) },
-  { id: 'bb-level', group: 'Bing Ball', game: 'bing-ball', title: 'Level 10', desc: 'Reach level 10 in Bing Ball.', icon: 'bolt', tier: 'gold', src: 'bb',
-    rule: (f) => (f.bb ? { have: n0(f.bb.level), need: 10 } : null) },
   // ---- Close Call (this device's save) ----
   { id: 'cc-speed', group: 'Close Call', game: 'close-call', title: 'Speed Demon', desc: 'Bank a 25,000-point run in Close Call.', icon: 'bolt', tier: 'silver', src: 'local',
     rule: (f) => ({ have: f.cc ? n0(f.cc.best) : 0, need: 25000 }) },
   { id: 'cc-garage', group: 'Close Call', game: 'close-call', title: 'Garage Goals', desc: 'Own 5 cars in Close Call.', icon: 'car', tier: 'gold', src: 'local',
     rule: (f) => ({ have: f.cc ? n0(f.cc.cars) : 0, need: 5 }) },
-  // ---- horror.exe (this device's save) ----
-  { id: 'hx-survivor', group: 'horror.exe', game: 'horror-exe', title: 'Survivor', desc: 'Win a round of horror.exe.', icon: 'ghost', tier: 'bronze', src: 'local',
-    rule: (f) => ({ have: f.hx ? Math.min(1, n0(f.hx.wins)) : 0, need: 1 }) },
-  { id: 'hx-escape', group: 'horror.exe', game: 'horror-exe', title: 'Escape Artist', desc: 'Escape 5 times in horror.exe.', icon: 'door', tier: 'silver', src: 'local',
-    rule: (f) => ({ have: f.hx ? n0(f.hx.escapes) : 0, need: 5 }) },
 ].map(Object.freeze));
 
 export const titleOf = (t, facts = {}) => (typeof t.title === 'function' ? t.title(facts) : t.title);
@@ -101,7 +87,6 @@ export function sourcesIn(facts = {}) {
   const out = new Set(facts.localReady === false ? [] : ['local']);
   if (facts.signedIn != null) out.add('account');
   if (facts.streak) out.add('streak');
-  if (facts.bb) out.add('bb');
   if (facts.chat != null) out.add('chat');
   return out;
 }
@@ -113,6 +98,7 @@ export function sourcesIn(facts = {}) {
  * toast each). Pure: tested.
  */
 export function mergeRecord(record, results, facts = {}, now = Date.now()) {
+  // Carry forward all earned IDs and dates, including trophies no longer in the public catalog.
   const rec = { got: { ...((record && record.got) || {}) }, src: { ...((record && record.src) || {}) }, unseen: n0(record && record.unseen) };
   const srcNow = sourcesIn(facts);
   const fresh = [], quiet = [];

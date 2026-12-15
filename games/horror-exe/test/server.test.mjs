@@ -1,4 +1,4 @@
-// The multiplayer server with a fake account server: signed-in names, the owner's admin tools, guests can't pose as the owner.
+// Test archive admission and owner-only commands with local accounts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -8,8 +8,13 @@ import { OBJ, ZONES, supportAt, terrainH } from '../shared/map.js';
 import { TASK_MIN } from '../shared/rules.js';
 const WebSocket = createRequire(new URL('../server/package.json', import.meta.url))('ws');
 
-const USERS = { 'tok-owner-123': { username: 'Saj', role: 'owner' }, 'tok-player-123': { username: 'Kid42', role: 'player' } };
-const PORT = 8800 + Math.floor(Math.random() * 90), API_PORT = PORT + 100;
+const USERS = new Map([
+  ['Bearer tok-owner-123', { username: 'Saj', role: 'owner' }],
+  ['Bearer tok-admin-123', { username: 'Kid42', role: 'admin' }],
+  ['Bearer tok-second-123', { username: 'Alex', role: 'admin' }],
+  ['Bearer tok-player-123', { username: 'Player', role: 'player' }],
+]);
+let PORT;
 
 function client(hello) {
   return new Promise((resolve, reject) => {
@@ -28,59 +33,68 @@ function client(hello) {
       if (m.t === 'err') { c.err = m.msg; resolve(c); return; }
       if (c.wait && c.wait.t === m.t) { const w = c.wait; c.wait = null; w.res(m); } else c.msgs.push(m);
     });
-    ws.on('close', () => { c.closed = true; if (c.wait && c.wait.t === 'close') c.wait.res({}); });
+    ws.on('close', (code, reason) => {
+      c.closed = { code, reason: reason.toString() };
+      resolve(c);
+    });
     ws.on('error', reject);
   });
 }
 const lastLobby = async (c) => { await new Promise((r) => setTimeout(r, 250)); const l = c.msgs.filter((m) => m.t === 'lobby').pop(); c.msgs = c.msgs.filter((m) => m.t !== 'lobby'); return l; };
 
-test('server: accounts, owner names and admin tools', async (t) => {
+test('server: accounts, owner names and admin tools', { timeout: 30000 }, async (t) => {
   const api = http.createServer((req, res) => {
-    const u = USERS[(req.headers.authorization || '').replace('Bearer ', '')];
+    if (req.url !== '/api/fp/archive/identity') return res.writeHead(404).end();
+    const u = USERS.get(req.headers.authorization);
     res.writeHead(u ? 200 : 401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(u ? { user: u } : { error: 'Not logged in' }));
-  }).listen(API_PORT);
-  const srv = spawn(process.execPath, ['server/index.js'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), ACCOUNTS_API: `http://localhost:${API_PORT}` }, stdio: ['ignore', 'pipe', 'inherit'] });
+  });
+  await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
+  const API_PORT = api.address().port;
+  const probe = http.createServer();
+  await new Promise((resolve) => probe.listen(0, resolve));
+  PORT = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+  const srv = spawn(process.execPath, ['server/index.js'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), OWNER_USERNAMES: 'Kid42', ACCOUNTS_API: `http://127.0.0.1:${API_PORT}` }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => { srv.kill(); api.close(); });
   await new Promise((r) => srv.stdout.once('data', r));
 
-  // a guest can't call themselves Saj
-  const fake = await client({ mode: 'create', name: 'Saj' });
-  assert.equal(fake.welcome.players[0].name, 'Player');
-  // a wrong token stays a guest, and admin commands do nothing
-  fake.send({ t: 'admin', c: 'ann', text: 'hi' });
-  await assert.rejects(fake.next('ann', 400));
-  fake.ws.close();
+  for (const token of [undefined, 'tok-invalid-123', 'tok-player-123']) {
+    const denied = await client({ mode: 'create', name: 'Saj', token });
+    assert.equal(denied.welcome, null);
+    assert.deepEqual(denied.closed, { code: 1008, reason: 'Archive access required' });
+    assert.deepEqual(denied.msgs, []);
+  }
 
   // the owner: named after the account, told they're the owner, everything unlocked
   const own = await client({ mode: 'create', name: 'whatever', token: 'tok-owner-123' });
   const a = await own.next('acct');
   assert.deepEqual(a, { t: 'acct', username: 'Saj', own: true });
   const code = own.welcome.code;
-  const kid = await client({ mode: 'join', code, name: 'Saj', token: 'tok-player-123' });
+  const kid = await client({ mode: 'join', code, name: 'Saj', token: 'tok-admin-123' });
   assert.equal((await kid.next('acct')).own, false);
-  const guest = await client({ mode: 'join', code, name: 'Guesty' });
+  const alex = await client({ mode: 'join', code, name: 'Other', token: 'tok-second-123' });
   const l = await lastLobby(own);
   const names = Object.fromEntries(l.players.map((p) => [p.name, p]));
   assert.equal(names.Saj.own, 1); assert.equal(names.Saj.acct, 1); assert.deepEqual(names.Saj.unlock, { q: true, awaken: true });
   assert.equal(names.Kid42.own, 0); assert.equal(names.Kid42.acct, 1);
-  assert.equal(names.Guesty.acct, 0);
+  assert.equal(names.Alex.acct, 1);
   // a signed-in player can't rename themselves
   kid.send({ t: 'pick', name: 'Saj' });
   assert.ok((await lastLobby(own)).players.some((p) => p.name === 'Kid42'));
   // a non-owner's admin commands are ignored
-  kid.send({ t: 'admin', c: 'kick', id: guest.welcome.id });
+  kid.send({ t: 'admin', c: 'kick', id: alex.welcome.id });
   await new Promise((r) => setTimeout(r, 200));
-  assert.ok(!guest.closed);
+  assert.ok(!alex.closed);
 
   // announcements reach everyone
   own.send({ t: 'admin', c: 'ann', text: '<b>hello</b> everyone' });
-  assert.equal((await guest.next('ann')).text, 'bhello/b everyone');
-  // kick: the guest is told, disconnected, and can't come back with the same name
-  own.send({ t: 'admin', c: 'kick', id: guest.welcome.id });
-  await guest.next('kicked');
-  assert.equal((await own.next('adm')).msg, 'Kicked Guesty');
-  const again = await client({ mode: 'join', code, name: 'Guesty' });
-  assert.match(again.err, /kicked/);
+  assert.equal((await alex.next('ann')).text, 'bhello/b everyone');
+  // kick: Alex is told, disconnected, and can't come back with a different name
+  own.send({ t: 'admin', c: 'kick', id: alex.welcome.id });
+  await alex.next('kicked');
+  assert.equal((await own.next('adm')).msg, 'Kicked Alex');
+  const again = await client({ mode: 'join', code, name: 'Changed', token: 'tok-second-123' });
+  assert.deepEqual(again.closed, { code: 1008, reason: 'Kicked' });
   // pick the kid as EXE, start now
   own.send({ t: 'admin', c: 'exe', id: kid.welcome.id });
   assert.match((await own.next('adm')).msg, /Kid42 will be EXE/);

@@ -105,23 +105,23 @@ test('nameStyle: glow adds a soft text shadow in the name color', () => {
   assert.equal(g.filter, 'drop-shadow(0 0 5px rgba(198, 255, 61, 0.55)) drop-shadow(0 0 9px rgba(61, 224, 255, 0.35))');
 });
 
-test('badgesFor: order is owner / mod, bot, early, granted, Bing Ball tier, streak', () => {
+test('badgesFor: order is owner / mod, bot, early, granted, streak (legacy ranks hidden)', () => {
   const all = { id: 'u1', role: 'owner', is_mod: true, early_member: true, granted_badges: ['og', 'vip', 'bug-hunter'],
     game_stats: { bb: { level: 40, tier: 'egoist' }, badges: ['streak-7', 'streak-30', 'streak-3'] } };
-  assert.deepEqual(badgesFor(all), ['owner', 'bug-hunter', 'vip', 'og', 'bb:egoist', 'streak:30'],
+  assert.deepEqual(badgesFor(all), ['owner', 'bug-hunter', 'vip', 'og', 'streak:30'],
     'the owner is not also a mod, and never an early member (they have the crown)');
   assert.deepEqual(badgesFor({ id: 'u2', role: 'mod', early_member: true, granted_badges: ['helper'], game_stats: { bb: { tier: 'ace' }, badges: ['streak-14'] } }),
-    ['mod', 'early', 'helper', 'bb:ace', 'streak:14']);
+    ['mod', 'early', 'helper', 'streak:14']);
   assert.deepEqual(badgesFor({ id: 'b', role: 'member', is_bot: true, username: 'hallpass', early_member: true, granted_badges: ['helper'] }),
     ['bot', 'helper'], 'a bot is never an early member');
   assert.deepEqual(badgesFor({ id: 'u3', role: 'member', is_mod: true }), ['mod']);
-  assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: 'WORLD CLASS' } } }), ['bb:worldclass'], 'tier names are normalized to keys');
+  assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: 'WORLD CLASS' } } }), [], 'archived ranks stay private');
   assert.deepEqual(badgesFor({ role: 'member' }), []);
   assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: null } } }), []);
   assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: '' } } }), []);
   assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: 'rookie' } } }), [], 'Rookie is unranked: no badge');
   assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: ' ROOKIE ' } } }), []);
-  assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: 'contender' } } }), ['bb:contender']);
+  assert.deepEqual(badgesFor({ role: 'member', game_stats: { bb: { tier: 'contender' } } }), []);
   assert.deepEqual(badgesFor({ role: 'member', game_stats: null }), []);
   assert.deepEqual(badgesFor(null), []);
 });
@@ -199,8 +199,7 @@ test('badgeLabel: a title and a line for every badge, with the "since" date for 
   assert.equal(badgeLabel('owner').title, 'Owner');
   assert.equal(badgeLabel('mod').title, 'Moderator');
   assert.equal(badgeLabel('bot', { username: 'hallpass' }).detail, 'Hallpass, Free Period’s helper bot');
-  assert.deepEqual(badgeLabel('bb:ace', p), { title: 'Bing Ball: Ace', detail: 'Ranked tier · Level 54', text: 'Bing Ball: Ace. Ranked tier · Level 54' });
-  assert.equal(badgeLabel('bb:ace', {}).detail, 'Ranked tier');
+  assert.equal(badgeLabel('bb:ace', p), null);
   assert.equal(badgeLabel('streak:30', p).title, '30-day streak');
   for (const id of GRANTED_BADGES) { const l = badgeLabel(id); assert.ok(l.title && l.detail && l.text.startsWith(l.title), id); }
   assert.equal(badgeLabel('nope'), null);

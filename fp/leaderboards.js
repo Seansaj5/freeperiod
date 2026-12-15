@@ -205,7 +205,7 @@ function skeleton(waking) {
   body.setAttribute('aria-busy', 'true');
   body.replaceChildren(
     waking ? h('div', { class: 'lb-wake', role: 'status' }, h('i', { class: 'dot', 'aria-hidden': 'true' }),
-      h('div', {}, h('strong', { text: 'Bing Ball is waking up…' }), h('span', { text: 'Accounts and leaderboards live on the Bing Ball server, which naps when nobody is playing. The first answer can take up to a minute.' }))) : null,
+      h('div', {}, h('strong', { text: 'Loading leaderboards…' }), h('span', { text: 'The first request can take up to a minute while the server starts.' }))) : null,
     h('ol', { class: 'lb-podium sk' }, [2, 1, 3].map((p) => h('li', { class: 'lb-pod sk p' + p },
       h('span', { class: 'lb-medal', text: String(p) }), h('span', { class: 'lb-av big blank' }), h('i', { class: 'bar w1' }), h('i', { class: 'bar w2' }), h('span', { class: 'lb-step', 'aria-hidden': 'true' })))),
     h('ol', { class: 'lb-list sk' }, [4, 5, 6, 7, 8, 9].map((p) => h('li', { class: 'lb-row sk' }, h('span', { class: 'lb-pos', text: String(p) }), h('span', { class: 'lb-av blank' }), h('i', { class: 'bar' })))));

@@ -3,8 +3,13 @@ import * as session from './session.js';
 import { call, WAKE_TIMEOUT } from './api.js';
 import { h, toast, errText } from './ui.js';
 
-export const ABOUT = [['Free Period', 'fp-site'], ['Bing Ball', 'fp-bingball'], ['Close Call', 'fp-closecall'], ['horror.exe', 'fp-horrorexe'], ['New game idea', 'fp-newgame']];
+export const ABOUT = [['Free Period', 'fp-site'], ['Close Call', 'fp-closecall'], ['Nova Party', 'fp-novaparty'], ['New game idea', 'fp-newgame']];
 const MIN = 4, MAX = 500;
+// Nova Party has no dedicated server category. Keep its label inside the site feedback limit.
+const prefix = (category) => category === 'fp-novaparty' ? '[Nova Party] ' : '';
+export function suggestionBody(category, text) {
+  return { category: prefix(category) ? 'fp-site' : category, text: prefix(category) + text };
+}
 
 export function mountSuggest(el) {
   let category = ABOUT[0][1];
@@ -18,13 +23,15 @@ export function mountSuggest(el) {
   function drawPicker() {
     picker.replaceChildren(...ABOUT.map(([label, key]) =>
       h('button', { type: 'button', class: 'fp-pick' + (key === category ? ' on' : ''), 'aria-pressed': key === category ? 'true' : 'false',
-        onclick: () => { category = key; drawPicker(); } }, label)));
+        onclick: () => { category = key; drawPicker(); update(); } }, label)));
   }
   function update() {
     const n = text.value.trim().length;
-    count.textContent = `${n}/${MAX}`;
-    count.classList.toggle('bad', n > 0 && n < MIN);
-    send.disabled = n < MIN || n > MAX;
+    const max = MAX - prefix(category).length;
+    text.maxLength = max;
+    count.textContent = `${n}/${max}`;
+    count.classList.toggle('bad', (n > 0 && n < MIN) || n > max);
+    send.disabled = n < MIN || n > max;
   }
   function drawHint() {
     hint.textContent = session.getUser() ? '' : 'Log in to send more than a few.';
@@ -33,12 +40,12 @@ export function mountSuggest(el) {
   const form = h('form', { class: 'fp-suggest', novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
     const t = text.value.trim();
-    if (t.length < MIN || t.length > MAX) return;
+    if (t.length < MIN || t.length + prefix(category).length > MAX) return;
     msg.textContent = '';
     send.disabled = true;
     send.textContent = 'Sending...';
     try {
-      await call('/api/suggest', { body: { category, text: t }, auth: true, timeout: WAKE_TIMEOUT });
+      await call('/api/suggest', { body: suggestionBody(category, t), auth: true, timeout: WAKE_TIMEOUT });
       text.value = '';
       toast('Sent to Sean');
     } catch (ex) {

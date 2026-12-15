@@ -19,21 +19,15 @@ getMap();   // build the island once at startup (~0.1 s), not when the first mat
 
 const rooms = new Map();
 let nextId = 1;
-
-const verified = new Map();
 async function verifyToken(token) {
   if (typeof token !== 'string' || token.length < 8 || token.length > 400) return null;
-  const hit = verified.get(token);
-  if (hit && Date.now() - hit.at < 3600e3) return hit.user;
   try {
-    const r = await fetch(ACCOUNTS_API + '/api/me', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(75000) });
+    const r = await fetch(ACCOUNTS_API + '/api/fp/archive/identity', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(75000) });
     if (!r.ok) return null;
     const d = await r.json();
     const u = d && d.user;
     if (!u || typeof u.username !== 'string') return null;
     const user = { username: u.username.slice(0, 24), role: typeof u.role === 'string' ? u.role : 'player' };
-    if (verified.size > 2000) verified.clear();
-    verified.set(token, { user, at: Date.now() });
     return user;
   } catch { return null; }
 }
@@ -142,16 +136,19 @@ function leave(room, p) {
 }
 
 wss.on('connection', (ws) => {
-  let room = null, me = null;
+  let checking = false, room = null, me = null;
   ws.on('message', async (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'ping') return send(ws, { t: 'pong', c: m.c, now: Date.now() });
-    if (m.t === 'hello' && !me) {
+    if (m.t === 'hello' && !me && !checking) {
+      checking = true;
       const user = m.token ? await verifyToken(m.token) : null;
+      checking = false;
+      if (!user || !['owner', 'admin'].includes(user.role)) return ws.close(1008, 'Archive access required');
       if (ws.readyState !== 1) return;
-      const own = !!(user && (user.role === 'owner' || OWNER_NAMES.has(user.username.toLowerCase())));
+      const own = user.role === 'owner';
       me = { id: nextId++, ws, name: user ? cleanName(user.username) : guestName(m.name), look: cleanLook(m.look), acct: user ? user.username : null, own, playing: false };
       if (m.mode === 'join') {
         const code = String(m.code || '').toUpperCase().slice(0, 4);

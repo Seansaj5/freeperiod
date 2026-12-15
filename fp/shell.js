@@ -10,7 +10,6 @@ import { mountChatButton } from './chat/button.js';
 import { startAmbient } from './ambient.js';
 import { startReveal } from './motion.js';
 import { armSfx, wireSfx } from './sfx.js';
-import { startCursor } from './cursor.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -42,8 +41,8 @@ export function mountShell({ search = 'link' } = {}) {
   applyAccent();
   applyTheme();
   mountThemeButtons();
-  // sounds (silent until the first click/key, then per theme) and the cursor trail (mouse + effects only)
-  armSfx(); wireSfx(); startCursor();
+  // sounds (silent until the first click/key, then per theme)
+  armSfx(); wireSfx();
   mountAccount($('account'));
   mountChatButton($('chat-btn')); // stays hidden (and loads nothing) until chat is set up
   tick();
@@ -65,9 +64,7 @@ export function mountShell({ search = 'link' } = {}) {
   }
   // scroll reveal ([data-reveal]): armed once the page script has drawn its first content (a microtask: no paint in between)
   queueMicrotask(() => { try { startReveal(); } catch { /* everything just stays visible */ } });
-  // the background waits for the page's first paint: it never competes with the poster loading
-  const start = () => startAmbient();
-  if (document.readyState === 'complete') setTimeout(start, 300); else addEventListener('load', () => setTimeout(start, 300), { once: true });
+  requestAnimationFrame(() => startAmbient());
 }
 
 /** The amber dot on the Trophies link (a trophy unlocked since the Trophies page was last opened). */

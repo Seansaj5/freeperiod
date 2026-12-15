@@ -20,21 +20,15 @@ const ADMIN_ROUND = new Set(['god', 'nocd', 'meter', 'tp', 'tasks', 'time', 'wor
 const rooms = new Map();
 let nextId = 1;
 
-// token -> { user, at } (an hour), so rejoining doesn't ask the account server again
-const verified = new Map();
 async function verifyToken(token) {
   if (typeof token !== 'string' || token.length < 8 || token.length > 400) return null;
-  const hit = verified.get(token);
-  if (hit && Date.now() - hit.at < 3600e3) return hit.user;
   try {
-    const r = await fetch(ACCOUNTS_API + '/api/me', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(75000) });
+    const r = await fetch(ACCOUNTS_API + '/api/fp/archive/identity', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(75000) });
     if (!r.ok) return null;
     const d = await r.json();
     const u = d && d.user;
     if (!u || typeof u.username !== 'string') return null;
     const user = { username: u.username.slice(0, 24), role: typeof u.role === 'string' ? u.role : 'player' };
-    if (verified.size > 2000) verified.clear();
-    verified.set(token, { user, at: Date.now() });
     return user;
   } catch { return null; }
 }
@@ -160,19 +154,24 @@ function adminCmd(room, me, m) {
 }
 
 wss.on('connection', (ws) => {
-  let me = null, room = null, budget = 60;
+  let checking = false, me = null, room = null, budget = 60;
   const refill = setInterval(() => { budget = 60; }, 1000);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
 
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     if (--budget < 0) return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (m.t === 'ping') return send(ws, { t: 'pong', c: m.c, now: Date.now() });
 
-    if (m.t === 'hello' && !me) {
+    if (m.t === 'hello' && !me && !checking) {
+      checking = true;
+      const user = await verifyToken(m.token);
+      checking = false;
+      if (ws.readyState !== 1) return;
+      if (!user || !['owner', 'admin'].includes(user.role)) return ws.close(1008, 'Archive access required');
       if (m.mode === 'join') {
         room = rooms.get(String(m.code || '').toUpperCase().trim());
         if (!room) return send(ws, { t: 'err', msg: 'No room with that code.' });
@@ -185,18 +184,12 @@ wss.on('connection', (ws) => {
         room = open.sort((a, b) => (a.state === 'lobby') - (b.state === 'lobby') || a.players.size - b.players.size).pop() || makeRoom(true);
       }
       me = { id: nextId++, ws, name: guestName(m.name), look: sanitizeLook(m.look), char: CHARS[m.char] ? m.char : 'bolt', variant: VARIANTS[m.variant] ? m.variant : 'exe', unlock: cleanUnlock(m.unlock), exeWeight: 1, acct: null, own: false };
-      // signed in: check the account (usually instant; the account server may need a minute to wake up)
-      if (m.token) {
-        const p = me, r = room;
-        verifyToken(m.token).then((user) => {
-          if (!user || ws.readyState !== 1 || r.players.get(p.id) !== p) return;
-          if (r.kicked.has('a:' + user.username.toLowerCase())) { send(ws, { t: 'kicked' }); ws.close(); return; }
-          p.acct = user.username; p.name = cleanName(user.username); p.own = user.role === 'owner';
-          if (p.own) p.unlock = { q: true, awaken: true };
-          send(ws, { t: 'acct', username: p.acct, own: p.own });
-          broadcast(r, lobbyMsg(r));
-        });
-      }
+      if (room.kicked.has('a:' + user.username.toLowerCase())) return ws.close(1008, 'Kicked');
+      me.acct = user.username;
+      me.name = cleanName(user.username);
+      me.own = user.role === 'owner';
+      if (me.own) me.unlock = { q: true, awaken: true };
+      send(ws, { t: 'acct', username: me.acct, own: me.own });
       room.players.set(me.id, me);
       if (!room.host || !room.players.has(room.host)) room.host = me.id;
       if (room.public && room.state === 'lobby') room.startAt = Math.max(room.startAt || Date.now() + QUICK_WAIT, Date.now() + 8000);

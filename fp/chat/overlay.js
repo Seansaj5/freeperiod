@@ -4,6 +4,7 @@
 // While closed, a poll every minute keeps the unread badge and pops up new DMs and @mentions (max one per 3 s), which
 // open the conversation. Voice (voice.js) is not the app's: closing the panel never hangs up, and the button shows a green
 // speaker dot while connected (voice.js is only imported once the app has loaded: a call can only start there).
+import { publicChannel } from './catalog.js';
 import { h } from '../ui.js';
 import { CHAT } from './config.js';
 import { trackKeyboard } from '../viewport.js';
@@ -104,12 +105,18 @@ export function mountChatOverlay(bar) {
     const g = gen;
     try {
       const rows = await M.data.unreadCounts();
+      if (Array.isArray(rows) && rows.some((r) => String(r?.target).startsWith('c:')) && !chanName.size) {
+        const channels = await M.data.listChannels().catch(() => []);
+        if (g !== gen) return;
+        chanName = new Map(channels.filter(publicChannel).map((c) => [Number(c.id), c.name]));
+      }
       if (g !== gen) return;
       let u = 0, m = 0;
       const now = new Map();
       for (const r of Array.isArray(rows) ? rows : []) {
         if (!r || !r.target) continue;
         const dm = String(r.target).startsWith('d:');
+        if (!dm && !chanName.has(targetOf(r.target).channel)) continue;
         const hot = dm ? (r.unread || 0) : (r.mentions || 0); // a DM always counts like a mention
         u += r.unread || 0; m += hot;
         now.set(r.target, hot);
@@ -128,8 +135,6 @@ export function mountChatOverlay(bar) {
       const me = M.client.me();
       const blocked = new Set((bl || []).map((b) => (b && typeof b === 'object' ? b.blocked || b.id : b)));
       if (g !== gen || isOpen || !row || row.deleted || !me || row.author_id === me.id || blocked.has(row.author_id)) return;
-      if (!target.dm && !chanName.size) { try { for (const c of await M.data.listChannels()) chanName.set(c.id, c.name); } catch { /* label falls back */ } }
-      if (g !== gen || isOpen) return;
       const a = row.author || {};
       const name = a.display_name || a.name || a.username || 'Someone';
       M.toast.chatToast({

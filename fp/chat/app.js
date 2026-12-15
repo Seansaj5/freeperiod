@@ -6,6 +6,7 @@ import { h, toast, openSheet } from '../ui.js';
 import * as session from '../session.js';
 import { chatState, onChatState, ensureChatSession, me as chatMe, chatError as sessionError, getChat } from './client.js';
 import * as data from './data.js';
+import { publicChannel, publicFaq } from './catalog.js';
 import { tabTitle, badge } from './unread.js';
 import { mentionsMe } from './format.js';
 import { filterPeople, findByUsername } from './commands.js';
@@ -226,7 +227,7 @@ export function mountChatApp(root, { compact = false } = {}) {
     refresh: () => loadFriends(),
   });
   const help = mountHelp(helpEl, {
-    faq: () => faq,
+    faq: () => publicFaq(faq),
     aiOn: () => aiOn,
     refresh: () => refreshHelp(),
     bot: () => members.find((p) => p.is_bot) || null,
@@ -563,7 +564,7 @@ export function mountChatApp(root, { compact = false } = {}) {
   }
   function unsubscribe(key) { const u = subs.get(key); if (u) { try { u(); } catch { /* ignore */ } subs.delete(key); } }
   // Guests read the owner-only text channels only (never a voice channel).
-  const visible = (list) => (st === 'guest' ? list.filter((c) => c.owner_only && isText(c)) : list);
+  const visible = (list) => list.filter((c) => publicChannel(c) && (st !== 'guest' || (c.owner_only && isText(c))));
   async function reloadChannels() {
     const g = gen;
     let list = await data.listChannels();
@@ -574,6 +575,7 @@ export function mountChatApp(root, { compact = false } = {}) {
   function setChannels(list) {
     channels = list.slice().sort(byPos);
     const ids = new Set(channels.filter(isText).map((c) => 'c:' + c.id));
+    for (const k of unread.keys()) if (k.startsWith('c:') && !ids.has(k)) unread.delete(k);
     for (const k of [...subs.keys()]) if (k.startsWith('c:') && !ids.has(k)) unsubscribe(k);
     for (const c of channels) if (isText(c)) subscribeTarget({ channel: c.id });
     const vs = voice.state(); // the voice channel I'm in was deleted (or I can't see it any more)
@@ -790,7 +792,7 @@ export function mountChatApp(root, { compact = false } = {}) {
     const [f, s] = await Promise.all([data.listFaq(), data.getBotSettings()]);
     faq = Array.isArray(f) ? f : [];
     aiOn = !!(s && s.ai_on);
-    return { faq, aiOn };
+    return { faq: publicFaq(faq), aiOn };
   }
   // The open conversation is a help one: the #help channel, or a 1:1 DM with a bot.
   function helpKey() {
@@ -1049,7 +1051,8 @@ export function mountChatApp(root, { compact = false } = {}) {
   function applyUnread(rows) {
     unread.clear();
     const list = Array.isArray(rows) ? rows : rows && typeof rows === 'object' ? Object.entries(rows).map(([target, v]) => ({ target, ...v })) : [];
-    for (const r of list) if (r && r.target) unread.set(r.target, { unread: r.unread || 0, mentions: r.mentions || 0 });
+    const visibleKeys = new Set(channels.map((c) => 'c:' + c.id));
+    for (const r of list) if (r && r.target && (r.target.startsWith('d:') || visibleKeys.has(r.target))) unread.set(r.target, { unread: r.unread || 0, mentions: r.mentions || 0 });
     if (!document.hidden && messages.atBottom()) {
       if (cur && mode === 'server') unread.delete('c:' + cur.id);
       if (curDM && mode === 'dms') unread.delete('d:' + curDM);

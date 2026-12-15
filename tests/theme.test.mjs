@@ -158,7 +158,7 @@ test('accent: nothing stored = Theme; an explicit lime is stored and survives a 
   reset();
   T.setTheme('neon');
   assert.equal(T.getAccent(), 'theme');                    // the Theme swatch is the selected one
-  assert.equal(T.themeAccent('neon').color, '#c6ff3d');    // neon with nothing stored is lime
+  assert.equal(T.themeAccent('neon').color, '#b6a1ff');    // default ribbon palette
   assert.equal(T.themeAccent('aero').color, '#4fd8ff');
   assert.equal(T.themeAccent('space').color, '#ffb84a');
   assert.equal(T.themeAccent('minimal').color, '#e8e8ea');

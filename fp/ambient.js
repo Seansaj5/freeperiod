@@ -596,12 +596,21 @@ export function startAmbient({ parent = document.querySelector('.sky') } = {}) {
   let current = null, mode = null, stopped = false;
   function run() {
     if (stopped) return;
-    const next = ambientMode({ theme: getTheme(), fx: getEffects(), reduce: !!(reduce && reduce.matches) });
+    const next = getTheme() === 'neon' && getEffects() ? 'ribbons' : ambientMode({ theme: getTheme(), fx: getEffects(), reduce: !!(reduce && reduce.matches) });
     if (next === mode && (current || !next)) return;      // same mode: keep it running (an accent change repaints the orbs itself)
     if (current) current.stop();
     current = null;
     mode = next;
-    if (next === 'orbs') current = startOrbs(parent);
+    if (next === 'ribbons') {
+      const root = document.createElement('div');
+      root.id = 'ribbon-sky';
+      parent.append(root);
+      let effect;
+      current = { stop() { root.remove(); effect?.destroy(); } };
+      import('./interference-ribbons.js').then(({ createRibbons }) => {
+        if (root.isConnected) effect = createRibbons(root);
+      }).catch(() => root.remove());
+    } else if (next === 'orbs') current = startOrbs(parent);
     else if (next === 'space' || next === 'space-still') current = startSpace(parent, { still: next === 'space-still' });
     else if (next) current = startAero(parent, { still: next === 'aero-still' });
   }

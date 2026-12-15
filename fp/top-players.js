@@ -58,7 +58,7 @@ export function mountTopPlayers(root, { games = [] } = {}) {
       head(t, b),
       h('ol', { class: 'tp-list' }, [1, 2, 3].map((p) => h('li', { class: 'tp-row sk' }, h('span', { class: 'tp-medal', text: String(p) }), h('i', { class: 'bar' })))),
       h('span', { class: 'tp-foot' }, h('span', { text: 'Loading…' }), arrow()))));
-    note.replaceChildren(...(waking ? [h('p', { class: 'tp-wake' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), 'Bing Ball is waking up… the boards will be here in a minute.')] : []));
+    note.replaceChildren(...(waking ? [h('p', { class: 'tp-wake' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), 'Loading leaderboards… This can take up to a minute.')] : []));
   }
   function draw(sum) {
     const me = (session.getUser() || {}).username || '';

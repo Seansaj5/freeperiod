@@ -1,5 +1,6 @@
 // Play page: one game full-window in an iframe, plus account features
 // (cloud-save sync before load, login hand-off into the frame, recent list, play time).
+import { startTunnel } from './neural-tunnel.js';
 import * as session from './session.js';
 import { syncGame, watch } from './saves.js';
 import { touchRecent, addPlay, flush as flushMeta } from './meta.js';
@@ -70,15 +71,24 @@ async function run(rawGame) {
   const loader = document.createElement('div');
   loader.className = 'loader';
   loader.innerHTML = `
-    <div class="bg"></div>
+
     <div class="box">
-      <div class="spinner"></div>
+      <div class="launch-mark">FREE PERIOD</div>
       <h1></h1>
-      <p id="status">Loading the game...</p>
+      <div class="pipeline" aria-hidden="true"><i></i><s></s><i></i><s></s><i></i></div>
+      <p role="status" id="status">Loading game…</p>
       <div class="why" id="why"></div>
     </div>`;
-  loader.querySelector('.bg').style.backgroundImage = `url('${game.thumb}')`;
-  loader.querySelector('h1').textContent = game.title;
+  const heading = loader.querySelector('h1');
+  heading.setAttribute('aria-label', game.title);
+  for (const [i, word] of game.title.split(' ').entries()) {
+    const span = document.createElement('span');
+    span.textContent = word;
+    span.style.animationDelay = i * 70 + 'ms';
+    heading.append(span, ' ');
+  }
+  stage.append(loader);
+  let intro = startTunnel(loader, game);
   const statusEl = loader.querySelector('#status');
   const whyEl = loader.querySelector('#why');
   const setStatus = (text, secs) => {
@@ -142,16 +152,21 @@ async function run(rawGame) {
     helloSeen = false;
     tokenSent = false;
     activity.setRoom(null); // a reloaded game starts outside any room until it says otherwise
-    stage.innerHTML = '';
-    loader.classList.remove('gone');
-    setStatus('Loading the game...');
+    if (frame) {
+      intro.destroy();
+      frame.remove();
+      intro = startTunnel(loader, game);
+    }
+    loader.dataset.step = 'load';
+    setStatus('Loading game…');
+    whyEl.textContent = '';
     frame = document.createElement('iframe');
     frame.src = joinUrl || gameUrl;
     joinUrl = '';
     frame.title = game.title;
     frame.allow = 'fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; microphone';
     frame.allowFullscreen = true;
-    stage.append(frame, loader);
+    stage.prepend(frame);
 
     const t0 = Date.now();
     timer = setInterval(() => {
@@ -165,9 +180,16 @@ async function run(rawGame) {
       if (s >= 90) whyEl.textContent = 'Taking longer than usual. Try Reload, or New tab up top.';
     }, 1000);
 
-    frame.addEventListener('load', () => {
+    const current = frame;
+    frame.addEventListener('load', async () => {
+      if (frame !== current) return;
       if (!playing) { playing = true; playTimer = setInterval(() => { if (document.visibilityState === 'visible') addPlay(game.id, 15); }, 15000); }
       clearInterval(timer);
+      loader.dataset.step = 'open';
+      setStatus('Opening game…');
+      whyEl.textContent = '';
+      await intro.finish();
+      if (frame !== current) return;
       loader.classList.add('gone');
       if (!chatOverlay.isOpen) frame.focus();
     }, { once: true });
@@ -207,9 +229,8 @@ async function run(rawGame) {
   touchRecent(game.id);
   const syncing = game.saveKey && session.getToken();
   if (syncing) {
-    loader.classList.remove('gone');
+    loader.dataset.step = 'prepare';
     setStatus('Syncing your save\u2026');
-    stage.append(loader);
     await Promise.race([
       syncGame(game, { pullBy: Date.now() + 4000 }).catch(() => 'none'),
       new Promise((r) => setTimeout(r, 4000)),
@@ -217,9 +238,8 @@ async function run(rawGame) {
   }
   if (game.saveKey) { try { watch(game); } catch { /* sync is optional */ } }
   if (game.joins && joinRoom) {
-    loader.classList.remove('gone');
+    loader.dataset.step = 'prepare';
     setStatus('Finding your friend\u2019s room\u2026');
-    if (!loader.isConnected) stage.append(loader);
     if (await friendInRoom(game.id, joinRoom)) joinUrl = withJoin(game.url, joinRoom);
     // the room leaves the address bar: F5 must not drop the player back into it
     try { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch { /* keep it */ }

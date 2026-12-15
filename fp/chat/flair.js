@@ -161,7 +161,6 @@ const tierKey = (t) => (typeof t === 'string' ? t.toLowerCase().replace(/[^a-z0-
  *   'bot'            Hallpass and any other is_bot account
  *   'early'          Early Member: profiles.early_member, which the database sets for the first 5 real members only
  *   granted          'bug-hunter', 'helper', 'artist', 'tester', 'vip', 'og' (GRANTED_BADGES order; the owner gives them)
- *   'bb:<tier key>'  Bing Ball ranked tier (Rookie is the unranked start: none)
  *   'streak:<days>'  the best daily-streak badge earned (game_stats.badges)
  * Every field is server-written; anything odd is dropped.
  */
@@ -175,8 +174,6 @@ export function badgesFor(profile) {
   if (p.early_member === true && role !== 'owner' && p.is_bot !== true) out.push('early'); // the database never marks these; belt and braces
   const granted = Array.isArray(p.granted_badges) ? p.granted_badges : [];
   for (const id of GRANTED_BADGES) if (granted.includes(id)) out.push(id);
-  const tier = tierKey(p.game_stats && p.game_stats.bb && p.game_stats.bb.tier);
-  if (tier && tier !== 'rookie') out.push('bb:' + tier);
   const sd = streakDays(p.game_stats && p.game_stats.badges);
   if (sd) out.push('streak:' + sd); // kept after a streak breaks
   return out;
@@ -250,11 +247,7 @@ export function badgeLabel(id, profile) {
   } else if (info.streak) {
     title = info.streak + '-day streak';
     detail = 'Best daily login streak';
-  } else {
-    title = 'Bing Ball: ' + info.label;
-    const lv = Math.floor(Number(p.game_stats && p.game_stats.bb && p.game_stats.bb.level));
-    detail = 'Ranked tier' + (lv > 0 ? ' · Level ' + lv : '');
-  }
+  } else return null; // Archived ranks have no public tooltip.
   return { title, detail, text: title + '. ' + detail };
 }
 

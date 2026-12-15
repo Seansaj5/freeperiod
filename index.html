@@ -12,17 +12,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Free Period" />
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon.svg?v=wave1" type="image/svg+xml" />
   <link rel="preload" href="assets/fonts/bungee.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="ui.css" />
   <link rel="stylesheet" href="hub.css" />
-  <link rel="stylesheet" href="themes.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" />
-  <script src="fp/theme-boot.js"></script>
+  <link rel="stylesheet" href="themes.css?v=wave1" />
+  <script src="fp/theme-boot.js?v=wave1"></script>
+  <link rel="stylesheet" href="ribbon.css?v=wave1" />
 </head>
 <body class="home">
   <div class="sky" aria-hidden="true">
@@ -34,13 +32,8 @@
   <header class="top">
     <div class="wrap top-in">
       <a class="logo" href="./" aria-label="Free Period home">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <g class="bell" fill="none" stroke="#c6ff3d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 42h28l-3.5-5V27a10.5 10.5 0 0 0-21 0v10z" /><path d="M28 48a4.5 4.5 0 0 0 8 0" /><path d="M32 12v4" />
-          </g>
-          <circle cx="47" cy="17" r="6" fill="#3de0ff" />
-        </svg>
-        <span class="wordmark">FREE <b>PERIOD</b></span>
+        <img class="fp-mark" src="favicon.svg?v=wave1" width="48" height="36" alt="" />
+        <span class="wordmark">Free <b>Period</b></span>
       </a>
       <!-- Site nav: the same block on every hub page; aria-current="page" marks the page you are on. -->
       <nav class="fp-nav" aria-label="Free Period">
@@ -63,34 +56,33 @@
         </a>
       </nav>
       <div class="clock" id="clock" aria-live="off"><span id="time">--:--</span><em id="mood">free period</em></div>
-      <label class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input id="q" type="search" placeholder="Search games" autocomplete="off" spellcheck="false" aria-label="Search games" />
-        <kbd aria-hidden="true">/</kbd>
-      </label>
       <div class="account-slot" id="account"></div>
     </div>
   </header>
 
-  <!-- Live strip: players online, chat, the latest announcement, what's new (fp/ticker.js) -->
-  <div class="live-strip" id="ticker" hidden></div>
-
   <main class="wrap">
-    <h1 class="sr-only">Free Period: games made by us, for us</h1>
-    <section class="streak-slot" id="streak" aria-label="Daily streak" hidden></section>
+    <div class="mast">
+      <h1 aria-label="Free Period"><span>Free</span> <span>Period<span class="period-dot">.</span></span></h1>
+      <p>Games made by us, for us.</p>
+    </div>
 
-    <section id="hero" class="hero-slot" aria-label="Featured games"></section>
-
-    <!-- data-reveal: fades/rises in once it scrolls into view (fp/motion.js; shown at once if that never runs) -->
-    <section class="friends-now" id="friends-now" data-reveal hidden></section>
-
-    <section class="recent" id="recent" aria-labelledby="recent-h" data-reveal hidden>
-      <div class="section-head"><h2 id="recent-h">Jump back in</h2></div>
-      <div class="recent-row" id="recent-row"></div>
+    <section class="games" aria-labelledby="games-h">
+      <h2 id="games-h" class="sr-only">Game library</h2>
+      <div class="library-bar">
+        <div class="chips" id="chips"></div>
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search games" />
+        <kbd aria-hidden="true">/</kbd>
+      </label>
+        <span class="sr-only" role="status" id="count"></span>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="empty" id="empty" hidden></p>
     </section>
-
-    <!-- Home panels: one row of cards that share the width (each hidden panel takes no room). Another small panel can
-         join with <section class="hp ..."> here; .hp gives the card look. -->
+    <section class="friends-now" id="friends-now" data-reveal hidden></section>
+    <section class="streak-slot" id="streak" aria-label="Daily streak" hidden></section>
+    <div class="live-strip" id="ticker" hidden></div>
     <div class="home-row" id="home-row">
       <section class="hp hp-new" id="whatsnew" aria-labelledby="whatsnew-h" data-reveal></section>
       <section class="hp hp-trophies" id="trophy-teaser" aria-labelledby="trophy-teaser-h" data-reveal hidden></section>
@@ -101,16 +93,6 @@
 
     <section class="fp-suggest-section" id="suggest" aria-label="Tell Sean" data-reveal></section>
 
-    <section class="games" aria-labelledby="games-h">
-      <div class="section-head" data-reveal>
-        <h2 id="games-h">All games</h2>
-        <span class="count" id="count"></span>
-        <div class="chips" id="chips"></div>
-      </div>
-      <div class="grid" id="grid"></div>
-      <p class="empty" id="empty" hidden>No games match that. Yet.</p>
-    </section>
-
   </main>
 
   <footer class="wrap foot">
@@ -119,7 +101,7 @@
     <span class="foot-keys"><kbd>/</kbd> search</span>
   </footer>
 
-  <script src="games.js"></script>
-  <script type="module" src="fp/home.js"></script>
+  <script src="games.js?v=wave1"></script>
+  <script type="module" src="fp/home.js?v=wave1"></script>
 </body>
 </html>

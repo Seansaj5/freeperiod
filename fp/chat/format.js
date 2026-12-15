@@ -1,5 +1,6 @@
 // Message formatting: body string -> tokens -> DOM. No innerHTML anywhere; user text only ever reaches textContent/text nodes.
 
+import { archivedGameLink } from './catalog.js';
 import { CHAT } from './config.js';
 
 const MAX_DEPTH = 6;
@@ -10,7 +11,7 @@ const WORD = /[A-Za-z0-9_]/;
 
 export function isSafeHref(s) {
   if (typeof s !== 'string' || !/^https?:\/\//i.test(s) || /[\s\u0000-\u001f]/.test(s)) return false;
-  try { const u = new URL(s); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; }
+  try { const u = new URL(s); return (u.protocol === 'http:' || u.protocol === 'https:') && !archivedGameLink(u); } catch { return false; }
 }
 
 export function mentionsMe(body, me) {

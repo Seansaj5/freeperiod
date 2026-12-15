@@ -6,7 +6,7 @@ import { parseMessage, renderTokens, mentionsMe } from '../format.js';
 import { emojiMap } from '../emoji.js';
 import { loadMessages, react as sendReact, editMessage, deleteMessage, pin as pinMessage, retrySend, discardSend, chatError as dataError } from '../data.js';
 import { QUICK_REACTIONS, emojiName } from '../emoji-data.js';
-import { stopFrames, icon, avatar, nameEl, nameOf, roleMark, badgeMarks, hotOnHover, timeShort, fullStamp, dayKey, dayLabel, mediaSrc, finePointer } from './common.js';
+import { stopFrames, icon, avatar, nameEl, nameOf, roleMark, hotOnHover, timeShort, fullStamp, dayKey, dayLabel, mediaSrc, finePointer } from './common.js';
 import { openEmojiPicker, closeEmojiPicker } from './emoji-picker.js';
 import { CAP, matchTemp, splitPending, capWindow } from '../feedlogic.js';
 
@@ -266,7 +266,7 @@ export function mountMessages(el, ctx) {
       const nm = nameEl(a, 'button', 'cx-name');
       nm.type = 'button';
       nm.addEventListener('click', () => ctx.onProfile && ctx.onProfile(a, nm));
-      main.append(h('div', { class: 'cx-meta' }, nm, roleMark(a), badgeMarks(a),
+      main.append(h('div', { class: 'cx-meta' }, nm, roleMark(a),
         h('time', { class: 'cx-time', datetime: new Date(m._t).toISOString(), title: fullStamp(m._t), text: timeShort(m._t) }), // the day divider above says which day
         m.pinned ? h('span', { class: 'cx-pinned', title: 'Pinned' }, icon('pin'), 'Pinned') : null));
     } else if (m.pinned) main.append(h('span', { class: 'cx-pinned solo', title: 'Pinned' }, icon('pin'), 'Pinned'));

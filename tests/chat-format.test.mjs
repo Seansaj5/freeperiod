@@ -20,6 +20,14 @@ test('http(s) URL -> link', () => {
   assert.deepEqual(P('https://a.b/c?d=1'), [{ t: 'link', href: 'https://a.b/c?d=1', v: 'https://a.b/c?d=1' }]);
   assert.deepEqual(P('see https://a.b/c.'), [{ t: 'text', v: 'see ' }, { t: 'link', href: 'https://a.b/c', v: 'https://a.b/c' }, { t: 'text', v: '.' }]);
 });
+test('archived Free Period destinations remain plain text in old messages', () => {
+  for (const v of ['https://freeperiod.seansaj.net/play.html?g=horror-exe', 'https://seansaj5.github.io/freeperiod/games/gavin-eats/', 'https://bing-ball.onrender.com/']) {
+    assert.deepEqual(P(v), [{ t: 'text', v }]);
+  }
+  assert.equal(P('https://freeperiod.seansaj.net/play.html?g=close-call')[0].t, 'link');
+  assert.equal(P('https://freeperiod.seansaj.net/play.html?g=nova-party')[0].t, 'link');
+  assert.equal(P('https://example.org/games/gavin-eats/')[0].t, 'link');
+});
 test('bold, italic, code, spoiler', () => {
   assert.deepEqual(P('**b**'), [{ t: 'b', kids: [{ t: 'text', v: 'b' }] }]);
   assert.deepEqual(P('*i*'), [{ t: 'i', kids: [{ t: 'text', v: 'i' }] }]);

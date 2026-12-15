@@ -18,12 +18,12 @@ async function load({ fetch = async () => json(200, {}) } = {}) {
 }
 const row = (pos, name, v, extra = {}) => ({ pos, name, role: 'player', v, ...extra });
 
-test('catalog: four tabs, every board once, weekly only on counters', async () => {
+test('catalog: two tabs, every board once, weekly only on counters', async () => {
   const B = await load();
-  assert.deepEqual(B.TABS.map((t) => t.id), ['bing-ball', 'close-call', 'horror-exe', 'free-period']);
-  assert.deepEqual(B.BOARDS.map((b) => b.id), ['bb-1v1', 'bb-2v2', 'bb-3v3', 'cc-combo', 'cc-points', 'cc-cars', 'hx-xp', 'hx-escapes', 'hx-exewins', 'fp-best-streak', 'fp-streak', 'fp-play']);
-  assert.deepEqual(B.BOARDS.filter((b) => b.weekly).map((b) => b.id), ['cc-points', 'hx-xp', 'hx-escapes', 'hx-exewins', 'fp-play']);
-  assert.ok(B.HOME_BOARDS.every((id) => B.boardById(id)));
+  assert.deepEqual(B.TABS.map((t) => t.id), ['close-call', 'free-period']);
+  assert.deepEqual(B.BOARDS.map((b) => b.id), ['cc-combo', 'cc-points', 'cc-cars', 'fp-best-streak', 'fp-streak', 'fp-play']);
+  assert.deepEqual(B.BOARDS.filter((b) => b.weekly).map((b) => b.id), ['cc-points', 'fp-play']);
+  assert.deepEqual(B.HOME_BOARDS, ['cc-combo', 'fp-best-streak']);
   for (const b of B.BOARDS) { assert.equal(B.tabById(b.tab).boards.includes(b), true); assert.ok(b.label && b.short && b.empty); }
 });
 
@@ -36,7 +36,7 @@ test('numbers: full under a million, short above; play time; units', async () =>
   const cars = B.boardById('cc-cars');
   assert.deepEqual(B.formatValue(cars, 1), { text: '1', unit: 'car', title: '1 car' });
   assert.deepEqual(B.formatValue(cars, 9), { text: '9', unit: 'cars', title: '9 cars' });
-  assert.deepEqual(B.formatValue(B.boardById('bb-1v1'), 1234.4), { text: '1,234', unit: 'rating', title: '1,234 rating' });
+  assert.deepEqual(B.formatValue({ kind: 'rating' }, 1234.4), { text: '1,234', unit: 'rating', title: '1,234 rating' });
   assert.equal(B.formatValue(B.boardById('cc-points'), 18_400_000).title, '18,400,000 pts');
   assert.equal(B.formatValue(B.boardById('fp-play'), 7200).text, '2h 0m');
   assert.equal(B.record({ w: 9, l: 1, d: 0 }), '9W 1L'); assert.equal(B.record({ w: 2, l: 3, d: 1 }), '2W 3L 1D');
@@ -88,17 +88,17 @@ test('the Friends view: friends on the board (from named or top) and me, by thei
 
 test('link state: unknown values fall back; round trip', async () => {
   const B = await load();
-  assert.deepEqual(B.readState(''), { tab: 'bing-ball', board: 'bb-1v1', window: 'all' });
+  assert.deepEqual(B.readState(''), { tab: 'close-call', board: 'cc-combo', window: 'all' });
   assert.deepEqual(B.readState('?tab=close-call&board=cc-points&window=week'), { tab: 'close-call', board: 'cc-points', window: 'week' });
-  assert.deepEqual(B.readState('?board=hx-escapes'), { tab: 'horror-exe', board: 'hx-escapes', window: 'all' });
-  assert.deepEqual(B.readState('?tab=close-call&board=hx-xp'), { tab: 'close-call', board: 'cc-combo', window: 'all' });   // a board of another tab
-  assert.deepEqual(B.readState('?tab=nope&window=week'), { tab: 'bing-ball', board: 'bb-1v1', window: 'all' });
+  assert.deepEqual(B.readState('?board=hx-escapes'), { tab: 'close-call', board: 'cc-combo', window: 'all' });
+  assert.deepEqual(B.readState('?tab=close-call&board=fp-play'), { tab: 'close-call', board: 'cc-combo', window: 'all' });   // a board of another tab
+  assert.deepEqual(B.readState('?tab=nope&window=week'), { tab: 'close-call', board: 'cc-combo', window: 'all' });
   assert.equal(B.readState('?tab=close-call&board=cc-combo&window=week').window, 'all');                         // a best-of has no week
-  for (const s of [{ tab: 'bing-ball', board: 'bb-1v1', window: 'all' }, { tab: 'free-period', board: 'fp-play', window: 'week' }, { tab: 'close-call', board: 'cc-cars', window: 'all' }]) {
+  for (const s of [{ tab: 'close-call', board: 'cc-combo', window: 'all' }, { tab: 'free-period', board: 'fp-play', window: 'week' }, { tab: 'close-call', board: 'cc-cars', window: 'all' }]) {
     assert.deepEqual(B.readState(B.stateQuery(s)), s);
   }
-  assert.equal(B.stateQuery({ tab: 'bing-ball', board: 'bb-1v1', window: 'all' }), '');
-  assert.equal(B.boardLink('hx-xp'), 'leaderboards.html?tab=horror-exe');
+  assert.equal(B.stateQuery({ tab: 'close-call', board: 'cc-combo', window: 'all' }), '');
+  assert.equal(B.boardLink('hx-xp'), 'leaderboards.html');
   assert.equal(B.boardLink('fp-play', 'week'), 'leaderboards.html?tab=free-period&board=fp-play&window=week');
   assert.equal(B.weekLabel('2026-11-09'), 'Mon, Nov 9'); assert.equal(B.weekLabel('nope'), '');
 });
@@ -118,7 +118,7 @@ test('fetch: the right request, a minute of cache, the owner switch', async () =
   const B = await load({ fetch: async (url, opts) => {
     calls.push({ url, auth: opts.headers.Authorization, method: opts.method, body: opts.body });
     if (url.includes('board-hide')) return json(200, { ok: true, hiddenNames: ['hacker', '<x>'] });
-    if (url.includes('/leaderboards')) return json(200, { ok: true, boards: { 'hx-xp': { top: [row(1, 'aaa', 5)], total: 1, me: null } } });
+    if (url.includes('/leaderboards')) return json(200, { ok: true, boards: { 'hx-xp': { top: [] }, 'bb-1v1': { top: [] }, 'cc-combo': { top: [row(1, 'aaa', 5)], total: 1, me: null } } });
     return json(200, { ok: true, board: 'cc-points', total: 1, top: [row(1, 'aaa', 5)], me: null });
   } });
   const a = await B.fetchBoard('cc-points', { window: 'week', names: ['pal_one', 'pal_two'] });
@@ -132,7 +132,8 @@ test('fetch: the right request, a minute of cache, the owner switch', async () =
   await B.fetchBoard('cc-points', { force: true });
   assert.equal(calls.length, 3);
   const s = await B.fetchSummary();
-  assert.equal(s['hx-xp'].top[0].name, 'aaa'); assert.ok(calls[3].url.endsWith('/api/fp/leaderboards'));
+  assert.deepEqual(Object.keys(s), ['cc-combo']);
+  assert.equal(s['cc-combo'].top[0].name, 'aaa'); assert.ok(calls[3].url.endsWith('/api/fp/leaderboards'));
   assert.deepEqual(await B.setHidden('hacker', 1), ['hacker']);
   assert.equal(calls[4].method, 'POST'); assert.deepEqual(JSON.parse(calls[4].body), { username: 'hacker', hidden: true });
   await B.fetchBoard('cc-points');

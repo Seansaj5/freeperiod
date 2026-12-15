@@ -6,6 +6,7 @@
 // playing every 2 minutes, both only while the tab is visible.
 import { h } from './ui.js';
 import { icon } from './icons.js';
+import { mentionsArchivedGame } from './chat/catalog.js';
 import { CHAT } from './chat/config.js';
 import { WHATS_NEW } from './whatsnew.js';
 
@@ -34,7 +35,7 @@ export function tickerItems({ games = [], status = new Map(), friends = null, an
     } else if (!g.wakes) out.push({ key: 'g:' + g.id, kind: 'solo', icon: 'games', text: g.title, sub: 'Solo ready', href: 'play.html?g=' + g.id });
   }
   if (friends > 0) out.push({ key: 'friends', kind: 'friends', icon: 'users', text: friends === 1 ? '1 friend playing now' : friends + ' friends playing now', href: '#friends-now' });
-  if (announcement) out.push({ key: 'ann', kind: 'ann', icon: 'megaphone', text: announcement, sub: '#announcements', href: 'chat.html' });
+  if (announcement && !mentionsArchivedGame(announcement)) out.push({ key: 'ann', kind: 'ann', icon: 'megaphone', text: announcement, sub: '#announcements', href: 'chat.html' });
   if (streak > 0) out.push({ key: 'streak', kind: 'streak', icon: 'flame', text: `Day ${streak} streak`, sub: 'keep it going' });
   for (const n of (Array.isArray(news) ? news : []).slice(0, 3)) out.push({ key: 'new:' + n.id, kind: 'new', icon: 'sparkle', text: 'New: ' + n.title, href: n.href || '#whatsnew' });
   return out;
@@ -97,7 +98,7 @@ export function mountTicker(el, { games = [] } = {}) {
           }
           if (!annCh) return;
           const rows = await data.loadMessages({ channel: annCh }, { limit: 3 });
-          const last = [...(rows || [])].reverse().find((m) => !m.deleted);
+          const last = [...(rows || [])].reverse().find((m) => !m.deleted && !mentionsArchivedGame(m.body));
           st.announcement = last ? announceTitle(last.body, last.attachments) || null : null;
         } catch { annCh = null; /* asleep or unreachable: leave it out */ }
         draw();

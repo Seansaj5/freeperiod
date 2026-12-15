@@ -26,7 +26,7 @@ function card(t, wonAt) {
           ? h('div', { class: 'tro-prog' },
             h('span', { class: 'tr-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(t.pct), 'aria-label': t.title + ' progress' }, h('i', { style: `width:${Math.max(2, t.pct)}%` })),
             h('span', { text: progressText(t) }))
-          : h('span', { class: 'tro-unknown', text: t.src === 'bb' ? 'Log in to count your Bing Ball career' : t.src === 'chat' ? 'Log in and open Messages' : 'Log in to count your streak' })));
+          : h('span', { class: 'tro-unknown', text: t.src === 'chat' ? 'Log in and open Messages' : 'Log in to count your streak' })));
 }
 
 function draw({ results, record }) {
@@ -43,7 +43,7 @@ function draw({ results, record }) {
   const groups = [...new Set(results.map((t) => t.group))];
   root.replaceChildren(...[
     !session.getToken() ? h('p', { class: 'page-note' }, icon('key'),
-      h('span', {}, 'Streak, Bing Ball and chat trophies count once you log in. ',
+      h('span', {}, 'Streak and chat trophies count once you log in. ',
         h('button', { type: 'button', class: 'link-btn', onclick: () => openAuthSheet('login') }, 'Log in'))) : null,
     h('section', { class: 'tro-summary' + (drawn ? ' revealed' : ''), 'aria-label': 'Your progress', 'data-reveal': true },
       h('div', { class: 'tt-ring', style: `--p:${pct}`, role: 'img', 'aria-label': `${won.length} of ${total} trophies won` },

@@ -1048,11 +1048,11 @@ export async function botUsage() {
 // Pure helpers, exported for the repo's unit tests (tests/chat-data.test.mjs).
 export const _internals = { toChatError, imageSize, present, likeSafe, checkField };
 
-// ---------- friends' activity (0010): "Amy is playing Bing Ball" + Join ----------
+// ---------- friends' activity (0010): "Amy is playing Close Call" + Join ----------
 // The play page sends setActivity about every 90 s while a game is open and visible, and clearActivityOnExit() as it
 // closes; the home page polls friendsPlaying() about once a minute. The database decides who sees what (accepted friends,
-// no blocks, the owner's show_activity setting) and refuses anything but these game ids and short room codes.
-export const ACTIVITY_GAMES = Object.freeze(['bing-ball', 'close-call', 'horror-exe']);
+// no blocks, the owner's show_activity setting) and accepts short room codes. Only Close Call supports activity among the current games.
+export const ACTIVITY_GAMES = Object.freeze(['close-call']);
 export const ACTIVITY_ROOM = /^[A-Z0-9]{3,8}$/;
 let activityToken = null; // the access token of the last heartbeat: the exit call is sent without awaiting anything
 /** true = shown to friends; false = the person's "Show friends what I'm playing" is off (the database cleared the row). */
@@ -1086,7 +1086,7 @@ export function clearActivityOnExit() {
 /** Friends playing right now (fresh by the server clock), newest first: { user_id, game, room, started_at, seen_at, playing_secs, profile }. */
 export async function friendsPlaying() {
   if (!myId()) return [];
-  const rows = check(await sb().rpc('friends_playing')) || [];
+  const rows = (check(await sb().rpc('friends_playing')) || []).filter((r) => ACTIVITY_GAMES.includes(r.game));
   if (!rows.length) return [];
   const ids = [...new Set(rows.map((r) => r.user_id))];
   const profiles = check(await sb().from('profiles').select('*').in('id', ids)) || [];

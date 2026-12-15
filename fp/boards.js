@@ -13,20 +13,10 @@ export const TIERS = {
 // One tab per game (and the site). `game`: the games.js id (its accent, poster and Play link); `kind` picks the number format.
 //   weekly: the server keeps a this-week window for it (counters only)      empty: what the empty state says
 export const TABS = Object.freeze([
-  { id: 'bing-ball', title: 'Bing Ball', game: 'bing-ball', accent: '#c6ff3d', boards: [
-    { id: 'bb-1v1', label: 'Ranked 1v1', short: '1v1', kind: 'rating', empty: 'Win a Ranked 1v1 match to take the first spot.' },
-    { id: 'bb-2v2', label: 'Ranked 2v2', short: '2v2', kind: 'rating', empty: 'Win a Ranked 2v2 match to take the first spot.' },
-    { id: 'bb-3v3', label: 'Ranked 3v3', short: '3v3', kind: 'rating', empty: 'Win a Ranked 3v3 match to take the first spot.' },
-  ] },
   { id: 'close-call', title: 'Close Call', game: 'close-call', accent: '#ffb020', boards: [
     { id: 'cc-combo', label: 'Best combo', short: 'Combo', kind: 'points', unit: 'pts', empty: 'Bank a combo to take the first spot.' },
     { id: 'cc-points', label: 'Career points', short: 'Points', kind: 'points', unit: 'pts', weekly: true, empty: 'Bank a combo to get on the board.' },
-    { id: 'cc-cars', label: 'Garage', short: 'Cars', kind: 'count', unit: 'cars', one: 'car', empty: 'Buy your first car to get on the board.' },
-  ] },
-  { id: 'horror-exe', title: 'horror.exe', game: 'horror-exe', accent: '#ff2a3a', boards: [
-    { id: 'hx-xp', label: 'Total XP', short: 'XP', kind: 'points', unit: 'XP', weekly: true, empty: 'Finish a round to earn XP.' },
-    { id: 'hx-escapes', label: 'Escapes', short: 'Escapes', kind: 'count', unit: 'escapes', one: 'escape', weekly: true, empty: 'Escape as a survivor to get on the board.' },
-    { id: 'hx-exewins', label: 'EXE wins', short: 'EXE wins', kind: 'count', unit: 'wins', one: 'win', weekly: true, empty: 'Win a round as EXE to get on the board.' },
+    { id: 'cc-cars', label: 'Garage', short: 'Cars', kind: 'count', unit: 'cars', one: 'car', empty: 'Save your garage to get on the board.' },
   ] },
   { id: 'free-period', title: 'Free Period', game: null, accent: '#3de0ff', boards: [
     { id: 'fp-best-streak', label: 'Best streak', short: 'Best streak', kind: 'count', unit: 'days', one: 'day', empty: 'Visit two days in a row to start a streak.' },
@@ -39,7 +29,7 @@ export const BOARDS = Object.freeze(TABS.flatMap((t) => t.boards));
 export const tabById = (id) => TABS.find((t) => t.id === id) || null;
 export const boardById = (id) => BOARDS.find((b) => b.id === id) || null;
 /** The home card's board per tab. */
-export const HOME_BOARDS = Object.freeze(['bb-1v1', 'cc-combo', 'hx-xp', 'fp-best-streak']);
+export const HOME_BOARDS = Object.freeze(TABS.map((tab) => tab.boards[0].id));
 
 // ---------- numbers ----------
 const int = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);

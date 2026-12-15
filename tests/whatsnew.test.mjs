@@ -55,3 +55,21 @@ test('dayLabel', () => {
   assert.match(W.dayLabel('2026-11-03', NOW), /Nov\s+3/);
   assert.equal(W.dayLabel('nope', NOW), '');
 });
+
+test('public news, ticker and chat navigation skip archived games', async () => {
+  const { publicChannel, publicFaq, mentionsArchivedGame } = await import('../fp/chat/catalog.js');
+  const { tickerItems } = await import('../fp/ticker.js');
+  for (const item of W.WHATS_NEW) {
+    assert.ok(['free-period', 'close-call', 'nova-party'].includes(item.game));
+    assert.equal(mentionsArchivedGame(JSON.stringify(item)), false);
+    if (item.game !== 'free-period') assert.equal(item.href, 'play.html?g=' + item.game);
+  }
+  for (const name of ['bing-ball', 'horror-exe', 'five-nights-at-bings', 'gavin-eats', 'omar-study-6', 'brielle-battleroyal']) {
+    assert.equal(publicChannel({ name }), false);
+  }
+  assert.equal(publicChannel({ name: 'close-call' }), true);
+  assert.equal(publicChannel({ name: 'nova-party' }), true);
+  const active = { question: 'How do I join a room?', answer: 'Use the room code.' };
+  assert.deepEqual(publicFaq([active, { question: 'How do I play?', answer: 'Try horror.exe' }]), [active]);
+  assert.deepEqual(tickerItems({ announcement: 'New Bing Ball update!' }), []);
+});

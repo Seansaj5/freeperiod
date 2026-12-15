@@ -10,7 +10,7 @@ import { FONTS, FRAMES, EFFECTS, FONT_LABELS, FRAME_LABELS, EFFECT_LABELS, cardT
   DEFAULT_NAME_COLOR, DEFAULT_NAME_COLOR2 } from '../flair.js';
 import { mountEffect } from '../effects.js';
 import { checkProfile, profileDiff, PROFILE_FIELDS, LIMITS } from '../perms.js';
-import { icon, avatar, nameEl, nameOf, roleMark, badgeMarks, stopFrames, finePointer } from './common.js';
+import { icon, avatar, nameEl, nameOf, roleMark, stopFrames, finePointer } from './common.js';
 import { openEmojiPicker } from './emoji-picker.js';
 import { mountCard } from './profile-card.js';
 
@@ -65,7 +65,7 @@ export function openProfileEditor(cx, { tab: startTab = 'profile' } = {}) {
     stopFrames(chatLine);
     chatLine.replaceChildren(h('div', { class: 'cx-msg head cx-ed-msg' },
       h('div', { class: 'cx-gutter' }, avatar(p, { size: 40, frame: 'auto', localSrc: loc })),
-      h('div', { class: 'cx-msg-main' }, h('div', { class: 'cx-meta' }, nameEl(p, 'span', 'cx-name'), roleMark(p), badgeMarks(p), h('time', { class: 'cx-time', text: 'Today' })),
+      h('div', { class: 'cx-msg-main' }, h('div', { class: 'cx-meta' }, nameEl(p, 'span', 'cx-name'), roleMark(p), h('time', { class: 'cx-time', text: 'Today' })),
         h('div', { class: 'cx-body', text: 'this is how my messages look 😎' }))));
   }
 
