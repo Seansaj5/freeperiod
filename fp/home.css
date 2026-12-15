@@ -26,7 +26,12 @@ body.launcher {
 .spotlight { position: relative; isolation: isolate; overflow: hidden; }
 .spotlight .scene, .scene > *, .spotlight::after { position: absolute; inset: 0; width: 100%; height: 100%; }
 .spotlight .scene { z-index: -2; }
-.scene .poster-art { object-fit: cover; object-position: 65% 52%; }
+.scene { --crop-x: 65%; --crop-y: 52%; }
+.poster-frame { overflow: hidden; }
+.poster-shot, .scene .poster-art { display: block; width: 100%; height: 100%; }
+.poster-shot { container-type: size; position: relative; }
+.scene .poster-art { object-fit: cover; object-position: var(--crop-x) var(--crop-y); }
+.poster-fx { display: none; }
 .spotlight::after {
   content: ''; z-index: -1; pointer-events: none;
   background:
@@ -76,6 +81,66 @@ body.launcher {
 }
 .launcher:has(.sky) .arcade-footer span { visibility: hidden; }
 :root[data-theme] .launcher:has(.sky) .top { background: linear-gradient(var(--bg), transparent); }
+
+/* Keep the reveal and pointer pan on their own layers above the camera move. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx=on] .poster-shot { animation: poster-drift 4.8s ease-in-out infinite alternate -1.4s; }
+  :root[data-fx=on] .spotlight[data-game=close-call] .poster-shot {
+    transform-origin: 72% 58%; animation-duration: 3.8s;
+  }
+  /* Match object-fit: cover on the two 1920 × 820 posters, including mobile crops. */
+  @supports (width: 1cqh) {
+    :root[data-fx=on] .poster-fx {
+      display: block; position: absolute; pointer-events: none;
+      width: max(100%, calc(100cqh * 1920 / 820)); aspect-ratio: 1920 / 820;
+      left: var(--crop-x); top: var(--crop-y);
+      translate: calc(-1 * var(--crop-x)) calc(-1 * var(--crop-y));
+    }
+  }
+  .poster-fx::before, .poster-fx::after { content: ''; position: absolute; }
+  .race-lights::before, .race-lights::after {
+    width: 15%; height: 11%; left: 63%; top: 59%; rotate: 13deg; transform-origin: 25% 50%;
+    background: radial-gradient(ellipse at 25% 50%, #fff 3%, #a9ffffb8 11%, #00dfff42 39%, transparent 68%);
+    animation: exhaust-glow 1.25s ease-in-out infinite alternate;
+  }
+  .race-lights::after { left: 77.5%; top: 58.5%; rotate: 8deg; animation-delay: -.32s; }
+  .road-streak {
+    position: absolute; left: 81%; top: 50%; width: 20%; height: .5%; rotate: 4deg;
+    background: linear-gradient(90deg, transparent, #76f4ff, transparent);
+    animation: road-light 2.6s ease-in infinite -.2s;
+  }
+  .road-streak + .road-streak { top: 42%; rotate: -4deg; filter: hue-rotate(100deg); animation-delay: -1.7s; }
+  .castle-storm::before, .castle-storm::after {
+    left: 51.6%; top: 60.4%; width: 23%; aspect-ratio: 1; translate: -50% -50%;
+    background: radial-gradient(#fff 10%, #ffbaff70 23%, #fc36fa40 41%, transparent 70%);
+    animation: beam-pulse 1.8s ease-in-out infinite alternate;
+  }
+  .castle-storm::after {
+    left: 76.8%; top: 72%; width: 10%;
+    background: radial-gradient(#ffeba788, #ff6c264f 28%, transparent 69%);
+    animation-duration: .73s;
+  }
+  .rain-drop {
+    position: absolute; top: -6%; height: 6%; width: 1px; rotate: 15deg;
+    background: linear-gradient(transparent, #dfdbff66);
+    animation: castle-rain 2.1s linear infinite;
+  }
+  .rain-drop:nth-child(3n) { animation-duration: 1.65s; opacity: .65; }
+  .rain-drop:nth-child(3n+1) { animation-duration: 2.45s; opacity: .5; }
+}
+@keyframes poster-drift { to { transform: scale(1.032); } }
+@keyframes exhaust-glow {
+  from { transform: scale(.75,.8); opacity: .35; }
+  to { transform: scale(1.22,1.1); opacity: .94; }
+}
+@keyframes road-light {
+  0%, 42%, 100% { opacity: 0; }
+  0% { transform: translateX(-28%) scaleX(.3); }
+  23% { opacity: .7; }
+  42%, 100% { transform: translateX(105%) scaleX(1.4); }
+}
+@keyframes beam-pulse { from { opacity: .32; transform: scale(.76); } to { opacity: .95; } }
+@keyframes castle-rain { to { transform: translateY(1900%); } }
 
 /* Nova Party. Sprite placement is relative to a single 2:1 scene on large and small screens. */
 .party-art {
@@ -194,7 +259,7 @@ body.launcher {
   .launcher .top .fp-nav :is(.nav-a, .cx-hb):not([aria-current=page]) { color: var(--muted); }
   .stage { min-height: clamp(470px, 57svh, 695px); }
   .game-title { width: 310px; }
-  .spotlight .poster-art { object-position: 52% center; }
+  .spotlight .scene { --crop-x: 52%; --crop-y: 50%; }
   .game-description { max-width: 32ch; }
   .launcher :is(.game-go, .game-more) { min-height: 48px; font-size: 16px; padding-inline: 19px; }
   .launcher .game-fav { min-height: 48px; width: 48px; }
@@ -210,7 +275,7 @@ body.launcher {
   .choose-game img { max-width: 142px; }
   .game-search input { width: 176px; font-size: 16px; padding-left: 38px; padding-right: 9px; }
   .game-search kbd { display: none; }
-  .spotlight .poster-art { object-position: 58% center; }
+  .spotlight .scene { --crop-x: 58%; --crop-y: 50%; }
 }
 @media (max-width: 620px) {
   body.launcher { --inset: max(19px, var(--sa-l), var(--sa-r)); }
@@ -220,7 +285,7 @@ body.launcher {
   .launcher .top .fp-chip:not(.on) { padding-inline: 15px; }
   .spotlight { --art-height: max(300px, min(49svh, 100vw)); }
   .spotlight .scene { height: var(--art-height); }
-  .spotlight .poster-art { object-position: 72% center; }
+  .spotlight .scene { --crop-x: 72%; --crop-y: 50%; }
   .spotlight::after { height: var(--art-height); background: linear-gradient(180deg, #090918e8, #07071612 26%, transparent 54%, var(--bg) 100%); }
   .stage { align-items: flex-end; padding: max(206px,min(31svh,61.5vw)) 0 11px; min-height: 0; }
   .game-title { width: min(63vw,310px); }

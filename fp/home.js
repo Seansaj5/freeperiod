@@ -103,8 +103,23 @@ function sceneFor(game) {
     return scene;
   }
   const img = h('img', { class: 'poster-art', alt: '', src: game.hero || game.thumb, fetchpriority: 'high' });
-  if (game.hero) img.addEventListener('error', () => { img.src = game.thumb; }, { once: true });
-  return img;
+  if (game.hero) img.addEventListener('error', () => {
+    img.parentElement?.querySelector('.poster-fx')?.remove();
+    img.src = game.thumb;
+  }, { once: true });
+  if (!game.hero || !['close-call', 'brawl-period'].includes(game.id)) return img;
+  const race = game.id === 'close-call';
+  const fx = h('div', { class: race ? 'poster-fx race-lights' : 'poster-fx castle-storm' });
+  if (race) {
+    fx.append(h('i', { class: 'road-streak' }), h('i', { class: 'road-streak' }));
+  } else {
+    // Stagger the rain so the first frame already has drops in flight.
+    for (let i = 0; i < 18; i++) {
+      fx.append(h('i', { class: 'rain-drop',
+        style: `left:${14 + i * 5}%; animation-delay:-${(i * 37) % 97 / 50}s` }));
+    }
+  }
+  return h('div', { class: 'poster-frame' }, h('div', { class: 'poster-shot' }, img, fx));
 }
 
 function gameTitle(game) {
@@ -188,7 +203,8 @@ function tile(game) {
     'aria-label': 'Show ' + game.title, 'aria-controls': 'spotlight',
     onclick: () => {
       select(game === active ? null : game);
-      if ($('feature').getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: effects() ? 'smooth' : 'auto' });
+      const target = active && matchMedia('(max-width: 620px)').matches ? $('spotlight') : $('feature');
+      if (target.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: effects() ? 'smooth' : 'auto' });
     } },
     h('img', { src: game.thumb, alt: '', width: 160, height: 90 }),
     h('span', { class: 'tile-copy' }, h('strong', { text: game.title }), h('span', { text: genre(game) })));
