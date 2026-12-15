@@ -1,2 +1,14 @@
 html, body { margin: 0; background: #05070c; }
 img { display: block; width: 100%; height: 100vh; height: 100dvh; object-fit: contain; object-position: center; }
+
+/* Match the hub's navigation transition without loading its theme or scripts. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(fp-header) { display: none; }
+  ::view-transition-old(root) { animation: photo-out .2s cubic-bezier(.4, 0, 1, 1) both; }
+  ::view-transition-new(root) { animation: photo-in .42s cubic-bezier(.2, .8, .2, 1) .06s both; }
+  @keyframes photo-out { to { opacity: 0; transform: translateY(-12px); } }
+  @keyframes photo-in { from { opacity: 0; transform: translateY(22px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

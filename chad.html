@@ -14,7 +14,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Free Period" />
   <link rel="icon" href="favicon.svg?v=wave1" type="image/svg+xml" />
-  <link rel="stylesheet" href="chad.css?v=photo2" />
+  <!-- Register before the browser takes the first navigation snapshot. -->
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      @view-transition { navigation: auto; }
+    }
+  </style>
+  <link rel="stylesheet" href="chad.css?v=photo3" />
 </head>
 <body>
   <img src="assets/chads.jpeg" width="768" height="1024" alt="Ranney Chads" />
