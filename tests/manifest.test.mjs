@@ -64,10 +64,13 @@ test('no service worker (live updates must never be cached away)', () => {
   assert.ok(!existsSync(new URL('sw.js', root)) && !existsSync(new URL('service-worker.js', root)));
 });
 
-test('Chads is a public, uncropped photo with no sign-in, scripts or rankings request', () => {
+test('Chads is a public, uncropped photo with a close link and no sign-in or rankings request', () => {
   const html = read('chad.html').toString('utf8');
-  assert.doesNotMatch(html, /<script|sign in|log in|\/api\/|<nav/i);
-  assert.match(html, /<body>\s*<img src="assets\/chads\.jpeg"[^>]*>\s*<\/body>/);
+  assert.doesNotMatch(html, /<script[^>]+src|sign in|log in|\/api\/|<nav/i);
+  assert.match(html, /<body>\s*<img src="assets\/chads\.jpeg"[^>]*>/);
+  assert.match(html, /<a class="close" href="index.html" aria-label="Close Chads and go back">/);
+  assert.match(html, /history\.length > 1 && document\.referrer && new URL\(document\.referrer\)\.origin === location\.origin/);
+  assert.match(html, /history\.back\(\)/);
   assert.match(read('chad.css').toString(), /object-fit:\s*contain/);
   const photo = read('assets/chads.jpeg');
   assert.deepEqual([...photo.subarray(0, 3)], [255, 216, 255]);

@@ -19,10 +19,40 @@
     @media (prefers-reduced-motion: no-preference) {
       @view-transition { navigation: auto; }
     }
+    .close {
+      position: fixed;
+      top: calc(12px + env(safe-area-inset-top, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+      color: white;
+      background: rgb(15 19 27 / 85%);
+      border: 1px solid rgb(255 255 255 / 35%);
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+    }
+    .close:hover { background: #343a46; }
+    .close:focus-visible { outline: 3px solid white; outline-offset: 3px; }
   </style>
   <link rel="stylesheet" href="chad.css?v=photo3" />
 </head>
 <body>
   <img src="assets/chads.jpeg" width="768" height="1024" alt="Ranney Chads" />
+  <a class="close" href="index.html" aria-label="Close Chads and go back">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+    </svg>
+  </a>
+  <script>
+    if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) {
+      document.querySelector('.close').addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        history.back();
+      });
+    }
+  </script>
 </body>
 </html>
