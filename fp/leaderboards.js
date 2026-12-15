@@ -1,4 +1,4 @@
-// Leaderboards page (leaderboards.html): a tab per game, a chip per board, the top 3 on a podium and 4-50 in a list, my own row
+// Leaderboards page (leaderboards.html): a tab per game, a chip per board, the podium, searchable standings, my own row
 // highlighted (and pinned under the list when I am further down), This week for the counters, a Friends filter from chat, and the
 // owner's hide switch. The Bing Ball server sorts every board (fp/boards.js has the catalog and the checks).
 // Built with DOM calls (ui.js h()), never innerHTML: names come from other players.
@@ -20,6 +20,7 @@ const accentOf = (tab) => { const g = gameOf(tab); return g && /^#[0-9a-f]{3,8}$
 // ---------- icons ----------
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
+  search: ['M17 10.5a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0', 'M15 15l5 5'],
   trophy: ['M8 4h8v6a4 4 0 0 1-8 0z', 'M8 6H5.5a2.5 2.5 0 0 0 2.6 4.4', 'M16 6h2.5a2.5 2.5 0 0 1-2.6 4.4', 'M12 14v3.5', 'M8.5 20.5h7', 'M10 17.5h4v3h-4z'],
   crown: ['M4 17.5 3 7.5l5 4 4-6.5 4 6.5 5-4-1 10z', 'M4.5 20.5h15'],
   arrow: ['M5 12h14', 'M13 6l6 6-6 6'],
@@ -36,18 +37,6 @@ function icon(name, cls) {
   for (const d of ICONS[name]) { const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); s.append(p); }
   return s;
 }
-function bell() {      // the Free Period logo, for its tab
-  const s = document.createElementNS(SVG_NS, 'svg');
-  s.setAttribute('viewBox', '0 0 64 64'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'lb-bell');
-  const g = document.createElementNS(SVG_NS, 'g');
-  for (const [k, v] of [['fill', 'none'], ['stroke', '#c6ff3d'], ['stroke-width', '5'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) g.setAttribute(k, v);
-  for (const d of ['M18 42h28l-3.5-5V27a10.5 10.5 0 0 0-21 0v10z', 'M28 48a4.5 4.5 0 0 0 8 0', 'M32 12v4']) { const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); g.append(p); }
-  const c = document.createElementNS(SVG_NS, 'circle');
-  c.setAttribute('cx', '47'); c.setAttribute('cy', '17'); c.setAttribute('r', '6'); c.setAttribute('fill', '#3de0ff');
-  s.append(g, c);
-  return s;
-}
-
 // ---------- state ----------
 const state = { ...readState(location.search), friends: false };
 let seq = 0, retry = 0, slow = 0, current = null;
@@ -86,16 +75,17 @@ function roving(container, onPick) {
 }
 
 function paintTabs() {
+  $('feature').dataset.game = tab().id;
   $('tabs').replaceChildren(...TABS.map((t) => {
     const on = t.id === state.tab, g = gameOf(t);
     const art = g && g.thumb
       ? h('span', { class: 'lb-tab-art' }, h('img', { src: g.thumb, alt: '', decoding: 'async', loading: 'lazy' }))
-      : h('span', { class: 'lb-tab-art fp' }, bell());
+      : h('span', { class: 'lb-tab-art fp' }, h('img', { src: 'favicon.svg', alt: '' }));
     return h('button', {
       type: 'button', role: 'tab', class: 'lb-tab' + (on ? ' on' : ''), id: 'tab-' + t.id, dataset: { id: t.id },
       'aria-selected': on ? 'true' : 'false', 'aria-controls': 'panel', tabindex: on ? '0' : '-1', style: '--accent:' + accentOf(t),
       onclick: () => { if (!on) go({ tab: t.id, board: t.boards[0].id }, { push: true }); },
-    }, art, h('span', { class: 'lb-tab-text' }, h('strong', { text: t.title }), h('small', { text: t.boards.map((b) => b.short).join(' · ') })));
+    }, art, t.title);
   }));
 }
 
@@ -110,10 +100,11 @@ function paintBar() {
   const t = tab(), b = board();
   $('panel').style.setProperty('--accent', accentOf(t));
   $('panel').setAttribute('aria-labelledby', 'tab-' + t.id);
+  $('body').setAttribute('aria-labelledby', 'board-' + b.id);
   $('chips').replaceChildren(...t.boards.map((x) => {
     const on = x.id === b.id;
     return h('button', {
-      type: 'button', role: 'tab', class: 'lb-chip' + (on ? ' on' : ''), dataset: { id: x.id }, 'aria-selected': on ? 'true' : 'false', tabindex: on ? '0' : '-1',
+      type: 'button', role: 'tab', id: 'board-' + x.id, 'aria-controls': 'body', class: 'lb-chip' + (on ? ' on' : ''), dataset: { id: x.id }, 'aria-selected': on ? 'true' : 'false', tabindex: on ? '0' : '-1',
       'aria-label': x.label, onclick: () => { if (!on) go({ board: x.id }); },
     }, h('span', { class: 'lb-long', 'aria-hidden': 'true', text: x.label }), h('span', { class: 'lb-short', 'aria-hidden': 'true', text: x.short }));
   }));
@@ -140,7 +131,22 @@ function paintTools() {
   if (had >= 0) { const btn = box.querySelectorAll('button')[had]; if (btn) btn.focus(); }
 }
 
-function paint() { paintTabs(); paintBar(); }
+function paint() {
+  const focus = document.activeElement?.id;
+  paintTabs(); paintBar();
+  if (focus && /^(tab|board)-/.test(focus)) $(focus)?.focus({ preventScroll: true });
+}
+
+// Share only public board settings. Friends and player searches are local to this visit.
+async function share() {
+  const url = new URL(location.pathname + stateQuery(state), location.href).href;
+  try { await navigator.clipboard.writeText(url); toast('Board link copied'); }
+  catch {
+    const sheet = openSheet({ title: 'Copy board link' });
+    const field = h('input', { class: 'lb-link-field', readonly: true, value: url, 'aria-label': 'Public board link', onclick: (e) => e.target.select() });
+    sheet.body.append(field); field.focus(); field.select();
+  }
+}
 
 // ---------- the board ----------
 const initial = (name) => (String(name || '?').match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase();
@@ -165,24 +171,23 @@ function hideBtn(e) {
 }
 const meKey = () => { const u = session.getUser(); return u ? u.username.toLowerCase() : ''; };
 
+const profileLink = (e) => h('a', { class: 'lb-name', href: 'profile.html?u=' + encodeURIComponent(e.name), text: e.name, title: e.name });
+
 function pod(b, e, place, friendsView = false) {
   const step = h('span', { class: 'lb-step', 'aria-hidden': 'true', text: String(place) });
   if (!e) {
     return h('li', { class: 'lb-pod open p' + place },
-      h('span', { class: 'lb-medal', text: String(place) }), h('span', { class: 'lb-av blank', 'aria-hidden': 'true', text: '?' }),
+      h('span', { class: 'lb-av big blank', 'aria-hidden': 'true', text: '?' }),
       h('strong', { class: 'lb-name', text: 'Open spot' }), h('span', { class: 'lb-pod-sub', text: place === 1 ? 'Could be you' : 'Up for grabs' }), step);
   }
   const mine = e.name.toLowerCase() === meKey();
   return h('li', { class: 'lb-pod p' + place + (mine ? ' me' : ''), 'aria-label': `${ordinal(e.pos)}: ${e.name}, ${formatValue(b, e.v).title}` },
-    place === 1 ? h('span', { class: 'lb-crown', 'aria-hidden': 'true' }, icon('crown')) : null,
-    h('span', { class: 'lb-medal', 'aria-hidden': 'true', text: String(friendsView ? place : e.pos) }),
-    avatar(e.name, 'big'),
-    h('strong', { class: 'lb-name' }, h('span', { text: e.name }), mine ? h('span', { class: 'lb-you', text: 'You' }) : null),
-    roleBadge(e.role),
+    h('span', { class: 'lb-laurels', 'aria-hidden': 'true' },
+      place === 1 ? icon('crown', 'lb-crown') : null, avatar(e.name, 'big')),
+    h('span', { class: 'lb-pod-name' }, profileLink(e), mine ? h('span', { class: 'lb-you', text: 'You' }) : null),
     friendsView ? h('span', { class: 'lb-overall', text: '#' + e.pos.toLocaleString('en-US') + ' overall' }) : null,
     value(b, e, 'lb-pod-val'),
     e.tier ? h('span', { class: 'lb-pod-sub' }, tierChip(e.tier), h('span', { text: record(e) })) : null,
-    hideBtn(e),
     step);
 }
 
@@ -190,26 +195,29 @@ function pod(b, e, place, friendsView = false) {
 let rowsKey = '';
 function row(b, e, i, { pinned = false, shown = false } = {}) {
   const mine = e.name.toLowerCase() === meKey();
-  return h('li', { class: 'lb-row' + (mine ? ' me' : '') + (pinned ? ' pinned' : '') + (shown ? ' revealed' : ''), style: '--i:' + Math.min(i, 20), 'data-reveal': true }, // rises in as it scrolls into view (fp/motion.js)
+  return h('li', { class: 'lb-row' + (mine ? ' me' : '') + (pinned ? ' pinned' : '') + (shown ? ' revealed' : ''), style: '--i:' + Math.min(i, 20), 'data-reveal': true, dataset: { rank: e.pos } }, // rises in as it scrolls into view (fp/motion.js)
     h('span', { class: 'lb-pos', text: String(e.pos) }),
     avatar(e.name),
-    h('span', { class: 'lb-who' }, h('span', { class: 'lb-name', text: e.name }), mine ? h('span', { class: 'lb-you', text: 'You' }) : null, roleBadge(e.role)),
+    h('span', { class: 'lb-who' }, profileLink(e), mine ? h('span', { class: 'lb-you', text: 'You' }) : null, roleBadge(e.role)),
     e.tier ? h('span', { class: 'lb-extra' }, tierChip(e.tier), h('span', { class: 'lb-rec', text: record(e) })) : h('span', { class: 'lb-extra' }),
     value(b, e, 'lb-val', b.kind !== 'rating'),
     hideBtn(e));
 }
+const podium = (b, view, friends) => h('ol', { class: 'lb-podium', 'aria-label': 'Top three' },
+  [0, 1, 2].map((i) => pod(b, view.podium[i], i + 1, friends)));
 const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 
 function skeleton(waking) {
   const body = $('body');
   body.setAttribute('aria-busy', 'true');
   body.replaceChildren(
-    waking ? h('div', { class: 'lb-wake', role: 'status' }, h('i', { class: 'dot', 'aria-hidden': 'true' }),
-      h('div', {}, h('strong', { text: 'Loading leaderboards…' }), h('span', { text: 'The first request can take up to a minute while the server starts.' }))) : null,
-    h('ol', { class: 'lb-podium sk' }, [2, 1, 3].map((p) => h('li', { class: 'lb-pod sk p' + p },
-      h('span', { class: 'lb-medal', text: String(p) }), h('span', { class: 'lb-av big blank' }), h('i', { class: 'bar w1' }), h('i', { class: 'bar w2' }), h('span', { class: 'lb-step', 'aria-hidden': 'true' })))),
-    h('ol', { class: 'lb-list sk' }, [4, 5, 6, 7, 8, 9].map((p) => h('li', { class: 'lb-row sk' }, h('span', { class: 'lb-pos', text: String(p) }), h('span', { class: 'lb-av blank' }), h('i', { class: 'bar' })))));
-  $('foot').replaceChildren(waking ? h('p', { class: 'lb-wake quiet', text: 'Still trying… this page keeps asking every 15 seconds.' }) : h('p', { class: 'lb-wake quiet', role: 'status', text: 'Loading the board…' }));
+    h('div', { class: 'lb-stage sk' }, h('h2', {}, icon('trophy'), 'Podium'),
+      h('ol', { class: 'lb-podium sk', 'aria-hidden': 'true' }, [1, 2, 3].map((p) => h('li', { class: 'lb-pod sk p' + p },
+        h('span', { class: 'lb-av big blank' }), h('i', { class: 'lb-sheen' }), h('i', { class: 'lb-sheen' }), h('span', { class: 'lb-step', text: String(p) }))))),
+    h('div', { class: 'lb-sheet sk' },
+      h('p', { class: 'lb-wake', role: 'status', text: waking ? 'The server is starting up. Retrying every 15 seconds…' : 'Loading standings…' }),
+      h('ol', { class: 'lb-list sk', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5, 6].map((p) => h('li', { class: 'lb-row sk' },
+        h('span', { class: 'lb-pos', text: String(p) }), h('span', { class: 'lb-av blank' }), h('i', { class: 'lb-sheen' }))))));
 }
 
 function emptyState(b, d, view) {
@@ -230,6 +238,72 @@ function emptyState(b, d, view) {
   return h('div', { class: 'lb-empty' }, h('span', { class: 'lb-empty-ic', 'aria-hidden': 'true' }, icon(state.friends ? 'users' : 'ghost')), h('h3', { text: title }), h('p', { text }), cta);
 }
 
+// Filter visible names instantly. An explicit search can also look up an exact
+// username outside the top 50 through the same names parameter as the Friends view.
+function standings(d, view, shown) {
+  const b = board(), run = seq;
+  const all = [...view.podium.filter(Boolean), ...view.list];
+  const list = h('ol', { class: 'lb-list', 'aria-label': 'Rankings' });
+  const status = h('p', { class: 'lb-result', role: 'status', hidden: true });
+  const search = h('input', { type: 'search', placeholder: 'Find a player', maxlength: 16, autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Find a player by username' });
+  const submit = h('button', { type: 'submit', 'aria-label': 'Find player', title: 'Find player' }, icon('search'));
+  const form = h('form', { class: 'lb-find', role: 'search', 'aria-label': 'Player rankings' }, search, submit);
+  const heading = h('div', { class: 'lb-sheet-top' }, h('h2', { text: 'Standings' }), form);
+  const table = h('div', { class: 'lb-sheet' }, heading,
+    h('div', { class: 'lb-columns', 'aria-hidden': 'true' }, h('span', { text: 'Rank' }), h('span', { text: 'Player' }), h('span', { text: b.label })),
+    status, list);
+  let lookup = 0;
+  const note = (message) => { status.hidden = !message; status.textContent = message; };
+  function filter() {
+    lookup++;
+    const q = search.value.trim().toLowerCase();
+    const matches = (e) => e.name.toLowerCase().includes(q);
+    const entries = all.filter(matches);
+    const pinned = view.pinned && matches(view.pinned);
+    list.replaceChildren(...entries.map((e, i) => row(b, e, i, { shown: shown || !!q })));
+    if (pinned) {
+      if (!q) list.append(h('li', { class: 'lb-gap', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
+      list.append(row(b, view.pinned, entries.length, { pinned: !q, shown: true }));
+    }
+    if (!q) { note(''); return; }
+    const found = entries.length + Number(!!pinned);
+    let text = found ? found + (found === 1 ? ' match' : ' matches') : 'No matches';
+    if (!state.friends && d.total > all.length && ![...entries, view.pinned].some((e) => e && e.name.toLowerCase() === q)) {
+      text += ' here. Search an exact username to check all ranks.';
+    }
+    note(text);
+  }
+  search.addEventListener('input', filter);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = search.value.trim().toLowerCase();
+    filter();
+    if (!name || state.friends || d.total <= all.length || [...all, view.pinned].some((e) => e && e.name.toLowerCase() === name)) return;
+    if (!/^[a-z0-9_]{3,16}$/.test(name)) { note('Use a full username with 3–16 letters, digits or underscores.'); return; }
+    const request = lookup;
+    note('Looking up ' + name + '…');
+    try {
+      const data = await fetchBoard(b.id, { window: state.window, names: [name] });
+      if (request !== lookup || run !== seq || !table.isConnected) return;
+      const hit = data.named?.find((e) => e.name.toLowerCase() === name);
+      if (hit) { list.replaceChildren(row(b, hit, 0, { shown: true })); note(''); }
+      else note('No exact match on this board.');
+    } catch {
+      if (request === lookup && run === seq) note('Couldn’t check all ranks. Try again.');
+    }
+  });
+  filter();
+  return { table, showMine() {
+    search.value = ''; filter();
+    const me = list.querySelector('.me');
+    if (me) {
+      me.classList.add('revealed');
+      me.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      me.querySelector('a')?.focus({ preventScroll: true });
+    }
+  } };
+}
+
 function draw(d) {
   current = d;
   const b = board(), body = $('body');
@@ -237,19 +311,21 @@ function draw(d) {
   if (Array.isArray(d.hidden)) hiddenNames = d.hidden;
   const friendNames = state.friends && friendsBox.status === 'ready' ? friendsBox.names : null;
   const view = boardView(d, { friendNames, me: meKey() });
+  const rank = view.mine || (view.podium.concat(view.list)).find((e) => e?.name.toLowerCase() === meKey());
   if (!view.count) {
-    body.replaceChildren(emptyState(b, d, view));
+    body.replaceChildren(h('div', { class: 'lb-quiet' }, emptyState(b, d, view), foot(d, view)));
   } else {
-    const order = [1, 0, 2];      // second, first, third
-    const key = JSON.stringify([state, d.window, d.week, b && b.id]), shown = key === rowsKey;
+    const key = JSON.stringify([state, d.window, d.week, b.id]);
+    const { table, showMine } = standings(d, view, key === rowsKey);
     rowsKey = key;
-    body.replaceChildren(
-      h('ol', { class: 'lb-podium', 'aria-label': 'Top three' }, order.map((i) => pod(b, view.podium[i], i + 1, !!friendNames))),
-      view.list.length || view.pinned ? h('ol', { class: 'lb-list', 'aria-label': 'Rankings' },
-        view.list.map((e, i) => row(b, e, i, { shown })),
-        view.pinned ? [h('li', { class: 'lb-gap', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), row(b, view.pinned, view.list.length, { pinned: true, shown })] : null) : null);
+    const count = friendNames ? view.count : d.total;
+    const playerCount = count.toLocaleString('en-US') + (count === 1 ? ' player' : ' players');
+    const stage = h('div', { class: 'lb-stage' },
+      h('div', { class: 'lb-stage-top' }, h('h2', {}, icon('trophy'), 'Podium'), h('span', { text: playerCount })),
+      podium(b, view, !!friendNames),
+      rank ? h('button', { class: 'lb-jump', type: 'button', onclick: showMine }, 'My rank', h('b', { text: '#' + rank.pos.toLocaleString('en-US') }), icon('arrow')) : null);
+    body.replaceChildren(h('div', { class: 'lb-aside' }, stage, foot(d, view)), table);
   }
-  foot(d, view);
   paintTools();
 }
 
@@ -259,7 +335,7 @@ function foot(d, view) {
     : h('a', { class: 'lb-play', href: './' }, 'All games', icon('arrow'));
   const fc = view.count - (view.mine ? 1 : 0);
   const counts = state.friends ? `${fc} ${fc === 1 ? 'friend' : 'friends'}${view.mine ? ' and you' : ''} of ${d.total.toLocaleString('en-US')} ${d.total === 1 ? 'player' : 'players'}` : `${d.total.toLocaleString('en-US')} ${d.total === 1 ? 'player' : 'players'}`;
-  const when = d.window === 'week' ? ` · this week, since ${weekLabel(d.week)}` : '';
+  const since = d.window === 'week' && weekLabel(d.week);
   let line;
   const me = d.me && user && d.me.name.toLowerCase() === user.username.toLowerCase() ? d.me : null;
   if (!user) {
@@ -271,35 +347,34 @@ function foot(d, view) {
   } else {
     line = h('p', { class: 'lb-me' }, `You are not on ${b.label}${d.window === 'week' ? ' this week' : ''} yet. ${b.empty || ''}`);
   }
-  $('foot').replaceChildren(h('div', { class: 'lb-foot-text' }, line, h('p', { class: 'lb-count', text: counts + when + ' · updates every minute' })), play);
+  return h('div', { class: 'lb-foot', id: 'foot' },
+    h('div', { class: 'lb-foot-text' }, line, h('p', { class: 'lb-count', text: (state.friends ? counts + ' · ' : '') + (since ? 'Since ' + since + ' · ' : '') + 'Updates every minute' })), view.count ? play : null);
 }
 
 async function load({ force = false } = {}) {
   const my = ++seq, b = board();
   clearTimeout(retry); clearTimeout(slow);
   const names = state.friends && friendsBox.status === 'ready' ? friendsBox.names : null;
-  if (!force) skeleton(false);
+  if (!force) { current = null; skeleton(false); }
   slow = setTimeout(() => { if (my === seq) skeleton(true); }, 6000);
   try {
     const d = await fetchBoard(b.id, { window: state.window, names, force });
-    clearTimeout(slow);
     if (my !== seq) return;
+    clearTimeout(slow);
     draw(d);
   } catch (e) {
-    clearTimeout(slow);
     if (my !== seq) return;
+    clearTimeout(slow);
     if (e && (e.waking || !e.status || e.status >= 500)) {      // asleep or still booting: keep waiting, never an error
       skeleton(true);
       retry = setTimeout(() => load({ force: true }), 15000);
     } else if (e && e.status === 429) {
       $('body').removeAttribute('aria-busy');
       $('body').replaceChildren(h('div', { class: 'lb-empty' }, h('h3', { text: 'One moment' }), h('p', { text: 'That was a lot of boards in a minute. Trying again shortly.' })));
-      $('foot').replaceChildren();
       retry = setTimeout(() => load({ force: true }), 20000);
     } else {
       $('body').removeAttribute('aria-busy');
       $('body').replaceChildren(h('div', { class: 'lb-empty' }, h('h3', { text: 'The board is taking a break' }), h('p', { text: errText(e) })));
-      $('foot').replaceChildren();
     }
   }
 }
@@ -361,6 +436,7 @@ session.onChange(() => {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && current && Date.now() - (current.at || 0) > 120000) load({ force: true }); });
 
+$('share').addEventListener('click', share);
 mountShell(); // the shared header: accent, account chip, Messages, clock, search (opens the home page filtered), ambient background
 roving($('tabs'), (id) => { const t = tabById(id); if (t) go({ tab: t.id, board: t.boards[0].id }, { push: true }); });
 roving($('chips'), (id) => { if (boardById(id)) go({ board: id }); });
