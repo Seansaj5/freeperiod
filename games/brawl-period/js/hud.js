@@ -83,7 +83,7 @@ export class Hud {
       if (st.cbT > 0) {
         st.cbT--; if (st.cbPop > 0) st.cbPop--;
         const n = st.cb.n, hot = n >= 8 ? '#ff5df2' : n >= 5 ? '#ff8a3d' : '#ffe36b', sc = Math.max(2, Math.round((2 + (st.cbPop > 4 ? 0.6 : 0)) * s));
-        drawText(ctx, n + ' HITS', x0 + cw / 2, y0 - u(27), { scale: sc, colors: ['#ffffff', hot], outline: '#0c0818', align: 'center', alpha: Math.min(1, st.cbT / 14) });
+        drawText(ctx, n + ' HITS', x0 + cw / 2, y0 - u(32), { scale: sc, colors: ['#ffffff', hot], outline: '#0c0818', align: 'center', alpha: Math.min(1, st.cbT / 14) });
         drawText(ctx, Math.round(st.cb.d) + '%', x0 + cw / 2, y0 - u(10), { scale: fs, colors: [hot], outline: '#0c0818', align: 'center', alpha: Math.min(1, st.cbT / 14) });
       }
       // stocks

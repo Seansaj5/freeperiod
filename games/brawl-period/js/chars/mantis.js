@@ -104,14 +104,14 @@ const moves = {
   },
   fsmash: {
     name: 'Guillotine', frames: 46, charge: 9, kind: 'smash', lunge: [10, 3.6],
-    hit: [{ f: [14, 17], x: 32, y: -30, r: 14, dmg: 16, ang: 38, bkb: 36, kbg: 79, sfx: 'hit_l' }, { f: [14, 17], x: 14, y: -34, r: 11, dmg: 14, ang: 40, bkb: 34, kbg: 78, sfx: 'hit_l' }],
+    hit: [{ f: [14, 17], x: 32, y: -30, r: 13, dmg: 15, ang: 38, bkb: 36, kbg: 79, sfx: 'hit_l' }, { f: [14, 17], x: 14, y: -34, r: 11, dmg: 14, ang: 40, bkb: 34, kbg: 78, sfx: 'hit_l' }],
     anim: [[0, {}], [9, { t: -0.35, h: 0.05, sF: 3.1, eF: 0.7, sB: 2.8, eB: 0.8, k1: 1, k2: 0.8, hF: 0.6, kF: -1.1, hB: -0.6, kB: -0.4 }, 'out'], [12, { t: -0.3, sF: 3.2, eF: 0.6, sB: 2.9, eB: 0.7, k1: 1, k2: 1, hF: 0.6, kF: -1.1, hB: -0.6, kB: -0.4 }], [15, { t: 0.7, h: -0.35, sF: 0.95, eF: 0.0, sB: 0.75, eB: 0.05, k1: 1, k2: 0.2, hF: 1.1, kF: -1.3, hB: -0.85, kB: -0.1 }, 'snap'], [26, { t: 0.7, h: -0.35, sF: 0.75, eF: 0.05, sB: 0.55, eB: 0.1, k1: 1, hF: 1.1, kF: -1.3, hB: -0.85, kB: -0.1 }], [46, {}]],
     on: (F, f, G) => { if (f === 14) { arc(G, F, 12, -34, 34, -1.5, 0.75, { w: 13, life: 13 }); G.shake(2); } },
     trail: { j: 'blF', f: [12, 17] }, sfx: [[12, 'whoosh_l', { pitch: 1.1 }]],
   },
   usmash: {
     name: 'Twin Moons', frames: 47, charge: 7, kind: 'smash', lunge: [7, 2],
-    hit: [{ f: [12, 17], x: 2, y: -74, r: 17, dmg: 15, ang: 90, bkb: 36, kbg: 84, sfx: 'hit_l' }, { f: [11, 14], x: 18, y: -40, r: 11, dmg: 10, ang: 92, bkb: 48, kbg: 60, sfx: CUT }],
+    hit: [{ f: [12, 17], x: 2, y: -73, r: 15.5, dmg: 14, ang: 90, bkb: 36, kbg: 83, sfx: 'hit_l' }, { f: [11, 14], x: 18, y: -40, r: 11, dmg: 10, ang: 92, bkb: 48, kbg: 60, sfx: CUT }],
     anim: [[0, {}], [7, { ...anims.crouch(), sF: 0.0, eF: 0.6, sB: -0.3, eB: 0.6, k1: 0.8 }, 'out'], [10, { ...anims.crouch(), sF: 0.2, eF: 0.4, k1: 1 }], [13, { t: 0.0, h: -0.5, sF: 2.7, eF: 0.1, sB: 3.5, eB: -0.1, k1: 1, k2: 1.1, hF: 0.25, kF: -0.2, hB: -0.25, kB: -0.1 }, 'snap'], [22, { t: 0.0, h: -0.45, sF: 2.2, eF: 0.2, sB: 4.0, eB: -0.1, k1: 1, k2: 1, hF: 0.3, kF: -0.3, hB: -0.3, kB: -0.2 }], [47, {}]],
     on: (F, f, G) => { if (f === 12) { arc(G, F, 2, -58, 34, 0.2, -3.3, { w: 12, life: 13 }); leaf(G, F, 0, -80, 8); } },
     trail: { j: 'blF', f: [10, 16] }, sfx: [[10, 'whoosh_l', { pitch: 1.2 }]],
@@ -251,8 +251,8 @@ const moves = {
         G.fx('cutline', x0, F.y - 32, { x1, c: PALS[F.pal % 4].blade }); G.sfx('whoosh_l', F, { pitch: 1.5 }); G.sfx('dash', F); G.shake(4);
       }
       if (f > 20 && f < 66 && f % 5 === 0) for (const T of hold()) {
-        T.percent = Math.min(999, T.percent + 2.6 * G.rules.ratio); F.stats.dmg += 2.6; T.flash = 3;
-        T.combo++; T.comboDmg += 2.6; T.comboTimer = 40; T.lastHitBy = F;
+        T.percent = Math.min(999, T.percent + 1.7 * G.rules.ratio); F.stats.dmg += 1.7; T.flash = 3;
+        T.combo++; T.comboDmg += 1.7; T.comboTimer = 40; T.lastHitBy = F;
         const a = (f * 2.4) % 6.283;
         G.fx('cutline', T.x - Math.cos(a) * 34, T.y - 32 - Math.sin(a) * 34, { x1: T.x + Math.cos(a) * 34, y1: T.y - 32 + Math.sin(a) * 34, c: PALS[F.pal % 4].wing }); G.sfx(CUT, T, { pitch: 1 + f * 0.006 }); G.shake(1.5);
       }
@@ -369,7 +369,7 @@ export const mantis = {
   stats: {
     walk: 2.1, dash: 4.9, run: 4.6, dashFrames: 9, groundFric: 0.52, airSpeed: 3.05, airAccel: 0.28, airFric: 0.06,
     gravity: 0.47, maxFall: 6.7, ffFall: 10.5, jumpSquat: 3, fullHop: 10.4, shortHop: 6.7, djump: 10.0, airJumps: 1,
-    weight: 97, width: 15, height: 60, hurtR: 8.5, ledgeX: 10, shieldR: 27, shieldY: 0.5, rollDist: 82, rollFrames: 28, sfxPitch: 1.04,
+    weight: 93, width: 15, height: 60, hurtR: 8.5, ledgeX: 10, shieldR: 27, shieldY: 0.5, rollDist: 82, rollFrames: 28, sfxPitch: 1.04,
   },
   moveList: [
     ['Snip, Snap, Cross Cut', 'Attack (x3)'], ['Reap', 'Side + Attack'], ['Crescent', 'Up + Attack'], ['Ankle Cut', 'Down + Attack'],

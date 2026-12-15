@@ -78,15 +78,15 @@ export class CPU {
     this.holdShield = 0; this.moveX = 0; this.ledgeWait = 0;
     this.plan = 'in'; this.planT = 0; this.cool = 0; this.hitKey = ''; this.seen = null; this.edgeOk = false;
     const k = (this.level - 1) / 8;
-    this.react = Math.round(lerp(24, 7, k));     // frames before it answers something it sees
-    this.aggr = lerp(0.1, 0.95, k * (2 - k));             // how often it takes an opening
-    this.defend = lerp(0.06, 0.62, k);
+    this.react = Math.round(lerp(26, 5, k));     // frames before it answers something it sees
+    this.aggr = lerp(0.12, 0.97, k);             // how often it takes an opening
+    this.defend = lerp(0.04, 0.72, k * k);
     this.recover = lerp(0.55, 1, k);
-    this.combo = lerp(0, 0.92, k);
-    this.tech = lerp(0, 0.7, k);
+    this.combo = lerp(0, 0.97, Math.pow(k, 1.3));
+    this.tech = lerp(0, 0.85, k);
     this.edgeguard = lerp(0, 0.75, k);
-    this.slop = lerp(15, 1, k);                  // how badly it misjudges distance
-    this.rest = lerp(62, 5, Math.sqrt(k));                  // breathing room between attacks
+    this.slop = lerp(17, 0, k);                  // how badly it misjudges distance
+    this.rest = lerp(62, 3, Math.pow(k, 0.65));                  // breathing room between attacks
   }
   press(fields, frames = 1) { for (let i = 0; i < frames; i++) this.q.push({ ...fields }); this.q.push({}); }
 

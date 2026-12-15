@@ -99,8 +99,8 @@ const moves = {
     sfx: [[5, 'rush']],
   },
   fsmash: {
-    name: 'Plasma Cannon', frames: 51, charge: 10, kind: 'smash', lunge: [12, 3.4],
-    hit: [{ f: [16, 19], x: 31, y: -44, r: 16, dmg: 18, ang: 36, bkb: 36, kbg: 76, fx: elec, sfx: 'hit_xl' }, { f: [16, 19], x: 12, y: -44, r: 11, dmg: 16, ang: 38, bkb: 34, kbg: 75, fx: elec, sfx: 'hit_l' }, { f: [16, 19], x: 54, y: -44, r: 10, dmg: 14, ang: 38, bkb: 32, kbg: 90, fx: 'plasma' }],
+    name: 'Plasma Cannon', frames: 53, charge: 10, kind: 'smash', lunge: [12, 3.4],
+    hit: [{ f: [16, 19], x: 31, y: -44, r: 16, dmg: 18, ang: 36, bkb: 36, kbg: 71, fx: elec, sfx: 'hit_xl' }, { f: [16, 19], x: 12, y: -44, r: 11, dmg: 16, ang: 38, bkb: 34, kbg: 70, fx: elec, sfx: 'hit_l' }, { f: [16, 19], x: 54, y: -44, r: 10, dmg: 14, ang: 38, bkb: 32, kbg: 85, fx: 'plasma' }],
     anim: [[0, {}], [10, { t: -0.35, h: 0.1, sF: -1.2, eF: 1.7, gF: 1, sB: 0.6, eB: 1.2, hF: 0.5, kF: -0.7, hB: -0.55, kB: -0.2 }, 'out'], [14, { t: -0.32, sF: -1.15, eF: 1.65, gF: 1 }], [17, { t: 0.42, sF: 1.57, eF: 0.0, gF: 1, sB: -0.5, eB: 0.6, hF: 0.9, kF: -0.9, hB: -0.75, kB: -0.1 }, 'snap'], [28, { t: 0.4, sF: 1.55, eF: 0.05, gF: 1 }], [54, {}]],
     on: (F, f, G) => {
       if (f === 16) { G.fx('blast', F.x + F.facing * 34, F.y - 45, { dir: F.facing, pal: F.pal, len: 40 }); G.sfx('plasma_fire', F); }
@@ -109,8 +109,8 @@ const moves = {
     sfx: [[14, 'whoosh_l', { pitch: 0.8 }]],
   },
   usmash: {
-    name: 'Storm Pillar', frames: 51, charge: 8, kind: 'smash', lunge: [10, 2],
-    hit: [{ f: [15, 22], x: 6, y: -84, r: 16, dmg: 17, ang: 90, bkb: 38, kbg: 82, fx: elec, sfx: 'hit_xl' }, { f: [15, 17], x: 10, y: -50, r: 11, dmg: 12, ang: 88, bkb: 40, kbg: 90, fx: elec }],
+    name: 'Storm Pillar', frames: 53, charge: 8, kind: 'smash', lunge: [10, 2],
+    hit: [{ f: [15, 22], x: 6, y: -84, r: 16, dmg: 17, ang: 90, bkb: 38, kbg: 78, fx: elec, sfx: 'hit_xl' }, { f: [15, 17], x: 10, y: -50, r: 11, dmg: 12, ang: 88, bkb: 40, kbg: 86, fx: elec }],
     anim: [[0, {}], [8, { t: 0.35, h: 0.2, sF: 0.6, eF: 1.2, gF: 1, sB: 0.4, eB: 1.3, gB: 1, hF: 0.9, kF: -1.4, hB: 0.1, kB: -1.0 }, 'out'], [15, { t: -0.15, h: -0.45, sF: 3.0, eF: 0.1, gF: 1, sB: 2.9, eB: 0.1, gB: 1, hF: 0.3, kF: -0.2, hB: -0.3, kB: -0.1 }, 'snap'], [26, { t: -0.12, h: -0.4, sF: 2.95, eF: 0.15, gF: 1, sB: 2.85, eB: 0.15, gB: 1 }], [54, {}]],
     on: (F, f, G) => { if (f === 15) { G.fx('pillar', F.x + F.facing * 6, F.y, { pal: F.pal }); G.sfx('elec', F, { pitch: 0.7 }); G.shake(3); } },
   },
@@ -441,7 +441,7 @@ export const drevil = {
   stats: {
     walk: 1.95, dash: 4.5, run: 4.2, dashFrames: 10, groundFric: 0.48, airSpeed: 2.85, airAccel: 0.25, airFric: 0.06,
     gravity: 0.46, maxFall: 6.9, ffFall: 10.2, jumpSquat: 4, fullHop: 10.1, shortHop: 6.5, djump: 9.9, airJumps: 1,
-    weight: 116, width: 18, height: 66, hurtR: 10, ledgeX: 11, shieldR: 31, shieldY: 0.5, rollDist: 70, rollFrames: 32, sfxPitch: 0.85,
+    weight: 111, width: 18, height: 66, hurtR: 10, ledgeX: 11, shieldR: 31, shieldY: 0.5, rollDist: 70, rollFrames: 32, sfxPitch: 0.85,
   },
   moveList: [
     ['Backhand > Plasma Palm', 'Attack (x2)'], ['Gauntlet Thrust', 'Side + Attack'], ['Arc Orb', 'Up + Attack'], ['Low Sweep', 'Down + Attack'],
