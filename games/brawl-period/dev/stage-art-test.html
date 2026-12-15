@@ -1,0 +1,195 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>stage-art test</title>
+<style>
+  body { margin: 0; background: #111; color: #ccc; font: 12px monospace; }
+  canvas { display: block; image-rendering: pixelated; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; }
+  pre { padding: 8px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="row" id="views"></div>
+<pre id="out"></pre>
+<script type="module">
+import { STAGES, createStageArt, stageThumb } from '../js/stage-art.js';
+
+const Q = new URLSearchParams(location.search);
+const out = document.getElementById('out');
+const log = (s) => { out.textContent += s + '\n'; };
+
+// crude placeholder fighters, only to judge contrast/readability
+function fighter(ctx, cam, wx, wy, kind, face = 1) {
+  const s = cam.scale, U = (v) => Math.max(1, Math.round(v * s));
+  const x0 = Math.round((wx - cam.x) * s + cam.W / 2), y0 = Math.round((wy - cam.y) * s + cam.H / 2);
+  const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x0 + U(x) * (x < 0 ? 1 : 1), y0 - U(y), U(w), U(h)); };
+  const P = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x0 + Math.round(x * s), y0 - Math.round(y * s), U(w), U(h)); };
+  if (kind === 'web') {
+    P('#0a0912', -10, 44, 20, 44);
+    P('#2e2f86', -9, 43, 18, 42); P('#4446b8', -9, 43, 6, 42);
+    P('#d9b089', -6, 41, 12, 9); P('#ffb020', -6, 38, 12, 3); P('#ffe08a', -5, 38, 3, 1);
+    P('#9be03c', -8, 31, 16, 3); P('#9be03c', face > 0 ? -12 : 8, 31, 4, 8);
+    P('#9be03c', -9, 14, 18, 2);
+    P('#1c1c5a', -7, 12, 5, 12); P('#1c1c5a', 2, 12, 5, 12);
+  } else {
+    P('#0a0912', -12, 48, 24, 48);
+    P('#8a1024', -11, 40, 22, 38); P('#b4182e', -11, 40, 4, 38);
+    P('#5b6270', -8, 46, 16, 44); P('#8a92a2', -8, 46, 5, 44);
+    P('#2a2e38', -6, 44, 12, 8); P('#ff40e0', -4, 40, 8, 2); P('#ffd0f8', -2, 40, 3, 1);
+    P('#ff40e0', 8, 26, 4, 4);
+    P('#3a3f4a', -7, 12, 5, 12); P('#3a3f4a', 2, 12, 5, 12);
+  }
+}
+
+function render(stage, W, H, quality, cam, t, opts = {}) {
+  const art = createStageArt(stage, W, H, quality);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  cam = { ...cam, W, H, scale: W / 640 };
+  art.drawBack(ctx, cam, t); art.drawStage(ctx, cam, t);
+  if (opts.fighters) {
+    fighter(ctx, cam, -70, 0, 'web', 1);
+    fighter(ctx, cam, 64, 0, 'evil', -1);
+    const pl = STAGES[stage].plats[0];
+    if (pl) fighter(ctx, cam, (pl.x1 + pl.x2) / 2, pl.y, 'web', 1);
+  }
+  art.drawFront(ctx, cam, t);
+  if (opts.debug) {
+    const st = STAGES[stage], s = W / 640;
+    const sx = (wx) => Math.round((wx - cam.x) * s + W / 2), sy = (wy) => Math.round((wy - cam.y) * s + H / 2);
+    ctx.fillStyle = 'rgba(255,40,40,0.9)';
+    const m = st.main;
+    ctx.fillRect(sx(m.x1), sy(m.y) - 1, sx(m.x2) - sx(m.x1), 1);           // line just above top surface
+    ctx.fillRect(sx(m.x1), sy(m.y + m.h), sx(m.x2) - sx(m.x1), 1);         // bottom edge (row after rect)
+    ctx.fillRect(sx(m.x1) - 1, sy(m.y), 1, sy(m.y + m.h) - sy(m.y));        // left (col before rect)
+    ctx.fillRect(sx(m.x2), sy(m.y), 1, sy(m.y + m.h) - sy(m.y));            // right (col after rect)
+    ctx.fillStyle = 'rgba(40,255,80,0.9)';
+    for (const p of st.plats) ctx.fillRect(sx(p.x1), sy(p.y) - 1, sx(p.x2) - sx(p.x1), 1);
+  }
+  art.dispose();
+  return c;
+}
+
+function show(c, z, label) {
+  const cr = (Q.get('crop') || `0,0,${c.width},${c.height}`).split(',').map(Number);
+  const d = document.createElement('canvas'); d.width = cr[2] * z; d.height = cr[3] * z;
+  const g = d.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, cr[0], cr[1], cr[2], cr[3], 0, 0, d.width, d.height);
+  d.title = label || ''; d.className = 'view';
+  document.getElementById('views').appendChild(d);
+  return d;
+}
+
+async function main() {
+  const stage = Q.get('stage') || 'rooftop';
+  const W = +(Q.get('W') || 640), H = Math.round(W * 9 / 16);
+  const quality = Q.get('q') || 'high';
+  const z = +(Q.get('z') || 2);
+  const t = +(Q.get('t') || 300);
+  const debug = Q.get('dbg') === '1', fighters = Q.get('f') !== '0';
+  if (Q.get('smoke')) {
+    const errs = [], out2 = [];
+    for (const id of Object.keys(STAGES)) for (const BW of [480, 640, 960]) for (const ql of ['low', 'medium', 'high']) {
+      try {
+        const BH = Math.round(BW * 9 / 16), t0 = performance.now(), art = createStageArt(id, BW, BH, ql), tc = performance.now() - t0;
+        const c = document.createElement('canvas'); c.width = BW; c.height = BH; const ctx = c.getContext('2d');
+        let maxFlash = 0;
+        for (const [cx, cy, t] of [[0, -60, 0], [-330, -300, 200], [330, 150, 204], [0, 150, 728.5], [-400, 300, 1417], [400, -500, 99999]]) {
+          const cam = { x: cx, y: cy, W: BW, H: BH, scale: BW / 640 };
+          art.drawBack(ctx, cam, t); art.drawStage(ctx, cam, t); art.drawFront(ctx, cam, t);
+          maxFlash = Math.max(maxFlash, art.flash || 0);
+        }
+        art.dispose();
+        out2.push(`${id}@${BW}/${ql}: create ${tc.toFixed(0)}ms maxFlash ${maxFlash}`);
+      } catch (e) { errs.push(`${id}@${BW}/${ql}: ${e.stack}`); }
+    }
+    const th = Object.keys(STAGES).map((id) => { const c = stageThumb(id, 160, 90); return `${id} thumb ${c.width}x${c.height} ${c instanceof HTMLCanvasElement ? 'HTMLCanvasElement' : c.constructor.name}`; });
+    log(out2.join('\n')); log(th.join('\n')); log('ERRORS: ' + (errs.length ? '\n' + errs.join('\n') : 'none'));
+    window.__done = true; return;
+  }
+  if (Q.get('raf')) {
+    // game-like loop: visible canvas, requestAnimationFrame, no readbacks.
+    // reports main-thread time of drawBack+drawStage+drawFront and the achieved frame interval.
+    const BW = +(Q.get('W') || 960), BH = Math.round(BW * 9 / 16), N = 300;
+    const art = createStageArt(stage, BW, BH, quality);
+    const c = document.createElement('canvas'); c.width = BW; c.height = BH; c.className = 'view';
+    document.getElementById('views').appendChild(c);
+    const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+    const cam = { x: 0, y: -60, W: BW, H: BH, scale: BW / 640 };
+    const times = [], gaps = [];
+    let f = 0, last = 0;
+    await new Promise((done) => {
+      const step = (now) => {
+        if (last) gaps.push(now - last); last = now;
+        cam.x = Math.sin(f / 50) * 320; cam.y = -60 + Math.sin(f / 37) * 170;
+        const a = performance.now();
+        art.drawBack(ctx, cam, f + 40); art.drawStage(ctx, cam, f + 40); art.drawFront(ctx, cam, f + 40);
+        times.push(performance.now() - a);
+        if (++f < N + 30) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    });
+    const tm = times.slice(30), gp = gaps.slice(30), avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const srt = [...tm].sort((x, y) => x - y);
+    const res = { stage, W: BW, quality, draw_avg_ms: +avg(tm).toFixed(3), draw_p95_ms: +srt[Math.floor(srt.length * 0.95)].toFixed(3), draw_max_ms: +srt[srt.length - 1].toFixed(2), frame_interval_avg_ms: +avg(gp).toFixed(2) };
+    window.__bench = res; log(JSON.stringify(res));
+    return;
+  }
+  if (Q.get('bench')) {
+    // per-frame cost of drawBack+drawStage+drawFront, 300 frames, moving camera across the full range.
+    //  rec: CPU time to issue the calls (what the main thread pays on a GPU canvas)
+    //  gpu: same canvas but each frame is forced to finish (getImageData of 1px) -> real raster time incl. sync overhead
+    //  cpu: canvas with willReadFrequently (software raster, synchronous) -> worst case without GPU
+    const res = {}, N = 300;
+    const sizes = (Q.get('sizes') || '960,640').split(',').map(Number);
+    for (const id of Object.keys(STAGES)) {
+      for (const BW of sizes) {
+        const BH = Math.round(BW * 9 / 16), row = {};
+        const t0 = performance.now();
+        const art = createStageArt(id, BW, BH, Q.get('q') || 'high');
+        row.create_ms = +(performance.now() - t0).toFixed(1);
+        for (const mode of (Q.get('modes') || 'rec,gpu,cpu').split(',')) {
+          const c = document.createElement('canvas'); c.width = BW; c.height = BH;
+          document.getElementById('views').appendChild(c);
+          const ctx = c.getContext('2d', mode === 'cpu' ? { willReadFrequently: true } : undefined); ctx.imageSmoothingEnabled = false;
+          const cam = { x: 0, y: -60, W: BW, H: BH, scale: BW / 640 };
+          for (let f = 0; f < 40; f++) { art.drawBack(ctx, cam, f); art.drawStage(ctx, cam, f); art.drawFront(ctx, cam, f); }
+          ctx.getImageData(0, 0, 1, 1);
+          let tot = 0, worst = 0;
+          const tStart = performance.now();
+          for (let f = 0; f < N; f++) {
+            cam.x = Math.sin(f / 50) * 320; cam.y = -60 + Math.sin(f / 37) * 170;
+            const tt = f * 3 + 40, a = performance.now();
+            art.drawBack(ctx, cam, tt); art.drawStage(ctx, cam, tt); art.drawFront(ctx, cam, tt);
+            if (mode !== 'rec') ctx.getImageData(0, 0, 1, 1);
+            const dt = performance.now() - a; tot += dt; worst = Math.max(worst, dt);
+          }
+          if (mode === 'rec') { const a = performance.now(); ctx.getImageData(0, 0, 1, 1); row.rec_final_flush_ms = +(performance.now() - a).toFixed(1); }
+          row[mode + '_avg_ms'] = +(tot / N).toFixed(3); row[mode + '_worst_ms'] = +worst.toFixed(2);
+          c.remove();
+        }
+        art.dispose();
+        res[id + '@' + BW] = row;
+      }
+    }
+    window.__bench = res; log(JSON.stringify(res, null, 1));
+    return;
+  }
+  if (Q.get('thumbs')) {
+    for (const id of Object.keys(STAGES)) show(stageThumb(id, 160, 90), z, id);
+    window.__done = true; return;
+  }
+  const views = (Q.get('views') || '0,-60').split(';').map((p) => p.split(',').map(Number));
+  for (const [cx, cy, tt] of views) {
+    const t0 = performance.now();
+    const c = render(stage, W, H, quality, { x: cx, y: cy }, tt ?? t, { debug, fighters });
+    log(`${stage} ${W}x${H} ${quality} cam(${cx},${cy}) t=${tt ?? t} built+drawn in ${(performance.now() - t0).toFixed(1)} ms`);
+    show(c, z, `${stage} ${cx},${cy}`);
+  }
+  window.__done = true;
+}
+main().catch((e) => { log('ERROR ' + e.stack); window.__done = true; window.__err = String(e.stack); });
+</script>
+</body>
+</html>
