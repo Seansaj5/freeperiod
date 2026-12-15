@@ -459,6 +459,56 @@ const GAMES = {
       title: ['GAVIN', '~EATS'], tag: 'Hide as food · cut his hair · survive', accent: '#ff6a2b', accent2: '#ffd23d',
     },
   },
+  'brawl-period': {
+    // Brawl Period (games/brawl-period/): a staged moment in the game's own engine through window.__bp (main.js).
+    // The CPUs are swapped for still "controllers" so each shot is the same: Web Dude's side smash launching Dr. Evil
+    // at 135%, then Dr. Evil's super beam. The clip is a level 9 CPU fight with meters nearly full. HUD hidden.
+    url: (base) => `${base}/games/brawl-period/`,
+    async ready(page) {
+      await page.waitForFunction(() => window.__bp && window.__bp.match, { timeout: 60000 });
+      await sleep(1000);
+      await page.evaluate(async () => {
+        const app = window.__bp;
+        const { settings } = await import('./js/settings.js');
+        Object.assign(settings.gfx, { res: 'ultra', autoRes: false, fx: 'high', glow: true, trails: true, shake: 0.5, filter: 'sharp' });
+        app.applyGfx();
+        const N = () => ({ x: 0, y: 0, jump: false, attack: false, special: false, shield: false, grab: false, smash: false, super: false, taunt: false, cx: 0, cy: 0, ax: 0, ay: 0 });
+        window.__poster = {
+          take({ scene = 'smash', stage = 'rooftop', a = -40, b = 0 }) {
+            app.startMatch({ mode: 'versus', stage, rules: { stocks: 3, time: 0, supers: true, ratio: 1 }, players: [
+              { slot: 0, char: 'webdude', pal: 0, type: 'cpu', level: 9 }, { slot: 1, char: 'drevil', pal: 0, type: 'cpu', level: 9 }] });
+            app.ui.hide(); app.noHud = true; app.touch.show(false);
+            const m = app.match; m.phase = 'play'; m.introT = 0;
+            const [W, D] = m.fighters;
+            W.x = a; D.x = b; W.facing = 1; D.facing = -1;
+            if (scene === 'fight') { W.meter = 80; D.meter = 90; return; }
+            for (const s of [0, 1]) app.ctrls[s] = { type: 'cpu', cpu: { think: () => N() } };
+            if (scene === 'smash') { D.percent = 135; W.startMove('fsmash', m); }
+            if (scene === 'beam') { W.percent = 70; D.meter = 100; D.startMove('super', m); }
+          },
+        };
+      });
+      await sleep(600);
+    },
+    shots: [
+      { scene: 'smash', stage: 'rooftop', a: -40, b: 0 },
+      { scene: 'beam', stage: 'citadel', a: -10, b: 110 },
+      { scene: 'smash', stage: 'citadel', a: -30, b: 10 },
+    ],
+    async stills(page, shoot) {
+      for (const [i, s] of this.shots.entries()) {
+        await page.evaluate((s) => window.__poster.take(s), s);
+        await shoot(`c${i}`, s.scene === 'beam' ? 2.4 : 1.1, 2);
+        await sleep(400);
+      }
+    },
+    clip: [
+      { at: 0, run: (p) => p.evaluate(() => window.__poster.take({ scene: 'fight', stage: 'rooftop', a: -50, b: 50 })) },
+    ],
+    poster: {
+      title: ['BRAWL', '~PERIOD'], tag: 'Pixel platform fighter · up to 4 players', accent: '#c4f53d', accent2: '#ff3df2',
+    },
+  },
 };
 
 // ---------------------------------------------------------------- composition (poster.html settings per game)
@@ -467,6 +517,16 @@ const GAMES = {
 // above the card's live-status pill; the banner has no copy (the home page writes the title over its left side).
 const COPY = { copy: { left: 0.05, bottom: 0.3 }, titleSize: 132, tagSize: 30 };
 const LOOK = {
+  'brawl-period': {
+    // card: card-c0-020.jpg (Web Dude's side smash just launched Dr. Evil, cape trailing), hero: hero-c1-024.jpg (the super
+    // beam over the Storm Citadel with a lightning strike behind)
+    card: { ...COPY, grade: 'contrast(1.08) saturate(1.2) brightness(1.06)', zoom: 1.55, focus: [0.58, 0.3], subject: [0.5, 0.45],
+      vignette: 0.55, scrim: { side: 'left', a: 0.72, reach: 0.58 },
+      shade: [{ color: 'rgba(60, 20, 110, 0.35)', at: 'all' }],
+      light: [{ color: 'rgba(196, 245, 61, 0.22)', at: 'subject', r: 0.28 }, { color: 'rgba(255, 61, 242, 0.18)', at: [0.08, 0.92], r: 0.4 }] },
+    hero: { grade: 'contrast(1.08) saturate(1.2) brightness(1.06)', zoom: 1.5, focus: [0.62, 0.5], subject: [0.6, 0.5], vignette: 0.45,
+      shade: [{ color: 'rgba(60, 20, 110, 0.3)', at: 'all' }], light: [{ color: 'rgba(255, 61, 242, 0.22)', at: 'subject', r: 0.22 }] },
+  },
   'gavin-eats': {
     // card + hero: card-c1-002.jpg / hero-c1-002.jpg (the snip: scissors hit, hair bits flying, a burger hider in front)
     card: { ...COPY, grade: 'contrast(1.08) saturate(1.15) brightness(1.02)', zoom: 1.25, focus: [0, 0.35], subject: [0.5, 0.33],

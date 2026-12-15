@@ -8,6 +8,7 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'bp-launch', date: '2026-12-14', game: 'brawl-period', title: 'Brawl Period is out', text: 'A pixel platform fighter: Web Dude vs Dr. Evil. Fight bots, friends on one keyboard, or online with a room code.', href: 'play.html?g=brawl-period' },
   { id: 'cc-sky-plaza', date: '2026-12-14', game: 'close-call', title: 'Close Call takes to the sky', text: 'Hit the ramps in Sky Plaza with eight cars to choose from.', href: 'play.html?g=close-call' },
   { id: 'fp-redesign', date: '2026-12-14', game: 'free-period', title: 'A new look for Free Period', text: 'Jump straight into Close Call or Nova Party from the redesigned home page.' },
   { id: 'chad-ranks', date: '2026-12-08', game: 'free-period', title: 'Ranney Chad Rankings', text: 'The official list is up: rows from GIGACHAD down, with arrows for who climbed and who slipped. Sign in to see it.', href: 'chad.html' },

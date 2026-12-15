@@ -60,7 +60,7 @@ test('public news, ticker and chat navigation skip archived games', async () => 
   const { publicChannel, publicFaq, mentionsArchivedGame } = await import('../fp/chat/catalog.js');
   const { tickerItems } = await import('../fp/ticker.js');
   for (const item of W.WHATS_NEW) {
-    assert.ok(['free-period', 'close-call', 'nova-party'].includes(item.game));
+    assert.ok(['free-period', 'close-call', 'nova-party', 'brawl-period'].includes(item.game));
     assert.equal(mentionsArchivedGame(JSON.stringify(item)), false);
     if (item.game !== 'free-period') assert.equal(item.href, 'play.html?g=' + item.game);
   }

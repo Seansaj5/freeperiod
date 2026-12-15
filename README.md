@@ -65,6 +65,19 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   Test locally: `node games/gavin-eats/server/index.js` (port 8799) and open `games/gavin-eats/?server=ws://localhost:8799`.
   Rule tests: `node --test games/gavin-eats/test/`. Headless checks: `?nolock` and `window.__ge`.
 
+- **Brawl Period** lives in `games/brawl-period/`: a 2D pixel platform fighter (damage %, knockback, stocks, ledges,
+  shields, grabs, supers). Two original fighters: Web Dude (web-slinging acrobat) and Dr. Evil (armored plasma tyrant),
+  each with a full moveset in `js/chars/`. Fighters are drawn every frame by a small software rasterizer (`js/raster.js`:
+  shaded capsules and polygons, 4-tone ramps, dithering, outlines) from a 2D skeleton (`js/rig.js`); stages are
+  pre-rendered parallax pixel art (`js/stage-art.js`); music and sounds are synthesized (`js/audio.js`).
+  Modes: Vs Bots (CPU 1-9, `js/ai.js`), local Versus (2-4 players: keyboard halves, gamepads, touch), Training (dummy
+  behaviors, speed, frame step, hitboxes, launch paths) and Online. Laptop controls: WASD + click / two-finger click, and a
+  click with no direction held aims at the pointer. Settings (pixel resolution, upscaling, effects, key remapping) save in
+  `brawlperiod.v1`. Online rooms run on a Cloudflare Worker + Durable Object (`server/worker.js`, deployed as
+  `brawl-period` at https://brawl-period.seansaj.workers.dev): seat 0 hosts and runs the match, guests send their
+  controller and draw the host's frames (`js/net.js`). Test against another server with `?server=<url>`.
+  Headless checks: `window.__bp` (the app: `match`, `renderer`, `startMatch`).
+
 Shared libraries for games go in `lib/` (Three.js r170 is there, plus the post-processing addons it needs for bloom in `lib/addons/`, mapped as `three/addons/`).
 
 ## Files
