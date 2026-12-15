@@ -5,12 +5,13 @@ import { syncAll } from './saves.js';
 import { watchStatus, resolveGame } from './status.js';
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
+import { startAmbient } from './ambient.js';
 import { mountShell } from './shell.js';
 import { startTrophies, refresh as refreshTrophies, metaSettled } from './trophy-data.js';
 import { mountSuggest } from './suggest.js';
 import { checkin, showPending } from './streak.js';
 import { mountFriendsNow } from './chat/activity.js';
-import { libraryGames } from './library.js';
+import { libraryGames, shelfSelection } from './library.js?v=arcade2';
 
 const games = (window.GAMES || []).map(resolveGame);
 const $ = (id) => document.getElementById(id);
@@ -20,7 +21,9 @@ const genre = game => game.tags.filter(tag => !['3D', 'Multiplayer'].includes(ta
 const motion = matchMedia('(prefers-reduced-motion: no-preference)');
 const effects = () => motion.matches && document.documentElement.dataset.fx !== 'off';
 const live = new Map();
-let scope = 'All games', shown = [], active = null;
+const sky = $('home-sky').content.firstElementChild;
+let ambient;
+let scope = 'All games', shown = [], active; // null means the player chose the background
 
 function openPreview(game) {
   const video = h('video', { class: 'game-film', poster: game.thumb, controls: true, playsinline: true,
@@ -106,13 +109,32 @@ function paintFavorite() {
 }
 
 function select(game) {
-  if (!game) return;
   for (const choice of $('grid').querySelectorAll('[data-choice]')) {
-    choice.setAttribute('aria-pressed', String(choice.dataset.choice === game.id));
+    const selected = choice.dataset.choice === game?.id;
+    choice.setAttribute('aria-pressed', String(selected));
+    choice.title = selected ? 'Return to background' : choice.getAttribute('aria-label');
   }
   if (game === active) return;
   active = game;
-  $('spotlight').dataset.game = game.id;
+  const spotlight = $('spotlight');
+  spotlight.setAttribute('aria-label', game ? 'Featured game' : 'Free Period');
+  $('mast').hidden = !!game;
+  $('feature').inert = !game;
+  if (!game) {
+    delete spotlight.dataset.game;
+    $('scene').replaceChildren();
+    // The shell checks for a permanent sky on its first frame. Mount ours only on demand.
+    requestAnimationFrame(() => {
+      if (active || sky.isConnected) return;
+      document.body.prepend(sky);
+      ambient = startAmbient({ parent: sky });
+    });
+    return;
+  }
+  ambient?.stop();
+  ambient = null;
+  sky.remove();
+  spotlight.dataset.game = game.id;
   $('scene').replaceChildren(sceneFor(game));
   const favorite = h('button', { type: 'button', id: 'favorite', class: 'game-fav', 'aria-label': 'Favorite ' + game.title,
     onclick: () => { toggleFav(game.id); refreshMeta(); } }, icon('star'));
@@ -134,7 +156,7 @@ function tile(game) {
   const pick = h('button', { class: 'choose-game', type: 'button', dataset: { choice: game.id },
     'aria-label': 'Show ' + game.title, 'aria-controls': 'spotlight',
     onclick: () => {
-      select(game);
+      select(game === active ? null : game);
       if ($('feature').getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: effects() ? 'smooth' : 'auto' });
     } },
     h('img', { src: game.thumb, alt: '', width: 160, height: 90 }),
@@ -164,7 +186,7 @@ function render({ first = false } = {}) {
       search.value = ''; tabs[0].click(); tabs[0].focus();
     } }));
   }
-  select(!first && shown.includes(active) ? active : shown[0]);
+  select(shelfSelection(shown, active, { first }));
 }
 
 function refreshMeta() {
@@ -175,15 +197,33 @@ function refreshMeta() {
 
 search.addEventListener('input', () => render());
 search.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && shown.length) location.href = playLink(active);
+  if (e.key === 'Enter' && shown.length) location.href = playLink(active || shown[0]);
   if (e.key === 'Escape') { search.value = ''; render(); search.blur(); }
 });
+// Handle a completed click only. A menu can close on pointerdown before the click arrives.
+let closingMenu = false;
+addEventListener('pointerdown', () => {
+  closingMenu = !!document.querySelector('.fp-backdrop,.fp-me');
+}, { capture: true, passive: true });
+document.addEventListener('click', e => {
+  if (!active || closingMenu || e.defaultPrevented || getSelection()?.isCollapsed === false) return;
+  if (e.target.matches('body, main, .top, .top-in, .spotlight, .stage, .collection, .shelf-tools, .shelf-tabs, .shelf, .arcade-footer') ||
+      e.target.closest('#scene')) select(null);
+});
+
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('.fp-backdrop,.fp-me')) return;
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('.fp-backdrop,.fp-me')) return;
   if (e.key === '/') { e.preventDefault(); search.focus(); return; }
-  if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || shown.length < 2) return;
+  if (e.key === 'Escape' && active) {
+    if ($('feature').contains(document.activeElement)) {
+      ($('grid').querySelector('[aria-pressed="true"]') || tabs[0]).focus({ preventScroll: true });
+    }
+    select(null);
+    return;
+  }
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || !shown.length) return;
   e.preventDefault();
-  select(shown[(shown.indexOf(active) + (e.key === 'ArrowLeft' ? -1 : 1) + shown.length) % shown.length]);
+  select(shelfSelection(shown, active, { step: e.key === 'ArrowLeft' ? -1 : 1 }));
   if (e.target.closest('#grid')) $('grid').querySelector('[aria-pressed="true"]').focus();
 });
 

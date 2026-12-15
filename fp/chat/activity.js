@@ -268,7 +268,7 @@ export function mountFriendsNow(section, { games = [] } = {}) {
 
 // chat.css styles the avatars (the Messages button loads it too; whichever comes first adds it once)
 function ensureChatCss() {
-  const href = new URL('../../chat.css', import.meta.url).href;
+  const href = new URL('../../chat.css?v=messages2', import.meta.url).href;
   if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => l.href === href)) return Promise.resolve();
   return new Promise((res) => {
     const l = h('link', { rel: 'stylesheet', href });

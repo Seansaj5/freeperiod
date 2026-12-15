@@ -22,9 +22,15 @@
   <script src="fp/theme-boot.js?v=wave1"></script>
   <link rel="stylesheet" href="ribbon.css?v=wave2" />
   <link rel="preload" href="assets/close-call-hero.jpg" as="image" fetchpriority="high" />
-  <link rel="stylesheet" href="fp/home.css?v=arcade1" />
+  <link rel="stylesheet" href="fp/home.css?v=arcade2" />
 </head>
 <body class="home launcher">
+  <template id="home-sky">
+    <div class="sky" aria-hidden="true">
+      <i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i>
+      <i class="paper"></i><i class="sweep"></i>
+    </div>
+  </template>
   <header class="top">
     <div class="wrap top-in">
       <a class="logo" href="./" aria-label="Free Period home">
@@ -58,6 +64,10 @@
   <main>
     <section class="spotlight" id="spotlight" aria-label="Featured game">
       <div class="scene" id="scene" aria-hidden="true"></div>
+      <div class="mast" id="mast" hidden>
+        <h1 aria-label="Free Period"><span>Free</span> <span>Period<span class="period-dot">.</span></span></h1>
+        <p>Games made by us, for us.</p>
+      </div>
       <div class="launcher-width stage">
         <div id="feature"></div>
       </div>
@@ -88,18 +98,23 @@
   <script type="importmap">
     {
       "imports": {
-        "./fp/chat/data.js": "./fp/chat/data.js?v=messages1",
-        "./fp/account-ui.js": "./fp/account-ui.js?v=messages1",
-        "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages1",
+        "./fp/chat/data.js": "./fp/chat/data.js?v=messages2",
+        "./fp/account-ui.js": "./fp/account-ui.js?v=messages2",
+        "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages2",
         "./fp/chat/frames.js": "./fp/chat/frames.js?v=messages1",
         "./fp/chat/effects.js": "./fp/chat/effects.js?v=messages1",
         "./fp/chat/flair.js": "./fp/chat/flair.js?v=messages1",
         "./fp/chat/views/common.js": "./fp/chat/views/common.js?v=messages1",
-        "./fp/chat/views/profile-editor.js": "./fp/chat/views/profile-editor.js?v=messages1",
-        "./fp/chat/views/profile-card.js": "./fp/chat/views/profile-card.js?v=messages1"
+        "./fp/chat/views/profile-editor.js": "./fp/chat/views/profile-editor.js?v=messages2",
+        "./fp/chat/views/profile-card.js": "./fp/chat/views/profile-card.js?v=messages2",
+        "./fp/chat/profile-art.js": "./fp/chat/profile-art.js?v=messages2",
+        "./fp/chat/doom.js": "./fp/chat/doom.js?v=messages2",
+        "./fp/chat/button.js": "./fp/chat/button.js?v=messages2",
+        "./fp/chat/activity.js": "./fp/chat/activity.js?v=messages2",
+        "./fp/inbox.js": "./fp/inbox.js?v=messages2"
       }
     }
   </script>
-  <script type="module" src="fp/home.js?v=arcade1"></script>
+  <script type="module" src="fp/home.js?v=arcade2"></script>
 </body>
 </html>

@@ -896,7 +896,7 @@ export async function updateProfile(patch = {}) {
   return rows[0];
 }
 
-async function uploadPicture(file, kind) {
+async function uploadPicture(file, kind, panel = false) {
   const me = needMe();
   const plan = planUpload({ type: file && file.type, size: file && file.size }, kind);
   if (!plan.ok) throw Object.assign(fail('bad_file'), { reason: plan.reason });
@@ -906,21 +906,22 @@ async function uploadPicture(file, kind) {
   const dir = (kind === 'avatar' ? 'avatars' : 'banners') + '/' + me;
   const store = sb().storage.from('public-media');
   const clearStrays = async () => {
-    const cur = check(await sb().from('profiles').select(col + ', banned').eq('id', me).maybeSingle());
-    if (!cur || cur.banned) throw fail('not_allowed');
+    const cur = check(await sb().from('profiles').select(col + ', banned, role').eq('id', me).maybeSingle());
+    if (!cur || cur.banned || (panel && cur.role !== 'owner')) throw fail('not_allowed');
     const files = check(await store.list(dir, { limit: 100 })) || [];
     const strays = files.map((f) => dir + '/' + f.name).filter((p) => p !== cur[col] && !p.endsWith('/.emptyFolderPlaceholder'));
     if (strays.length) check(await store.remove(strays));
   };
   await clearStrays();
-  const path = dir + '/' + uuid() + '.' + extOf(blob.type);
+  // The marker belongs to this upload only. A new banner clears it without changing the owner's colors or effects.
+  const path = dir + '/' + (panel ? 'doom-' : '') + uuid() + '.' + extOf(blob.type);
   let r = await store.upload(path, blob, { contentType: blob.type, upsert: false, cacheControl: '31536000' });
   if (r.error && toChatError(r.error).code === 'folder_full') { await clearStrays(); r = await store.upload(path, blob, { contentType: blob.type, upsert: false, cacheControl: '31536000' }); }
   check(r);
   return { path, bytes: blob.size, type: blob.type };
 }
 export const uploadAvatar = (file) => uploadPicture(file, 'avatar');
-export const uploadBanner = (file) => uploadPicture(file, 'banner');
+export const uploadBanner = (file, { panel = false } = {}) => uploadPicture(file, 'banner', panel);
 
 export async function listBlocks() {
   const me = myId();

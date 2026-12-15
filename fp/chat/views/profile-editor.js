@@ -7,6 +7,7 @@ import { h, openSheet, toast } from '../../ui.js';
 import * as data from '../data.js';
 import { call } from '../../api.js';
 import { AVATARS, BANNERS, PALETTES, pictureFile, ownerPictures } from '../profile-art.js';
+import { isDoomBanner, mountDoom } from '../doom.js';
 import { planUpload } from '../media.js';
 import { FONTS, FRAMES, EFFECTS, FONT_LABELS, FRAME_LABELS, EFFECT_LABELS, cardTheme, isHex, paintName, flairLocked, unlockHint,
   DEFAULT_NAME_COLOR, DEFAULT_NAME_COLOR2 } from '../flair.js';
@@ -90,7 +91,7 @@ export function openProfileEditor(cx, { tab: startTab = 'profile' } = {}) {
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
-      card.update(view(), { localAvatar: files.avatar ? files.avatar.url : '', localBanner: files.banner ? files.banner.url : '' });
+      card.update(view(), { localAvatar: files.avatar ? files.avatar.url : '', localBanner: files.banner?.url || '', localPanel: files.banner?.preset === 'doom' });
       drawLine();
       if (tab === 'style') { drawFonts(); drawPalettes(); }
       validate();
@@ -148,8 +149,12 @@ export function openProfileEditor(cx, { tab: startTab = 'profile' } = {}) {
     const choices = h('div', { class: 'cx-ed-gallery', role: 'group', 'aria-label': label + ' presets', dataset: { kind } });
     const buttons = [];
     const draw = () => {
+      const savedPanel = !isAv && !files.banner && isDoomBanner(view());
+      const selected = savedPanel ? 'doom' : files[kind]?.preset;
       for (const b of buttons) {
-        b.setAttribute('aria-pressed', String(b.dataset.preset === files[kind]?.preset));
+        const active = b.dataset.preset === selected;
+        b.setAttribute('aria-pressed', String(active));
+        if (b.dataset.preset === 'doom') b.querySelector('.cx-ed-feature-btn').textContent = active ? 'Selected' : 'Use banner';
         b.setAttribute('aria-busy', String(b.dataset.preset === pending.get(kind)?.id));
       }
       remove.hidden = !(files[kind] || draft[field]);
@@ -350,7 +355,7 @@ export function openProfileEditor(cx, { tab: startTab = 'profile' } = {}) {
   panes.effect.append(h('p', { class: 'cx-hint', text: 'Effects play over your profile card when someone opens it.' }), fx, errSlot('effect'));
 
   // Owner-only variants use the profile's existing frame/effect and accent fields. The server separately
-  // checks ownership before releasing either image. A failed image request never blocks the editor.
+  // checks ownership before releasing any images. A failed image request never blocks the editor.
   let loadOwnerArt = null;
   if (isOwner()) {
     const feature = h('section', { class: 'cx-ed-feature', 'aria-label': emerald.label });
@@ -376,6 +381,16 @@ export function openProfileEditor(cx, { tab: startTab = 'profile' } = {}) {
           button.dataset.kind = kind;
           art.append(button);
           pictureTools[kind].draw();
+        }
+        if (pictures.panel) {
+          const panel = pictureTools.banner.option(pictures.panel);
+          panel.classList.add('cx-ed-panel');
+          const thumb = h('span', { class: 'cx-ed-panel-thumb', 'aria-hidden': 'true' }, panel.querySelector('img'));
+          panel.prepend(thumb, h('span', { class: 'cx-ed-feature-copy' }, h('strong', { text: 'Doom' }),
+            h('span', { class: 'cx-hint', text: 'Animated banner' })), h('span', { class: 'cx-ed-feature-btn' }));
+          feature.after(panel);
+          pictureTools.banner.draw();
+          mountDoom(thumb);
         }
         description.textContent = 'Pick either image or apply the full set with lightning and a frame.';
         apply.disabled = false;
@@ -490,7 +505,7 @@ export function openProfileEditor(cx, { tab: startTab = 'profile' } = {}) {
       }
       const patch = profileDiff(orig, draft);
       if (files.avatar) patch.avatar_path = (await data.uploadAvatar(files.avatar.file)).path;
-      if (files.banner) patch.banner_path = (await data.uploadBanner(files.banner.file)).path;
+      if (files.banner) patch.banner_path = (await data.uploadBanner(files.banner.file, { panel: files.banner.preset === 'doom' })).path;
       let row = null;
       if (Object.keys(patch).length) row = await data.updateProfile(patch);
       cx.applyProfile(row && row.id ? row : { ...me, ...patch });

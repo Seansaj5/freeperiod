@@ -67,6 +67,16 @@ body.launcher {
 .launcher .game-go:hover { background: #eae4ff; }
 .launcher :is(.game-fav,.game-more):hover { background: #ffffff29; border-color: #ffffff8c; }
 
+/* Keep the shelf in place while the branded backdrop replaces the game. */
+.spotlight:not([data-game])::after { display: none; }
+.spotlight #feature[inert] { visibility: hidden; }
+.spotlight .mast {
+  position: absolute; inset: var(--header-height) 0 0; height: auto;
+  padding-bottom: min(7svh, 62px); pointer-events: none;
+}
+.launcher:has(.sky) .arcade-footer span { visibility: hidden; }
+:root[data-theme] .launcher:has(.sky) .top { background: linear-gradient(var(--bg), transparent); }
+
 /* Nova Party. Sprite placement is relative to a single 2:1 scene on large and small screens. */
 .party-art {
   background: radial-gradient(ellipse 30% 65% at 70% 46%, #8148b6, transparent 93%),
@@ -232,6 +242,7 @@ body.launcher {
   .arcade-footer { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  :root[data-fx=on] .launcher .sky { animation: sky-in .44s var(--ease) backwards; }
   :root[data-fx=on] .feature-copy > * { animation: launcher-reveal .44s var(--ease) backwards; }
   :root[data-fx=on] .feature-copy > :nth-child(2) { animation-delay: 55ms; }
   :root[data-fx=on] .feature-copy > :nth-child(3) { animation-delay: 90ms; }
@@ -244,6 +255,7 @@ body.launcher {
   :root[data-fx=on] .orbit .pilot-0, :root[data-fx=on] .orbit .pilot-3 { animation-delay: -3s; }
   :root[data-fx=on] .orbit .nova { animation-duration: 3s; }
 }
+@keyframes sky-in { from { opacity: 0; } }
 @keyframes star-in { from { transform: scale(.7) rotate(-28deg); } }
 @keyframes launcher-reveal { from { opacity: 0; transform: translateY(14px); } }
 @keyframes scene-in { from { opacity: .25; transform: scale(1.02); } }

@@ -143,3 +143,25 @@
   .cx-editor .cx-ed-private-art .cx-ed-art[data-kind="banner"] { width: auto; flex: 1; min-width: 0; height: 74px; }
   .cx-editor .cx-ed-private-art .cx-ed-art[data-kind="avatar"] { width: 74px; }
 }
+
+/* Owner-only animated banner. Its frame follows the original panel instead of cropping it into the landscape grid. */
+.cx-editor .cx-ed-art.cx-ed-panel {
+  display: flex; align-items: center; gap: 14px; aspect-ratio: auto; padding: 12px; text-align: left;
+  border-radius: 16px; border: 1px solid #40547f; background: linear-gradient(110deg, #172747, #0b1525);
+}
+.cx-editor .cx-ed-panel-thumb {
+  position: relative; display: block; flex: none; width: 37%; aspect-ratio: 750 / 252;
+  overflow: hidden; border-radius: 8px; background: #091122;
+}
+.cx-editor .cx-ed-panel .cx-ed-panel-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.cx-editor .cx-ed-panel strong { display: block; margin-bottom: 4px; font: 700 17px/1.2 'Outfit', sans-serif; color: #e4ebff; }
+.cx-editor .cx-ed-panel .cx-hint { font: 500 13px/1.3 'Outfit', sans-serif; color: #c1cdea; }
+.cx-editor .cx-ed-panel .cx-ed-feature-btn { background: #adcbff; color: #10192e; }
+.cx-editor .cx-ed-panel:hover .cx-ed-feature-btn { background: #d0e6ff; }
+/* The feature button already announces selection alongside its thumbnail. */
+.cx-editor .cx-ed-art.cx-ed-panel[aria-pressed] .cx-ed-tick { display: none; }
+body:has(.cx-editor) > .tr-toasts { visibility: hidden; }
+@media (max-width: 520px) {
+  .cx-editor .cx-ed-art.cx-ed-panel { flex-wrap: wrap; gap: 10px; }
+  .cx-editor .cx-ed-panel-thumb { width: 100%; }
+}

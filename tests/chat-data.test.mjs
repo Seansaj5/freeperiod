@@ -118,3 +118,26 @@ test('present: reactions summarized with mine, reply joined, deleted rows blanke
   assert.deepEqual([d.reply.body, d.reply.attachments, d.reply.deleted], ['', [], true]);
   assert.equal(present({ id: 9, channel_id: 3, author_id: 'a', body: 'x', reactions: [] }).reply, null);
 });
+
+test('only a current owner may upload a marked panel, and normal banners never inherit the marker', async () => {
+  let role = 'admin';
+  const stored = [];
+  const bucket = {
+    list: async () => ({ data: [] }),
+    upload: async path => { stored.push(path); return { data: { path } }; },
+  };
+  const db = {
+    storage: { from: () => bucket },
+    from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: { role, banned: false } }) }),
+  };
+  data._inject({ client: db, me: () => ({ id: 'account' }), reencode: async file => file });
+  const file = new Blob(['test'], { type: 'image/png' });
+  await assert.rejects(data.uploadBanner(file, { panel: true }), { code: 'not_allowed' });
+  assert.equal(stored.length, 0);
+  role = 'owner';
+  const marked = await data.uploadBanner(file, { panel: true });
+  assert.match(marked.path, /^banners\/account\/doom-[a-f0-9-]{36}\.png$/);
+  const plain = await data.uploadBanner(file);
+  assert.match(plain.path, /^banners\/account\/[a-f0-9-]{36}\.png$/);
+  assert.deepEqual(stored, [marked.path, plain.path]);
+});

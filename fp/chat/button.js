@@ -15,7 +15,7 @@ function chatIcon() {
 }
 // chat.css carries the button's look; it is only fetched once chat exists.
 function ensureCss() {
-  const href = new URL('../../chat.css', import.meta.url).href;
+  const href = new URL('../../chat.css?v=messages2', import.meta.url).href;
   const have = [...document.querySelectorAll('link[rel="stylesheet"]')].find((l) => l.href === href);
   if (have) return Promise.resolve();
   return new Promise((res) => {

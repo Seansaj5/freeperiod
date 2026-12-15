@@ -53,7 +53,7 @@ export async function openInbox({ tab = 'suggestions' } = {}) {
 
 // chat.css styles the report cards (pictures, names); the home page only has it once chat is on.
 function ensureChatCss() {
-  const href = new URL('../chat.css', import.meta.url).href;
+  const href = new URL('../chat.css?v=messages2', import.meta.url).href;
   if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => l.href === href)) return Promise.resolve();
   return new Promise((res) => { const l = h('link', { rel: 'stylesheet', href }); l.addEventListener('load', res); l.addEventListener('error', res); document.head.append(l); });
 }

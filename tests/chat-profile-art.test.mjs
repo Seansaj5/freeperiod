@@ -39,3 +39,25 @@ test('arbitrary image objects and malformed owner artwork never reach the canvas
   const art = ownerPictures({ ok: true, avatar, banner });
   assert.ok(Object.isFrozen(art.avatar) && Object.isFrozen(art.banner));
 });
+
+test('the optional private PNG is never required to open the older owner gallery', async () => {
+  const response = { ok: true, avatar: { ...AVATARS[0], id: 'sovereign' }, banner: { ...BANNERS[0], id: 'citadel' } };
+  assert.equal(ownerPictures(response).panel, undefined);
+  const panel = { id: 'doom', label: 'Animated banner', src: 'data:image/png;base64,' };
+  for (const src of ['https://example.invalid/', panel.src + '1234', AVATARS[0].src]) {
+    assert.equal(ownerPictures({ ...response, panel: { ...panel, src } }).panel, undefined);
+  }
+  // Synthetic PNG header only. The original image stays on the owner-authenticated server.
+  const header = Buffer.alloc(32);
+  Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(header);
+  header.writeUInt32BE(750, 16);
+  header.writeUInt32BE(252, 20);
+  header[24] = 8; header[25] = 2;
+  panel.src += header.toString('base64');
+  const item = ownerPictures({ ...response, panel }).panel;
+  assert.ok(Object.isFrozen(item));
+  const file = await pictureFile(item);
+  assert.equal(file.type, 'image/png');
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), header);
+  assert.ok(![...AVATARS, ...BANNERS].some(art => art.id === panel.id));
+});

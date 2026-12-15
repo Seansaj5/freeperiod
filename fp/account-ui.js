@@ -4,6 +4,7 @@
 // A popover under the chip on wide screens, a bottom sheet on phones; Esc or a click outside closes it.
 // Chat is never waited on: the chip draws at once and picks up the chat profile when it arrives (read once on load and
 // again each time the card opens; on the Messages page, where chat is open anyway, live profile updates too).
+import { isDoomBanner, putBanner } from './chat/doom.js';
 import * as session from './session.js';
 import * as store from './store.js';
 import { h, openSheet, toast, errText } from './ui.js';
@@ -169,7 +170,9 @@ function banner(p, k) {
   const el = h('div', { class: 'fp-me-banner' });
   if (p && k) {
     if (k.flair.isHex(p.banner_color)) el.style.background = p.banner_color;
-    if (p.banner_path) k.common.mediaSrc({ bucket: 'public-media', path: p.banner_path }).then((src) => { if (src) { const img = h('img', { alt: '', src }); img.addEventListener('error', () => img.remove()); el.append(img); } });
+    if (p.banner_path) k.common.mediaSrc({ bucket: 'public-media', path: p.banner_path }).then((src) => {
+      if (src) putBanner(el, src, isDoomBanner(p));
+    });
   }
   return el;
 }

@@ -178,19 +178,31 @@ export const PALETTES = [
   palette('Orchid', '#ffafe0', '#d7b6ff', '#4a245a', '#211538', '#a657b4'),
 ];
 
-// Only allow the authenticated server's two fixed, self-contained drawings. No arbitrary image sources.
+// Allow the authenticated server's fixed artwork only. Older servers return just the two vector drawings.
 const privateArt = new WeakSet();
 export function ownerPictures(response) {
   const valid = (item, id) => item?.id === id && typeof item.label === 'string' &&
     typeof item.src === 'string' && item.src.startsWith('data:image/svg+xml;charset=utf-8,%3Csvg%20') && item.src.length < 80000;
   if (!response?.ok || !valid(response.avatar, 'sovereign') || !valid(response.banner, 'citadel')) throw new TypeError('Unknown artwork');
   for (const art of [response.avatar, response.banner]) privateArt.add(Object.freeze(art));
-  return { avatar: response.avatar, banner: response.banner };
+  const out = { avatar: response.avatar, banner: response.banner };
+  const panel = response.panel;
+  // PNG signature + IHDR for the supplied 750 x 252 RGB panel. Malformed optional art never blocks the other two.
+  if (panel?.id === 'doom' && typeof panel.label === 'string' && typeof panel.src === 'string' && panel.src.length < 500000 &&
+    /^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAAu4AAAD8CAIAAA[A-Za-z0-9+/]+={0,2}$/.test(panel.src)) {
+    out.panel = Object.freeze(panel);
+    privateArt.add(out.panel);
+  }
+  return out;
 }
 
 // Rasterize our own SVG images locally; the normal avatar/banner upload path accepts only bitmap files.
 export async function pictureFile(preset) {
   if (!AVATARS.includes(preset) && !BANNERS.includes(preset) && !privateArt.has(preset)) throw new TypeError('Unknown picture');
+  if (preset.id === 'doom') {
+    const bytes = Uint8Array.from(atob(preset.src.split(',')[1]), char => char.charCodeAt(0));
+    return new File([bytes], 'doom.png', { type: 'image/png' });
+  }
   const image = new Image();
   image.src = preset.src;
   await image.decode();

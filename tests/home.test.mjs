@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { libraryGames } from '../fp/library.js';
+import { libraryGames, shelfSelection } from '../fp/library.js';
 
 const games = Object.freeze([
   { id: 'close-call', title: 'Close Call', tagline: 'Dodge traffic.', tags: ['Racing', 'Multiplayer'] },
@@ -21,6 +21,28 @@ test('favorites and recent games respect search, omit retired games and keep cat
   assert.deepEqual(libraryGames(games, meta, 'Recent', ''), [games[1], games[0]]);
   assert.deepEqual(libraryGames(games, meta, 'Recent', 'traffic'), [games[0]]);
   assert.deepEqual(libraryGames(games, { favs: [], recent: {} }, 'Recent', ''), []);
+});
+
+test('the initial shelf features a game and a dismissed preview stays off while filtering', () => {
+  const [close, nova] = games;
+  assert.equal(shelfSelection(games, undefined), close);
+  assert.equal(shelfSelection(games, nova), nova);
+  assert.equal(shelfSelection(games, nova, { first: true }), close);
+  assert.equal(shelfSelection([nova], close), nova);
+  assert.equal(shelfSelection([], close), close);
+  assert.equal(shelfSelection([nova], null), null);
+  assert.equal(shelfSelection(games, null, { first: true }), null);
+  assert.equal(shelfSelection([], null), null);
+});
+
+test('arrows return from the background at either end of the current results, then wrap', () => {
+  const [close, nova] = games;
+  assert.equal(shelfSelection(games, null, { step: -1 }), nova);
+  assert.equal(shelfSelection(games, null, { step: 1 }), close);
+  assert.equal(shelfSelection([nova], null, { step: 1 }), nova);
+  assert.equal(shelfSelection(games, nova, { step: 1 }), close);
+  assert.equal(shelfSelection(games, close, { step: -1 }), nova);
+  assert.equal(shelfSelection([], null, { step: 1 }), null);
 });
 
 test('home leaves Leaderboards in navigation only', () => {

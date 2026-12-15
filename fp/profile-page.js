@@ -1,4 +1,5 @@
 // A player's account card with chat details for members. Only the account owner sees local games and trophies.
+import { isDoomBanner, putBanner } from './chat/doom.js';
 import * as session from './session.js';
 import { mountShell } from './shell.js';
 import { careerCard, validName, saveFacts } from './profile.js';
@@ -33,7 +34,9 @@ function card(p, chat, kit) {
   const banner = h('div', { class: 'pf-banner' });
   if (chat && kit) {
     if (kit.flair.isHex(chat.banner_color)) banner.style.background = chat.banner_color;
-    if (chat.banner_path) kit.common.mediaSrc({ bucket: 'public-media', path: chat.banner_path }).then((src) => { if (src) { const img = h('img', { alt: '', src }); img.addEventListener('error', () => img.remove()); banner.append(img); } });
+    if (chat.banner_path) kit.common.mediaSrc({ bucket: 'public-media', path: chat.banner_path }).then((src) => {
+      if (src) putBanner(banner, src, isDoomBanner(chat));
+    });
   }
   const av = chat && kit ? h('div', { class: 'pf-av-chat' }, kit.common.avatar(chat, { size: 104, frame: 'auto' }))
     : h('div', { class: 'pf-av', 'aria-hidden': 'true', text: (p.name || '?').slice(0, 2).toUpperCase() });

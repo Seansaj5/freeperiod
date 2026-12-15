@@ -1,0 +1,78 @@
+/* Preserve the complete panel above avatars and underneath its own animated layer. */
+body :is(.pf-card,.fp-me-card,.cx-pc) > .fp-doom,
+.cx-editor .cx-ed-preview:not(.open) .cx-pc .fp-doom {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 750 / 252;
+}
+.fp-doom.fp-me-banner > img, .fp-doom.cx-pc-banner > img, .fp-doom.pf-banner > img { object-fit: contain; }
+.fp-doom.pf-banner::after, .fp-doom ~ .fp-me-grab { display: none; }
+.fp-doom ~ .fp-me-top, .fp-doom + .pf-top, .cx-pc .fp-doom + .cx-pc-top,
+.cx-editor .cx-ed-preview:not(.open) .fp-doom + .cx-pc-top { margin-top: 15px; }
+.fp-doom ~ .fp-me-x, .cx-pop.sheet:has(.fp-doom) > .cx-pop-x { left: 6px; right: auto; top: 6px; z-index: 6; }
+.fp-doom > .doom-light {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx=on] .fp-doom > .doom-light { display: block; }
+  .doom-light .doom-glint, .doom-light .doom-aura {
+    transform-box: fill-box; transform-origin: center;
+    animation: visor-star 5.8s steps(6) var(--phase) infinite;
+  }
+  .doom-light .eye { animation-name: visor-eye; animation-duration: 4.3s; }
+  .doom-light .doom-aura { animation: visor-bloom 4.3s ease-in-out var(--phase) infinite; }
+  .doom-light .doom-trace {
+    fill: none; stroke: #cafffa; stroke-width: 4; stroke-dasharray: 16 120;
+    animation: visor-sheen 5.8s steps(25) var(--phase) infinite;
+  }
+  .doom-light .doom-spark { animation: visor-dust 3.8s steps(13) var(--phase) infinite; }
+}
+@keyframes visor-star {
+  0%, 21%, 100% { opacity: 0; transform: scale(.15); }
+  8% { opacity: 1; transform: scale(1); }
+}
+@keyframes visor-bloom {
+  0%, 100% { opacity: .48; transform: scale(.65); }
+  12% { opacity: 1; transform: scale(1.2); }
+  38% { opacity: .76; transform: scale(.88); }
+  68% { opacity: .38; transform: scale(.72); }
+}
+@keyframes visor-eye {
+  0%, 100% { opacity: .72; transform: scale(.4); }
+  11% { opacity: 1; transform: scale(1.25); }
+  25% { opacity: .95; transform: scale(.7); }
+  60%, 86% { opacity: .5; transform: scale(.35); }
+}
+@keyframes visor-sheen {
+  0% { stroke-dashoffset: 16; opacity: 0; }
+  7% { opacity: .94; }
+  24%, 100% { stroke-dashoffset: -100; opacity: 0; }
+}
+@keyframes visor-dust {
+  0% { opacity: 0; transform: translate(0,0); }
+  24% { opacity: .95; }
+  72%, 100% { opacity: 0; transform: translate(9px,-41px); }
+}
+
+.fp-doom .doom-enlarge {
+  position: absolute; inset: 0; width: 100%; height: 100%; cursor: zoom-in;
+  outline-offset: -4px; background: transparent; padding: 0; border: 0;
+}
+.fp-backdrop:has(> .doom-view) { align-items: center; z-index: 110; }
+.fp-sheet.doom-view {
+  width: min(100%, 792px); border-radius: 18px; padding: 10px 20px 20px; background: var(--panel);
+}
+.doom-view .fp-sheet-head { margin-bottom: 8px; }
+.doom-view .fp-sheet-head h2 { font: 700 18px 'Outfit', sans-serif; }
+.doom-view .doom-panel { position: relative; aspect-ratio: 750 / 252; }
+.doom-view .doom-panel > img { display: block; width: 100%; height: auto; }
+.doom-copy { margin: 0; color: var(--soft); font-size: 16px; line-height: 1.45; }
+@media (min-width: 780px) {
+  .doom-copy { position: absolute; clip-path: inset(100%); width: 1px; height: 1px; overflow: hidden; }
+}
+@media (max-width: 560px) {
+  .fp-sheet.doom-view { padding-inline: 0; border-inline: 0; }
+  .doom-view :is(.doom-copy,.fp-sheet-head) { padding-inline: 16px; }
+}

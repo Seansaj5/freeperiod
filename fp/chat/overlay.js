@@ -67,7 +67,7 @@ export function mountChatOverlay(bar) {
 
   const loadMods = () => {
     if (!mods) {
-      mods = Promise.all([import('./client.js'), import('./data.js'), import('./unread.js'), import('./toast.js'), ensureCss('../../chat.css?v=messages1'), ensureCss('./overlay.css')])
+      mods = Promise.all([import('./client.js'), import('./data.js'), import('./unread.js'), import('./toast.js'), ensureCss('../../chat.css?v=messages2'), ensureCss('./overlay.css')])
         .then(([client, data, unread, toast]) => ({ client, data, unread, toast }));
       mods.catch(() => { mods = null; });
     }

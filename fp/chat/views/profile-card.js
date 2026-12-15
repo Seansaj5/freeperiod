@@ -5,6 +5,7 @@
 // with a switch per owner-granted badge (grant_badge, 0011): only the owner ever sees it.
 import { h } from '../../ui.js';
 import { cardTheme, isHex, badgeInfo, badgeSvg, GRANTED_BADGES, SYMBIOTE_EFFECTS, isSovereign } from '../flair.js';
+import { isDoomBanner, putBanner } from '../doom.js';
 import { mountEffect } from '../effects.js';
 import { roleOfProfile, timedOut, isStaffRole, canGrantBadges } from '../perms.js';
 import { icon, avatar, stopFrames, nameEl, nameOf, badgePills, hideBadgeTip, mediaSrc, timeoutLeft, finePointer } from './common.js';
@@ -46,13 +47,15 @@ export function mountCard(el, profile, opts = {}) {
 
   function drawBanner() {
     const color = isHex(p.banner_color) ? p.banner_color : null;
-    const key = (o.localBanner || p.banner_path || '') + '|' + (color || '') + '|' + (cardTheme(p) || '');
+    const panel = o.localBanner ? p.role === 'owner' && o.localBanner.startsWith('blob:') && o.localPanel === true : isDoomBanner(p);
+    const key = (o.localBanner || p.banner_path || '') + '|' + (color || '') + '|' + (cardTheme(p) || '') + '|' + panel;
     if (key === bannerKey) return;
     bannerKey = key;
+    banner.classList.remove('fp-doom');
     banner.replaceChildren();
     banner.style.background = color || '';
     banner.classList.toggle('has-color', !!color);
-    const put = (src) => { const img = h('img', { alt: '', src, decoding: 'async' }); img.addEventListener('error', () => img.remove()); banner.append(img); };
+    const put = (src) => putBanner(banner, src, panel);
     if (o.localBanner && o.localBanner.startsWith('blob:')) put(o.localBanner);
     else if (p.banner_path) mediaSrc({ bucket: 'public-media', path: p.banner_path }).then((src) => { if (src && bannerKey === key) put(src); });
   }
