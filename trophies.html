@@ -20,7 +20,8 @@
   <link rel="stylesheet" href="hub.css" />
   <link rel="stylesheet" href="themes.css?v=wave1" />
   <script src="fp/theme-boot.js?v=wave1"></script>
-  <link rel="stylesheet" href="ribbon.css?v=wave1" />
+  <link rel="stylesheet" href="ribbon.css?v=wave2" />
+  <link rel="stylesheet" href="trophies.css?v=trophies1" />
 </head>
 <body class="home page-trophies">
   <div class="sky" aria-hidden="true">
@@ -50,7 +51,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H5.5a2.5 2.5 0 0 0 2.6 4.4M16 6h2.5a2.5 2.5 0 0 1-2.6 4.4M12 14v3.5M8.5 20.5h7M10 17.5h4v3h-4z" /></svg>
           <span>Trophies</span><i class="nav-dot" data-trophy-dot hidden></i>
         </a>
-        <a class="nav-a" href="chad.html" aria-label="Chad Rankings">
+        <a class="nav-a" href="chad.html" aria-label="Chads">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8l4.5 3.5L12 5l4 6.5L20.5 8l-1.8 10.5H5.3z" /></svg>
           <span>Chads</span>
         </a>
@@ -66,12 +67,13 @@
   </header>
 
   <main class="wrap" id="trophies">
-    <div class="page-head">
-      <div>
-        <h1>Your <b>trophies</b></h1>
-        <p>Earn trophies as you play, build a streak and set personal bests.</p>
+    <section class="case-hero" aria-labelledby="case-title">
+      <div class="case-art" aria-hidden="true">
+        <img src="assets/trophy.webp" alt="" width="1300" height="800" fetchpriority="high" />
       </div>
-    </div>
+      <h1 id="case-title">Trophies</h1>
+      <div id="case-progress"></div>
+    </section>
     <div id="tp-root"></div>
   </main>
 
@@ -81,6 +83,26 @@
   </footer>
 
   <script src="games.js?v=wave1"></script>
-  <script type="module" src="fp/trophies-page.js?v=wave1"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "./fp/chat/data.js": "./fp/chat/data.js?v=messages1",
+        "./fp/account-ui.js": "./fp/account-ui.js?v=messages1",
+        "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages1",
+        "./fp/chat/app.js": "./fp/chat/app.js?v=messages1",
+        "./fp/chat/frames.js": "./fp/chat/frames.js?v=messages1",
+        "./fp/chat/effects.js": "./fp/chat/effects.js?v=messages1",
+        "./fp/chat/flair.js": "./fp/chat/flair.js?v=messages1",
+        "./fp/chat/feedlogic.js": "./fp/chat/feedlogic.js?v=messages1",
+        "./fp/chat/views/rail.js": "./fp/chat/views/rail.js?v=messages1",
+        "./fp/chat/views/channels.js": "./fp/chat/views/channels.js?v=messages1",
+        "./fp/chat/views/messages.js": "./fp/chat/views/messages.js?v=messages1",
+        "./fp/chat/views/common.js": "./fp/chat/views/common.js?v=messages1",
+        "./fp/chat/views/profile-editor.js": "./fp/chat/views/profile-editor.js?v=messages1",
+        "./fp/chat/views/profile-card.js": "./fp/chat/views/profile-card.js?v=messages1"
+      }
+    }
+  </script>
+  <script type="module" src="fp/trophies-page.js?v=trophies1"></script>
 </body>
 </html>

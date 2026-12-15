@@ -1,0 +1,175 @@
+/* The collection shares its navigation and palette with the hub. */
+.page-trophies #trophies { position: relative; isolation: isolate; }
+.case-hero { position: relative; display: grid; align-content: center; min-height: clamp(282px, 26vw, 334px); padding-block: 30px; }
+.case-hero h1 {
+  margin: 0 0 24px; font: 800 clamp(58px, 6.3vw, 86px)/.98 'Outfit', sans-serif;
+  letter-spacing: -.058em; color: var(--text);
+}
+.case-art {
+  position: absolute; z-index: -1; top: 0; right: 0; width: 50%; height: 100%; pointer-events: none;
+}
+.case-art::before {
+  content: ''; position: absolute; inset: -12% -8% -12%; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 43% 59% at 53% 53%, rgb(var(--lime-rgb) / .28), transparent),
+    radial-gradient(ellipse 50% 22% at 50% 76%, rgb(var(--cyan-rgb) / .12), transparent);
+}
+.case-art::after {
+  content: ''; position: absolute; z-index: -1; left: 14%; right: 14%; bottom: 3%; height: 13%; border-radius: 50%;
+  background: radial-gradient(ellipse, #05030a80, transparent 70%);
+}
+.case-art img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 14px 12px #11092750); }
+#case-progress { width: min(43%, 455px); }
+.case-score { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 17px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+.case-score b { font-size: 22px; color: var(--text); }
+.case-score strong { font-size: 17px; color: var(--lime); }
+.case-bar { display: block; flex: 1; height: 6px; overflow: hidden; border-radius: 10px; background: rgb(163 161 206 / .18); }
+.case-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--lime)); border-radius: inherit; }
+.case-bar.total { height: 10px; margin-block: 10px 20px; }
+.case-totals, .case-stat { display: flex; align-items: center; }
+.case-totals { gap: clamp(18px, 3vw, 44px); }
+.case-stat { gap: 6px; text-transform: capitalize; color: var(--soft); font-size: 15px; }
+.case-stat b { color: var(--text); font-size: 18px; }
+
+/* Raised satin medals. Locked trophies retain the metal color of their rims. */
+.page-trophies .gold { --metal: #ffd16b; --highlight: #fffad2; --shadow: #a95713; --enamel: #653309; }
+.page-trophies .silver { --metal: #bfceea; --highlight: #fbfeff; --shadow: #607695; --enamel: #29354c; }
+.page-trophies .bronze { --metal: #e9a07f; --highlight: #ffe4c1; --shadow: #9b4531; --enamel: #53241e; }
+.case-medal { position: relative; display: grid; width: 66px; height: 77px; place-items: start center; isolation: isolate; }
+.case-coin, .case-coin::before { border-radius: 50%; }
+.case-coin {
+  display: grid; place-items: center; position: relative; width: 100%; aspect-ratio: 1;
+  background: linear-gradient(125deg, var(--metal), var(--highlight) 23%, var(--shadow) 50%, var(--metal) 76%, var(--highlight));
+  box-shadow: inset 0 1px 1px var(--highlight), 0 2px 0 var(--shadow), 0 5px 8px #04031265; color: var(--metal);
+}
+.case-coin::before {
+  content: ''; position: absolute; inset: 7%; border: 1px solid var(--shadow);
+  background: radial-gradient(ellipse at 50% -25%, color-mix(in srgb, var(--metal) 38%, #131320), #191927 77%);
+  box-shadow: inset 0 0 0 2px #19162966, inset 0 0 0 3px color-mix(in srgb, var(--metal) 46%, transparent), 0 1px 0 var(--highlight);
+}
+.case-coin .ic { position: relative; width: 41%; height: 41%; filter: drop-shadow(0 2px 1px #110f1b5c); }
+.case-ribbon {
+  position: absolute; inset: 48% 6% 0; clip-path: polygon(20% 0, 80% 0, 100% 94%, 74% 78%, 61% 100%, 50% 42%, 39% 100%, 26% 78%, 0 94%);
+  background: linear-gradient(135deg, var(--shadow), var(--metal) 48%, var(--shadow)); opacity: .55;
+}
+.case-medal.won .case-coin::before { background: linear-gradient(135deg, var(--highlight), var(--metal) 55%, var(--shadow)); box-shadow: inset 0 0 0 2px var(--highlight); }
+.case-medal.won .case-coin { color: var(--enamel); box-shadow: inset 0 1px 1px var(--highlight), 0 2px 0 var(--shadow), 0 0 24px color-mix(in srgb, var(--metal) 22%, transparent); }
+.case-medal.won .case-ribbon { opacity: 1; }
+.case-stat .case-medal { width: 25px; height: 30px; margin-right: 3px; }
+.case-stat .case-coin .ic { width: 51%; height: 51%; fill: currentColor; }
+.case-stat .case-medal .case-coin::before { box-shadow: none; }
+
+/* Keep controls stable while new progress arrives. */
+.case-toolbar { display: flex; align-items: center; gap: 10px; padding: 14px 0; border-block: 1px solid var(--line-2); }
+.case-filters { display: flex; align-items: center; gap: 4px; margin-right: auto; }
+.case-filters button, .case-select select {
+  height: 42px; border-radius: 12px; cursor: pointer; border: 1px solid transparent;
+  font: 600 15px/1 var(--font-ui, 'Outfit', sans-serif); background: none; color: var(--soft);
+}
+.case-filters button { display: flex; align-items: center; gap: 8px; padding: 0 15px; }
+.case-filters button span { font-size: 13px; opacity: .8; font-variant-numeric: tabular-nums; }
+.case-filters button:hover { background: var(--panel-2); }
+.case-filters button[aria-pressed=true] { background: var(--lime); color: var(--btn-text, #100e18); }
+.case-select { position: relative; display: flex; align-items: center; min-width: 0; }
+.case-select select { appearance: none; padding: 0 37px 0 14px; width: 100%; font-size: 14px; background: var(--panel); border-color: var(--line-2); }
+.case-select > .ic { position: absolute; right: 13px; width: 14px; height: 14px; pointer-events: none; color: var(--muted); }
+.case-select select:hover { border-color: var(--muted); }
+.case-announce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.case-login { display: flex; gap: 8px; align-items: center; margin: 20px 0 0; color: var(--muted); font-size: 14px; }
+.case-login .ic { width: 17px; height: 17px; color: var(--lime); }
+.case-login button { border: 0; cursor: pointer; padding: 0; background: none; color: var(--lime); font: inherit; font-weight: 650; }
+.case-login button:hover { text-decoration: underline; }
+#trophies :is(select,button):focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+.case-group { margin-top: 30px; }
+.case-group > h2 {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 16px; font: 700 24px/1.2 var(--font-ui, 'Outfit', sans-serif); letter-spacing: -.03em;
+}
+.case-group > h2 span { font-size: 14px; font-weight: 550; color: var(--muted); letter-spacing: 0; }
+.case-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.page-trophies #trophies .case-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: center; gap: 16px 18px;
+  min-width: 0; padding: 20px; border-radius: min(var(--radius), 18px); border: 1px solid var(--line-2);
+  background: linear-gradient(125deg, color-mix(in srgb, var(--metal) 4%, var(--panel)), var(--panel) 70%);
+}
+.page-trophies #trophies .case-card.done {
+  border-color: color-mix(in srgb, var(--metal) 38%, transparent);
+  background: linear-gradient(125deg, color-mix(in srgb, var(--metal) 13%, var(--panel)), var(--panel) 83%);
+}
+.page-trophies #trophies .case-card:is(:target, :focus-within) { border-color: var(--lime); box-shadow: 0 0 0 3px rgb(var(--lime-rgb) / .25); }
+.page-trophies #trophies .case-card:hover { border-color: var(--metal); }
+.case-card-text { min-width: 0; align-self: start; }
+.case-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--metal); font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.case-meta .ic { width: 15px; height: 15px; color: var(--muted); }
+.case-card h3 { font-size: 20px; font-weight: 700; line-height: 1.14; letter-spacing: -.025em; margin: 5px 0; }
+.case-card h3 button { display: block; padding: 0; border: none; background: transparent; cursor: pointer; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; }
+.case-card h3 button::after { content: ''; position: absolute; inset: 0; border-radius: 18px; }
+.case-card-text p { font-size: 14px; line-height: 1.4; margin: 0; color: var(--soft); }
+.case-progress, .case-won, .case-unknown {
+  grid-column: 1 / -1; min-height: 18px; display: flex; align-items: center; gap: 14px; font-size: 13px;
+  font-weight: 550; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.case-won { gap: 6px; color: var(--metal, var(--lime)); }
+.case-won .ic { width: 16px; height: 16px; stroke-width: 3; }
+.case-won time { margin-left: auto; color: var(--soft); }
+.case-empty { display: grid; justify-items: center; gap: 12px; padding: 64px 8px; text-align: center; color: var(--soft); }
+.case-empty .ic { width: 42px; height: 42px; color: var(--lime); }
+.case-empty h2 { margin: 0; font-size: 20px; }
+.page-trophies:has(.fp-backdrop) .tr-toasts { visibility: hidden; }
+.page-trophies .case-detail { width: min(410px, 100%); background: var(--panel); }
+.page-trophies .case-detail .fp-sheet-body { grid-template-columns: minmax(0, 1fr); }
+.page-trophies:has(.case-detail) .fp-toasts { bottom: calc(96px + var(--sa-b)); }
+.page-trophies .case-detail .fp-sheet-head h2 { font: 700 24px var(--font-ui, 'Outfit', sans-serif); }
+.case-detail .case-medal { width: 114px; height: 135px; margin: 4px auto 0; }
+.case-detail-meta, .case-detail p { text-align: center; margin: 0; }
+.case-detail-meta { color: var(--muted); font-size: 14px; text-transform: capitalize; }
+.case-detail .case-actions { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 10px; }
+.case-actions .fp-btn { display: inline-flex; align-items: center; gap: 10px; font: 650 15px var(--font-ui, 'Outfit', sans-serif); }
+.case-actions .fp-btn .ic { width: 18px; height: 18px; }
+
+@media (max-width: 1050px) {
+  .case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #case-progress { width: 48%; }
+}
+@media (max-width: 830px) {
+  .case-toolbar { flex-wrap: wrap; }
+  .case-filters { flex: 1 0 100%; }
+  .case-select { flex: 1; }
+  .case-stat { gap: 4px; font-size: 14px; }
+  .case-totals { gap: 15px; }
+  .page-trophies #trophies .case-card { gap: 14px; padding: 16px; }
+  .case-medal { width: 56px; height: 67px; }
+  .case-hero { min-height: 244px; }
+  .case-card h3 { font-size: 18px; }
+}
+@media (max-width: 680px) {
+  .case-grid { grid-template-columns: 1fr; gap: 12px; }
+  .case-hero { min-height: 0; padding: 32px 0 24px; }
+  .case-hero h1 { font-size: clamp(42px, 10vw, 61px); margin: 8px 0 26px; }
+  .case-art { right: -3%; top: -3px; width: 49%; height: 135px; }
+  .case-art::before { inset: -4% 0; }
+  #case-progress { width: 100%; }
+  .case-score { font-size: 15px; }
+  .case-score strong { margin-left: auto; }
+  .case-art img { object-position: center 24%; max-height: 111px; }
+  .case-bar.total { margin-block: 11px 16px; height: 8px; }
+  .case-totals { gap: 24px; }
+  .case-toolbar { padding: 12px 0; gap: 12px; }
+  .case-filters { justify-content: space-between; }
+  .case-filters button { flex: auto; justify-content: center; padding-inline: 8px; font-size: 14px; }
+  .case-group { margin-top: 24px; }
+  .case-group > h2 { font-size: 22px; margin-bottom: 12px; }
+  .case-select select { height: 40px; font-size: 14px; padding-left: 12px; padding-right: 30px; }
+  .case-select .ic { right: 10px; }
+}
+@media (max-width: 370px) {
+  .case-filters button, .case-select select { font-size: 13px; }
+  .case-select select { padding: 0 22px 0 7px; }
+  .case-select .ic { right: 6px; width: 12px; }
+  .case-filters button { gap: 5px; padding-inline: 5px; }
+  .case-totals { gap: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .case-card:hover { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-trophies #trophies .case-card { transition: none; }
+}
