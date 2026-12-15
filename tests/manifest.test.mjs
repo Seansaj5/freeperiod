@@ -53,7 +53,8 @@ test('every hub page: viewport-fit=cover, manifest, apple-touch-icon, standalone
     assert.match(html, /<meta name="mobile-web-app-capable" content="yes"/, p);
     assert.match(html, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/, p);
     const tc = html.indexOf(`<meta name="theme-color" content="${NEON}"`), boot = html.indexOf('fp/theme-boot.js');
-    assert.ok(tc > 0 && boot > tc, p + ': theme-color meta comes before theme-boot.js (the boot script tints it)');
+    assert.ok(tc > 0, p + ': default theme color');
+    if (p !== 'chad.html') assert.ok(boot > tc, p + ': theme-color meta comes before theme-boot.js (the boot script tints it)');
   }
 });
 
@@ -61,4 +62,13 @@ test('no service worker (live updates must never be cached away)', () => {
   const files = readdirSync(new URL('fp/', root), { recursive: true }).filter((f) => String(f).endsWith('.js'));
   for (const f of files) assert.doesNotMatch(read('fp/' + f).toString('utf8'), /serviceWorker\s*\.\s*register/, f);
   assert.ok(!existsSync(new URL('sw.js', root)) && !existsSync(new URL('service-worker.js', root)));
+});
+
+test('Chads is a public, uncropped photo with no sign-in, scripts or rankings request', () => {
+  const html = read('chad.html').toString('utf8');
+  assert.doesNotMatch(html, /<script|sign in|log in|\/api\/|<nav/i);
+  assert.match(html, /<body>\s*<img src="assets\/chads\.jpeg"[^>]*>\s*<\/body>/);
+  assert.match(read('chad.css').toString(), /object-fit:\s*contain/);
+  const photo = read('assets/chads.jpeg');
+  assert.deepEqual([...photo.subarray(0, 3)], [255, 216, 255]);
 });
