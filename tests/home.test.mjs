@@ -52,3 +52,19 @@ test('home leaves Leaderboards in navigation only', () => {
   assert.match(html, /href="chad\.html" aria-label="Chads"/);
   assert.doesNotMatch(html.replace(/<nav\b[^]*?<\/nav>/, '') + read('fp/home.js'), /leaderboards?|top[- ]?players|rankings?|mountStreakCard/i);
 });
+
+test('Paper Flight is a solo shelf game that can be found by its joined name, starred and revisited', () => {
+  const window = {};
+  Function('window', readFileSync(new URL('../games.js', import.meta.url), 'utf8'))(window);
+  const games = window.GAMES;
+  const flight = games.find(game => game.id === 'paper-flight');
+  assert.equal(flight.url, 'games/paper-flight/');
+  assert.ok(!flight.joins && !flight.tags.includes('Multiplayer'));
+  const meta = { favs: [flight.id], recent: { [flight.id]: 100 } };
+  for (const scope of ['All games', 'Favorites', 'Recent']) {
+    for (const query of ['paper flight', 'paper-flight', 'PaperFlight', 'solo arcade']) {
+      assert.deepEqual(libraryGames(games, meta, scope, query), [flight]);
+    }
+  }
+  assert.equal(games.find(game => game.featured).id, 'close-call');
+});

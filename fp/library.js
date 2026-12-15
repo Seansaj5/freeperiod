@@ -4,7 +4,7 @@ export function libraryGames(games, { favs, recent }, scope, query) {
   const matches = games.filter(game => {
     if (scope === 'Favorites' && !favs.includes(game.id)) return false;
     if (scope === 'Recent' && !recent[game.id]) return false;
-    const text = [game.title, game.tagline, ...game.tags].join(' ').toLowerCase();
+    const text = [game.title, game.id, game.id.replaceAll('-', ''), game.tagline, ...game.tags].join(' ').toLowerCase();
     return terms.every(term => text.includes(term));
   });
   if (scope === 'Recent') matches.sort((a, b) => recent[b.id] - recent[a.id]);

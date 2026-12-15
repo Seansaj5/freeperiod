@@ -13,9 +13,9 @@ import { openPitch } from './pitch.js?v=pitch1';
 import { checkin, showPending } from './streak.js';
 import { mountFriendsNow } from './chat/activity.js';
 import { setLauncherSection } from './theme-sheet.js';
-import { readHome, homeOptions, openingGame, mountSunset } from './launcher/preferences.js';
-import { mountLauncher } from './launcher/index.js?v=pass1';
-import { libraryGames, shelfSelection } from './library.js?v=arcade2';
+import { readHome, homeOptions, openingGame, mountSunset } from './launcher/preferences.js?v=pf2';
+import { mountLauncher } from './launcher/index.js?v=pf2';
+import { libraryGames, shelfSelection } from './library.js?v=pf2';
 
 const games = (window.GAMES || []).map(resolveGame);
 const $ = (id) => document.getElementById(id);
@@ -100,6 +100,12 @@ async function drawParty(scene) {
 }
 
 function sceneFor(game) {
+  if (game.id === 'paper-flight') {
+    const scene = h('div', { class: 'flight-art' });
+    ambient = mountSunset(scene);
+    scene.append(h('img', { src: 'assets/paper-flight-glide.png', alt: '', width: 360, height: 160 }));
+    return scene;
+  }
   if (game.id === 'nova-party') {
     const scene = h('div', { class: 'party-art' });
     drawParty(scene).catch(() => { scene.style.backgroundImage = 'url("' + game.thumb + '")'; });
@@ -127,8 +133,9 @@ function sceneFor(game) {
 
 function gameTitle(game) {
   const title = h('h1', { class: 'game-title', 'aria-label': game.title });
-  if (game.id === 'close-call') {
-    const mark = h('img', { alt: game.title, src: 'assets/close-call-title.svg' });
+  if (game.id === 'close-call' || game.id === 'paper-flight') {
+    const src = game.id === 'paper-flight' ? 'assets/paper-flight-title.png' : 'assets/close-call-title.svg';
+    const mark = h('img', { alt: game.title, src });
     mark.addEventListener('error', () => { title.textContent = game.title; });
     title.append(mark);
   } else if (game.id === 'nova-party') {
@@ -166,7 +173,7 @@ function select(game, refresh = false) {
   for (const choice of $('grid').querySelectorAll('[data-choice]')) {
     const selected = choice.dataset.choice === game?.id;
     choice.setAttribute('aria-pressed', String(selected));
-    choice.title = selected ? 'Return to background' : choice.getAttribute('aria-label');
+    choice.title = selected ? 'Return to background' : 'Show ' + choice.querySelector('strong').textContent;
   }
   if (game === active && !refresh) return;
   active = game;
@@ -203,8 +210,9 @@ function select(game, refresh = false) {
     game.tags.includes('Multiplayer') && h('span', {}, icon('users'), 'Multiplayer'),
     h('span', { id: 'playing', hidden: true }));
   const actions = h('div', { class: 'launch-actions' },
-    h('a', { class: 'game-go', 'aria-label': 'Play ' + game.title, href: playLink(game) }, icon('play'), h('span', {}, 'Play', h('span', { class: 'play-now' }, ' now'))),
-    togetherButton(),
+    h('a', { class: 'game-go', href: playLink(game) }, icon('play'),
+      h('span', {}, 'Play', h('span', { class: 'play-now' }, ' now'), h('span', { class: 'sr-only' }, ' ' + game.title))),
+    game.joins && togetherButton(),
     (game.preview || game.previewMp4) && h('button', { type: 'button', class: 'game-more', 'aria-haspopup': 'dialog',
       onclick: () => openPreview(game) }, icon('eye'), 'Preview'));
   $('feature').replaceChildren(h('div', { class: 'feature-copy' }, gameTitle(game), facts,
@@ -215,12 +223,13 @@ function select(game, refresh = false) {
 
 function tile(game) {
   const pick = h('button', { class: 'choose-game', type: 'button', dataset: { choice: game.id },
-    'aria-label': 'Show ' + game.title, 'aria-controls': 'spotlight',
+    'aria-controls': 'spotlight',
     onclick: () => {
       select(game === active ? null : game);
       const target = active && matchMedia('(max-width: 620px)').matches ? $('spotlight') : $('feature');
       if (target.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: effects() ? 'smooth' : 'auto' });
     } },
+    h('span', { class: 'sr-only' }, 'Show '),
     h('img', { src: game.thumb, alt: '', width: 160, height: 90 }),
     h('span', { class: 'tile-copy' }, h('strong', { text: game.title }), h('span', { text: genre(game) })));
   return h('article', { class: 'shelf-game', dataset: { id: game.id } }, pick,
@@ -317,7 +326,7 @@ addEventListener('storage', e => { if (e.key === 'fp.meta') refreshMeta(); });
 addEventListener('pagehide', () => flush({ keepalive: true }));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkin(); });
 
-const showRooms = mountLauncher({ games, getActive: () => active, onSessionChange: session.onChange });
+const showRooms = mountLauncher({ games, getActive: () => active });
 $('mast').append(togetherButton());
 setLauncherSection(() => homeOptions(games, game => {
   if (!game || shown.includes(game)) select(game, !game);

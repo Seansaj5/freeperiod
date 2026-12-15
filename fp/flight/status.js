@@ -1,4 +1,4 @@
-// The launcher reads only this small module. Runs stay on this device, separated by account.
+// Runs stay on this device, separated by account.
 import { userKey } from '../session.js';
 import * as store from '../store.js';
 
@@ -30,7 +30,9 @@ function read() {
   const best = Math.max(scoreOK(value.best) ? value.best : -1, ...rows.map(r => r.best));
   const last = typeof value.last === 'string' && validDay(value.last) ? value.last : null;
   const streak = last && Number.isSafeInteger(value.streak) && value.streak > 0 ? value.streak : 0;
-  return { rows, best, last, streak, paint: Number.isInteger(value.paint) ? value.paint : 0 };
+  const metres = Number.isSafeInteger(value.metres) && value.metres > 0 ? value.metres : 0;
+  const stars = Number.isSafeInteger(value.stars) && value.stars >= 0 ? value.stars : -1;
+  return { rows, best, last, streak, metres, stars, paint: Number.isInteger(value.paint) ? value.paint : 0 };
 }
 
 function write(value) {
@@ -42,8 +44,8 @@ function write(value) {
 
 export function flightLog() { return read().rows; }
 export function flightProgress() {
-  const { best } = read();
-  return { finished: best >= 0, best: Math.max(0, best) };
+  const { best, stars } = read();
+  return { finished: best >= 0 || stars >= 0, best: Math.max(0, best, stars) };
 }
 
 export function flightStatus(today = flightDay()) {
@@ -68,13 +70,27 @@ export function saveFlight(day, score, today = flightDay(), ghost) {
   else if (best === row?.best && typeof row.ghost === 'string' && row.ghost.length <= 330) entry.ghost = row.ghost;
   state.rows = [entry, ...state.rows.filter(r => r.day !== day)].slice(0, 90);
   for (const older of state.rows.slice(7)) delete older.ghost;
-  const previous = state.best;
-  state.best = Math.max(score, previous);
+  const previous = Math.max(state.best, state.stars);
+  state.best = Math.max(score, state.best);
   if (day === today && day !== state.last) {
     state.streak = Date.parse(day) - Date.parse(state.last) === 864e5 ? state.streak + 1 : 1;
     state.last = day;
   }
   const saved = write(state);
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('fp:flight'));
   return { best, previous, record: !!row && score > row.best, saved };
+}
+
+// Endless flights share color unlocks with the daily log, but never change
+// a daily score, streak or best replay.
+export function endlessBest() { return read().metres; }
+
+export function saveEndless(metres, score) {
+  if (![metres, score].every(n => Number.isSafeInteger(n) && n >= 0)) throw new RangeError('Invalid flight');
+  const state = read();
+  const previous = Math.max(state.best, state.stars);
+  const record = state.metres > 0 && metres > state.metres;
+  state.metres = Math.max(state.metres, metres);
+  state.stars = Math.max(state.stars, score);
+  const saved = write(state);
+  return { best: state.metres, record, previous, saved };
 }

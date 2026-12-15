@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { passFor, recipients, matching, sendPass } from '../fp/chat/share-pass-model.js';
-import { course, newFlight, advance, TICKS, challengeHash } from '../fp/flight/engine.js';
+import { launcherRoute } from '../fp/launcher/index.js';
+import { flightFragment } from '../fp/flight/fragment.js';
+import { course, newFlight, advance, TICKS, challengeHash, readChallenge } from '../fp/flight/engine.js';
 
 const home = 'https://example.org/arcade/';
 const games = [{ id: 'nova-party', title: 'Nova Party', joins: true, url: 'games/nova-party/' }];
@@ -36,6 +38,21 @@ test('only a complete, first-party invitation or verified replay can be offered 
     'https://example.org/#room=nova-party.ABCD', href + '&token=abc', href.replace('example.org', 'example.net')]) {
     assert.equal(passFor(invalid, home, games), null);
   }
+});
+
+test('a shared daily replay survives the launcher and player without a game list in the frame', () => {
+  const day = '2025-11-09', run = newFlight(course(day));
+  for (let i = 0; i < TICKS; i++) advance(run, i % 48 < 24);
+  const hash = challengeHash(day, run);
+  const pass = passFor(home + hash, home, undefined);
+  assert.equal(pass.value, run.score + '/40');
+  const route = launcherRoute(new URL(pass.href).hash);
+  const challenge = readChallenge(flightFragment(route.hash));
+  assert.equal(challenge.day, day);
+  assert.deepEqual(challenge.replay.input, run.input);
+  assert.equal(passFor(home + 'games/paper-flight/' + hash, home, undefined), null);
+  assert.equal(flightFragment(hash + '&access_token=private'), '');
+  assert.equal(flightFragment('#room=nova-party.ABCD'), '');
 });
 
 test('search uses only accepted, unblocked people with matching profiles, with no DM activity', async () => {

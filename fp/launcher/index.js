@@ -1,9 +1,9 @@
 import { toast } from '../ui.js';
+import { flightFragment } from '../flight/fragment.js?v=pf2';
 
 const features = {
-  flight: { title: 'Paper Flight', load: () => import('../flight/index.js?v=pass1') },
-  rooms: { title: 'Play together', load: () => import('../rooms/index.js?v=pass1') },
-  updates: { title: 'What’s new', load: () => import('../whatsnew-ui.js?v=pass1') },
+  rooms: { title: 'Play together', load: () => import('../rooms/index.js?v=pf2') },
+  updates: { title: 'What’s new', load: () => import('../whatsnew-ui.js?v=pf2') },
 };
 
 // Only claim our own fragments. In particular, leave auth callbacks alone.
@@ -11,16 +11,13 @@ const features = {
 export function launcherRoute(hash) {
   if (!hash || /[&?]/.test(hash)) return null;
   if (hash === '#whats-new') return { name: 'updates', hash };
-  if (hash === '#flight' || hash.startsWith('#flight=')) {
-    return { name: 'flight', hash: hash.length <= 330 ? hash : '#flight=' };
-  }
+  const flight = flightFragment(hash);
+  if (flight) return { name: 'flight', hash: flight };
   if (hash.startsWith('#room=')) return { name: 'rooms', hash: hash.length <= 64 ? hash : '#room=' };
   return null;
 }
 
-export function mountLauncher({ games, getActive, onSessionChange }) {
-  const ticket = document.getElementById('flight-ticket');
-  const status = document.getElementById('flight-status');
+export function mountLauncher({ games, getActive }) {
   const updates = document.getElementById('whatsnew');
   let current = 0, close, loading;
   function cancelPending() {
@@ -53,13 +50,8 @@ export function mountLauncher({ games, getActive, onSessionChange }) {
         return;
       }
       close?.();
-      if (name === 'flight') {
-        loading = close = feature.closeFlight;
-        await feature.openFlight(hash);
-      } else {
-        loading = close = feature.closeRooms;
-        await feature.openRooms({ games, active: getActive(), hash });
-      }
+      loading = close = feature.closeRooms;
+      await feature.openRooms({ games, active: getActive(), hash });
     } catch {
       if (stale()) return;
       // A reload should retry this invite. Don't save it to storage or restore
@@ -79,29 +71,16 @@ export function mountLauncher({ games, getActive, onSessionChange }) {
     if (event?.newURL && event.newURL !== location.href) return;
     const route = launcherRoute(location.hash);
     if (!route) { cancelPending(); return; }
+    if (route.name === 'flight') {
+      cancelPending();
+      location.replace('play.html?g=paper-flight' + route.hash);
+      return;
+    }
     launch(route.name);
   }
   addEventListener('hashchange', followLink);
   followLink();
   updates.addEventListener('click', () => launch('updates', updates));
-  ticket.addEventListener('click', () => launch('flight', ticket));
-
-  // A missing or blocked score store must never keep a guest from opening the game.
-  import('../flight/status.js').then(({ flightStatus, STAR_COUNT }) => {
-    function refresh() {
-      const { played, best, streak } = flightStatus();
-      status.textContent = played ? 'Daily · ' + best + '/' + STAR_COUNT + ' ★' : 'Daily · 30 sec';
-      ticket.title = 'Paper Flight · 30-second daily challenge' +
-        (played ? ' · Best ' + best + '/' + STAR_COUNT : '') + (streak ? ' · ' + streak + ' day streak' : '');
-    }
-    refresh();
-    onSessionChange(refresh);
-    addEventListener('fp:flight', refresh);
-    addEventListener('pageshow', refresh);
-    addEventListener('storage', e => { if (!e.key || e.key.startsWith('fp.flight.')) refresh(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-    setInterval(() => { if (!document.hidden) refresh(); }, 60_000);
-  }).catch(() => {});
 
   return event => launch('rooms', event.currentTarget);
 }

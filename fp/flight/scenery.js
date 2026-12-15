@@ -50,6 +50,24 @@ function sky(c, w, h, rand) {
   }
 }
 
+function nightSky(w, h) {
+  const c = surface(w, h);
+  rect(c, ramp(c, 0, h, [
+    [0, '#10123b'], [.28, '#30357b'], [.58, '#706bcb'], [.73, '#fea2ab'], [1, '#653278'],
+  ]), 0, 0, w, h);
+  const x = Math.round(w * .76), y = Math.round(h * .33);
+  const r = Math.round(Math.min(w * .13, h * .081));
+  glow(c, '#a4bdffaf', x, y, r * 2.8);
+  for (let dy = -r; dy <= r; dy++) {
+    const half = Math.round(Math.sqrt(r * r - dy * dy));
+    rect(c, '#fffbd8', x - half, y + dy, half * 2 + 1);
+  }
+  for (const [dx, dy, size] of [[-.46, -.24, .18], [-.25, .16, .1], [.3, .43, .21]]) {
+    rect(c, '#efdafa', x + r * dx, y + r * dy, r * size * 1.3, r * size);
+  }
+  return c.canvas;
+}
+
 // Each cloud is a stack of scalloped silhouettes. Vary the width and the highlight
 // between contours so that the lobes have sunlit ridges and cool pockets of shadow.
 function cloud(c, rand, x, base, size, colors) {
@@ -210,13 +228,22 @@ export function scenery(w, h) {
   foreground(bridge, w, h, rand);
   train(cars);
 
-  return function draw(c, time) {
+  let moon;
+  return function draw(c, time, distance = 0) {
     function scroll(layer, velocity) {
       const x = -Math.floor(time * velocity) % w;
       c.drawImage(layer.canvas, x, 0);
       if (x) c.drawImage(layer.canvas, x + w, 0);
     }
     c.drawImage(skyLayer.canvas, 0, 0);
+    // Dusk, moonrise, then dawn. Only allocate this layer for longer flights.
+    const night = Math.max(0, Math.min(1, (480 - Math.abs(distance % 1440 - 720)) / 310));
+    if (night) {
+      moon ||= nightSky(w, h);
+      c.globalAlpha = night;
+      c.drawImage(moon, 0, 0);
+      c.globalAlpha = 1;
+    }
     for (const [x, y, phase] of sparkles) {
       const power = Math.sin(time * 2 + phase);
       c.globalAlpha = .63 + .33 * power;
@@ -232,6 +259,11 @@ export function scenery(w, h) {
     scroll(hills, 3);
     scroll(far, 6);
     scroll(near, 14);
+    if (night) {
+      c.globalAlpha = night * .2;
+      rect(c, '#171358', 0, 0, w, h);
+      c.globalAlpha = 1;
+    }
     const tx = w - Math.floor((time * 49 + w * .31) % (w + 270));
     c.drawImage(cars.canvas, tx, Math.round(.914 * h) - 12);
     glow(c, '#ffcc6dc0', tx, .914 * h - 5, 8);

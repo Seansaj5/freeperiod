@@ -19,7 +19,8 @@ test('plain standalone home links can become tickets, with no presence check or 
     assert.equal(gameLink({ body: link }, home, []), null);
   }
   assert.equal(card(home + '#room=brawl-period.AJ29QL').value, 'AJ29QL');
-  assert.equal(card(home + '#flight').action, 'Play daily');
+  assert.deepEqual(card(home + '#flight'), { href: home + '#flight', title: 'Paper Flight', art: 'flight',
+    action: 'Play daily', label: 'Stars', value: String(STAR_COUNT) });
 });
 
 test('leave other links, markup and unconfirmed messages alone', () => {

@@ -171,49 +171,30 @@ body.launcher {
 .pixel-title span { display: block; }
 .pixel-title span + span { color: #72dfff; text-shadow: 0 .065em #3485db, 0 .115em #442581; }
 
-/* The ticket shares the hero's bottom edge but sits outside the poster drag surface. */
-.launcher main { display: grid; grid-template-columns: minmax(0,1fr); }
-.launcher .spotlight, .launcher .daily { grid-area: 1 / 1; }
-.launcher .daily { position: relative; align-self: end; margin-bottom: 30px; pointer-events: none; }
-.flight-ticket {
-  --stub: 50px;
-  display: grid; grid-template-columns: minmax(0,1fr) auto var(--stub); align-items: center;
-  position: relative; margin-left: auto; padding: 0; width: clamp(312px,27vw,388px); height: clamp(74px,6vw,84px);
-  cursor: pointer; pointer-events: auto; text-align: left; color: #fff;
-  background: linear-gradient(108deg,#2c1a55 40%,#422365 75%,#77418b);
-  border: none; border-radius: 16px; overflow: hidden;
-  mask-image: radial-gradient(circle at calc(100% - var(--stub)) top,transparent 6px,#000 6.7px),
-    radial-gradient(circle at calc(100% - var(--stub)) bottom,transparent 6px,#000 6.7px);
-  mask-composite: intersect;
+/* The game sprites float over the animated Sunset skyline. */
+.flight-art .home-sunset { display: block; width: 100%; height: 100%; }
+.flight-art img, [data-game=paper-flight] .game-title img, .shelf-game[data-id=paper-flight] img { image-rendering: pixelated; }
+.flight-art img {
+  position: absolute; left: 69%; top: 42%; width: min(52vw, 1030px, 91svh); height: auto;
+  transform: translate(-50%,-50%);
 }
-.flight-ticket::after {
-  content: ''; pointer-events: none; position: absolute; inset: 0; border-radius: inherit;
-  box-shadow: inset 0 0 0 1px #fbe3ff47;
-}
-.flight-ticket:is(:hover,:focus-visible)::after { box-shadow: inset 0 0 0 2px #ffe1bd; }
-.flight-ticket:focus-visible { outline-offset: -4px; }
-.ticket-art {
-  position: relative; height: 100%; background: url('./launcher/sunset.svg') center / 100% 100% no-repeat;
-  mask-image: linear-gradient(90deg,#000 56%,transparent);
-}
-.ticket-plane {
-  position: absolute; left: 25%; top: 16%; width: min(43%,69px); height: auto;
-  filter: drop-shadow(0 2px 2px #47103ba1);
-}
-.ticket-copy { display: grid; position: relative; gap: 3px; margin-left: -12px; padding-right: 21px; }
-.ticket-copy span { color: #ffda98; font: 750 11px/1.3 'Outfit',sans-serif; text-transform: uppercase; letter-spacing: .14em; }
-.ticket-copy strong { font: 800 clamp(22px,1.78vw,27px)/1.12 'Outfit',sans-serif; transform: skew(-7deg); letter-spacing: -.035em; }
-.ticket-stub { display: grid; place-items: center; height: 100%; border-left: 2px dashed #f9dbff66; background: #ffd8ff0f; }
-.ticket-stub svg { width: 23px; }
-.flight-ticket[aria-busy=true], .game-together[aria-busy=true] { cursor: progress; }
+[data-game=paper-flight] .game-title { width: clamp(270px, 28vw, 440px); aspect-ratio: 108/50; }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-fx=on] .ticket-plane { animation: paper-glide 3.8s ease-in-out infinite alternate; }
-  :root[data-fx=on] :is(.ticket-plane,.ticket-stub svg,.flight-ticket) { transition: transform .36s var(--ease); }
-  :root[data-fx=on] .flight-ticket:is(:hover,:focus-visible) { transform: translateY(-2px) rotate(-.5deg); }
-  :root[data-fx=on] .flight-ticket:is(:hover,:focus-visible) .ticket-plane { transform: translate(10%,-8%) rotate(-7deg); }
-  :root[data-fx=on] .flight-ticket:is(:hover,:focus-visible) .ticket-stub svg { transform: translateX(3px); }
+  :root[data-fx=on] .flight-art img { animation: paper-glide 3.8s ease-in-out infinite alternate; }
 }
-@keyframes paper-glide { from { translate: -3% 7%; rotate: 2deg; } to { translate: 3% -5%; rotate: -2deg; } }
+@keyframes paper-glide { from { translate: -1% 3%; } to { translate: 1% -3%; } }
+@media (min-width: 621px) {
+  [data-game=paper-flight] .feature-copy { grid-template-columns: max-content 1fr; }
+}
+@media (min-width: 621px) and (max-width: 900px) {
+  .flight-art img { left: 74%; width: 51vw; }
+  [data-game=paper-flight] .game-title { width: 35vw; }
+}
+@media (max-width: 620px) {
+  .flight-art img { left: 51%; top: 44%; width: min(96vw, var(--art-height) * 1.04); }
+  [data-game=paper-flight] .game-title { width: min(53vw, 222px); }
+}
+.game-together[aria-busy=true] { cursor: progress; }
 
 /* Library */
 .launcher .collection { position: relative; margin-top: 5px; }
@@ -285,7 +266,18 @@ body.launcher {
 .launcher .fp-suggest-row { justify-content: space-between; }
 
 @media (min-width: 901px) {
-  .shelf:has(.shelf-game:nth-child(3)) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .shelf:has(.shelf-game:nth-child(3):last-child) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (min-width: 1140px) {
+  .shelf:has(.shelf-game:nth-child(4)) {
+    grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(12px, 1vw, 18px);
+  }
+  .shelf:has(.shelf-game:nth-child(4)) .shelf-game { padding-right: 11px; }
+  .shelf:has(.shelf-game:nth-child(4)) .choose-game { gap: clamp(10px, .9vw, 18px); padding: 10px; }
+  .shelf:has(.shelf-game:nth-child(4)) .choose-game img { width: 38%; }
+  .shelf:has(.shelf-game:nth-child(4)) .tile-copy strong { font-size: clamp(16px,1.38vw,22px); }
+  .shelf:has(.shelf-game:nth-child(4)) .tile-copy span { font-size: 13px; }
+  .shelf:has(.shelf-game:nth-child(4)) .quick-play { width: 40px; height: 40px; flex: none; }
 }
 @media (min-width: 901px) and (max-width: 1200px) {
   .shelf { gap: 13px; }
@@ -326,18 +318,6 @@ body.launcher {
 @media (min-width: 801px) and (max-width: 900px) {
   .launcher .launch-actions :is(.game-go,.game-together,.game-more) { padding-inline: 12px; font-size: 15px; gap: 6px; }
   .feature-copy, .launch-actions { column-gap: 8px; }
-  .flight-ticket { width: 285px; --stub: 44px; }
-}
-@media (max-width: 800px) {
-  .launcher .daily { grid-area: auto; margin-block: 6px 0; }
-  .flight-ticket { width: 100%; height: 72px; }
-  .ticket-art { background-size: cover; background-position: left 57%; }
-  .ticket-plane { left: min(29%,90px); width: min(46%,68px); }
-}
-@media (min-width: 621px) and (max-width: 800px) {
-  .launcher .daily { margin-top: -26px; }
-  .flight-ticket { --stub: 65px; grid-template-columns: 42% 1fr var(--stub); }
-  .ticket-copy { margin-left: 12px; }
 }
 @media (max-width: 720px) {
   .shelf { grid-template-columns: minmax(0,1fr); gap: 12px; }
@@ -387,17 +367,11 @@ body.launcher {
   .launcher .launch-actions :is(.game-go,.game-together,.game-more) { padding-inline: 7px; font-size: 15px; gap: 4px; }
   .launcher .launch-actions .ic { width: 17px; height: 17px; }
 }
-@media (max-width: 425px) {
-  .launcher .top-in:has(.fp-timer-btn[data-running=true]) .logo .wordmark { display: none; }
-}
 @media (max-width: 379px) {
   .launch-actions .play-now { display: none; }
   .launcher .top .logo .wordmark { display: none; }
 }
 @media (max-width: 360px) {
-  .flight-ticket { --stub: 42px; height: 68px; }
-  .ticket-copy { padding-right: 12px; }
-  .ticket-copy strong { font-size: 21px; }
   .launch-actions .game-more .ic { display: none; }
   .shelf-tabs { gap: 14px; }
   .shelf-filter { font-size: 15px; }

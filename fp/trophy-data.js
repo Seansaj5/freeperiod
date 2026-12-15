@@ -59,7 +59,7 @@ function trophyToast(t, { summary = 0 } = {}) {
 }
 // Facts arrive in steps, so unlocks are gathered for a moment and celebrated together: up to 3 toasts, then one line for
 // the rest and for trophies found already won (a new device, or a source seen for the first time).
-const pending = { fresh: [], quiet: [], timer: 0, user: null, deferred: null };
+const pending = { fresh: [], quiet: [], timer: 0, user: null };
 function celebrate(fresh, quiet, results) {
   const user = session.userKey();
   if (pending.user !== user) {
@@ -69,27 +69,16 @@ function celebrate(fresh, quiet, results) {
   }
   pending.fresh.push(...fresh); pending.quiet.push(...quiet);
   clearTimeout(pending.timer);
-  if (pending.deferred) removeEventListener('fp:flight-close', pending.deferred);
   pending.timer = setTimeout(flush, 1200);
 
   function announce(t, delay, summary = 0) {
-    function show() {
-      if (user !== session.userKey()) return;
-      if (document.querySelector('.pf-flight[open]')) addEventListener('fp:flight-close', show, { once: true });
-      else trophyToast(t, { summary });
-    }
-    setTimeout(show, delay);
+    setTimeout(() => {
+      if (user === session.userKey()) trophyToast(t, { summary });
+    }, delay);
   }
 
   function flush() {
     if (user !== session.userKey()) return;
-    // Record each medal immediately, but gather wins across retries before displaying them.
-    if (document.querySelector('.pf-flight[open]')) {
-      pending.deferred = flush;
-      addEventListener('fp:flight-close', flush, { once: true });
-      return;
-    }
-    pending.deferred = null;
     const byId = new Map(results.map(t => [t.id, t]));
     const wins = ids => [...new Set(ids)].map(id => byId.get(id)).filter(Boolean);
     const items = wins(pending.fresh), found = wins(pending.quiet);
@@ -160,7 +149,8 @@ export function startTrophies({ sync = true } = {}) {
     refresh();
     if (sync && session.getToken()) pullMerge().then(metaSettled, metaSettled);
   });
-  addEventListener('fp:flight', () => refresh());
+  // A page restored from the back/forward cache may have missed the game's storage events.
+  addEventListener('pageshow', e => { if (e.persisted) refresh(); });
   addEventListener('storage', (e) => {
     if (e.key === 'fp.meta' || e.key === 'closecall.v1') refresh();
     // The tab running the game owns the unlock toasts.

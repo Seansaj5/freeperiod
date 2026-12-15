@@ -21,3 +21,9 @@ test('oversized links reach the feature as invalid rather than partially valid i
     assert.deepEqual(launcherRoute(prefix + 'x'.repeat(5000)), { name, hash: prefix });
   }
 });
+
+test('legacy challenge redirects carry only safe replay characters into the player', () => {
+  for (const hash of ['#flight=abc%26token', '#flight=abc#extra', '#flight=../path', '#flight=abc=123']) {
+    assert.deepEqual(launcherRoute(hash), { name: 'flight', hash: '#flight=' });
+  }
+});

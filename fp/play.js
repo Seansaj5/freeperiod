@@ -1,6 +1,6 @@
 // Play page: one game full-window in an iframe, plus account features
 // (cloud-save sync before load, login hand-off into the frame, recent list, play time).
-import { mountTimer } from './timer/index.js';
+import { flightFragment } from './flight/fragment.js?v=pf2';
 import { startTunnel } from './neural-tunnel.js';
 import * as session from './session.js';
 import { syncGame, watch } from './saves.js';
@@ -54,12 +54,12 @@ if (!found) {
 
 async function run(rawGame) {
   const game = resolveGame(rawGame);
-  mountTimer(document.querySelector('.bar .tools'));
   // first: the header poster is where the clicked card's poster lands (the page's first frame is the transition's end)
   const poster = $('now-poster');
   poster.addEventListener('error', () => poster.classList.add('broken'), { once: true });
   if (game.thumb) poster.src = game.thumb; else poster.remove();
-  const gameUrl = game.url;
+  // Only Paper Flight accepts a launcher fragment. Never forward auth or room data.
+  const gameUrl = game.url + (game.id === 'paper-flight' ? flightFragment(location.hash) : '');
   let joinUrl = '';   // set when the Join link's room checks out; used by the first load only
   let gameOrigin = '';
   try { gameOrigin = new URL(gameUrl, location.href).origin; } catch { /* leave empty: no hand-off */ }
@@ -87,7 +87,7 @@ async function run(rawGame) {
     const request = ++roomRequest;
     let panel;
     try {
-      rooms = await import('./rooms/index.js?v=pass1');
+      rooms = await import('./rooms/index.js?v=pf2');
       if (request !== roomRequest) return;
       panel = await (manual ? rooms.manualJoin(game, code) : rooms.shareRoom(game, code));
     } catch {
@@ -264,7 +264,8 @@ async function run(rawGame) {
       await intro.finish();
       if (frame !== current) return;
       loader.classList.add('gone');
-      if (!chatOverlay.isOpen && !document.querySelector('dialog[open]')) frame.focus();
+      // Refocusing an already active iframe can clear the game's focused Start button.
+      if (document.activeElement !== frame && !chatOverlay.isOpen && !document.querySelector('dialog[open]')) frame.focus();
     }, { once: true });
   }
   let playing = false, playTimer;

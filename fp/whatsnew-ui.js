@@ -1,12 +1,10 @@
 // Opened from the footer or a direct #whats-new link. Open the same controls used elsewhere on Games.
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
-import { latestUpdates, dayTime } from './whatsnew.js?v=pass1';
+import { latestUpdates, dayTime } from './whatsnew.js?v=pf2';
 
 const shortcuts = {
-  flight: ['#flight-ticket', 'sparkle'],
   rooms: ['#feature:not([inert]) .game-together, #mast:not([hidden]) .game-together', 'users'],
-  timer: ['.fp-timer-btn', 'clock'],
   themes: ['.fp-theme-btn', 'palette'],
 };
 

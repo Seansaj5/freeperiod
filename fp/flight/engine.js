@@ -2,7 +2,8 @@ import { STAR_COUNT, flightDay, validDay } from './status.js';
 
 // Replay format 1. Keep simulation math independent of screen size, frame rate and artwork.
 export const HZ = 60;
-export const TICKS = 30 * HZ;
+export const COURSE_METRES = 900;
+export const TICKS = COURSE_METRES * 2; // Half a metre per input in the original replay format.
 export const LOOKAHEAD = 160;
 export const HEIGHT = 1000;
 const WINDOW = 9;

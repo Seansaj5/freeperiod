@@ -1,15 +1,14 @@
-html:has(.pf-flight[open]), body:has(.pf-flight[open]) { overflow: hidden; overscroll-behavior: none; }
-dialog.pf-flight {
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+#pf-loading { display: grid; height: 100%; place-content: center; background: #27174e; text-align: center; }
+#pf-loading a { padding: 12px; text-decoration: underline; }
+.pf-flight {
   --ink: #24163f; --gold: #ffe26f; --paper: #fff9ed; --lilac: #e7dcff;
-  --gap: clamp(10px, 2.6vmin, 21px); --top: var(--gap); --bottom: var(--gap);
-  position: fixed; inset: 0; margin: auto; padding: 0;
-  width: min(982px, 94vw, 154dvh); height: min(606px, 92dvh, 65vw);
-  max-height: none; max-width: none; overflow: hidden; border: 0;
-  border-radius: 24px; background: #27174e; color: var(--paper);
-  box-shadow: 0 0 0 1px #e2c6ff4a, 0 28px 95px #0007, 0 0 80px #a274fa1a;
+  --gap: clamp(10px, 2.6vmin, 21px);
+  --top: max(var(--sa-t), var(--gap)); --bottom: max(var(--sa-b), var(--gap));
+  position: fixed; inset: 0; background: #27174e; color: var(--paper);
   font: 500 16px/1.35 'Outfit', sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.pf-flight::backdrop { background: #060617d9; backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
+.pf-flight .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 .pf-stage { position: relative; width: 100%; height: 100%; isolation: isolate; outline: 0; container-type: size; }
 .pf-stage[data-state=play] { touch-action: none; }
 .pf-art { display: block; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
@@ -41,13 +40,13 @@ dialog.pf-flight {
   padding: var(--top) var(--gap) 0; pointer-events: none;
 }
 .pf-bar button { pointer-events: auto; }
-.pf-route, .pf-count, .pf-time {
+.pf-route, .pf-count, .pf-distance {
   display: inline-flex; align-items: center; line-height: 1; gap: 7px;
   font-weight: 700; font-size: 16px; text-shadow: 0 2px 5px #23144880;
 }
 .pf-route { margin-right: auto; padding-left: 4px; }
 .pf-route .ic { color: var(--gold); }
-.pf-count, .pf-time { font: 400 24px/1 'Bungee', sans-serif; }
+.pf-count, .pf-distance { font: 400 24px/1 'Bungee', sans-serif; }
 .pf-count b { font-weight: 400; }
 .pf-count small { margin-left: -4px; font-size: 16px; color: #e6cdff; }
 .pf-star { color: var(--gold); line-height: 1; font-family: system-ui, sans-serif; }
@@ -55,8 +54,7 @@ dialog.pf-flight {
 .pf-hit { color: var(--gold); }
 .pf-rival, .pf-target { color: #92ffff; }
 .pf-rival { margin-left: 8px; display: inline-flex; align-items: center; gap: 3px; font-size: 19px; }
-.pf-time { margin-left: auto; margin-right: 8px; font-size: 21px; }
-.pf-progress { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--gold); transform-origin: left; }
+.pf-distance { margin-left: auto; margin-right: 8px; font-size: 21px; }
 .pf-pause { width: 13px; height: 15px; border-inline: 4px solid currentColor; }
 .pf-hint {
   position: absolute; bottom: calc(7px + var(--bottom)); left: 50%; translate: -50%;
@@ -109,29 +107,39 @@ dialog.pf-flight {
 .pf-log li b { margin-right: auto; margin-left: 8px; }
 .pf-flight .pf-log button.pf-race { padding: 0 10px; min-height: 42px; font-size: 14px; gap: 5px; background: #574081; }
 .pf-flight .pf-race svg { width: 17px; color: #94f7ff; }
-.pf-flight .pf-ready .pf-today { margin: 10px auto -14px; min-height: 36px; }
+.pf-flight .pf-ready .pf-links { margin-top: 10px; }
+.pf-flight .pf-menu { min-height: 42px; padding-inline: 8px; }
+.pf-shield { display: flex; align-items: center; gap: 2px; color: #98ffff; font-size: 17px; }
+.pf-charged { text-shadow: 0 0 10px #65ffff; }
+[data-state=play] .pf-bar, [data-state=impact] .pf-bar {
+  background: linear-gradient(#211442d9, transparent); padding-bottom: 12px;
+}
+[data-state=impact] .pf-art { animation: pf-impact .38s ease-out; }
+@keyframes pf-impact {
+  10% { filter: brightness(1.6); transform: translate(-4px, 3px); }
+  28% { transform: translate(3px, -1px); }
+  55% { transform: translate(-1px, 1px); }
+}
+.pf-ready .pf-links button { color: white; text-shadow: 0 1px 4px #160c30; }
+.pf-flight .pf-ready strong { text-shadow: 0 2px 2px #321042, 0 1px 10px #321042; }
+.pf-flight .pf-result .pf-menu { color: var(--lilac); }
+
 @container (max-width: 365px) {
   .pf-route { font-size: 14px; }
   .pf-route svg.ic { display: none; }
   .pf-log li { padding: 7px 2px; }
 }
 @container (max-height: 510px) and (min-width: 500px) {
-  .pf-flight .pf-ready .pf-today { position: absolute; left: 50%; top: var(--top); translate: -50% 0; margin: 0; font-size: 14px; }
+  .pf-flight .pf-ready .pf-links { position: absolute; left: 50%; top: var(--top); translate: -50% 0; margin: 0; gap: 6px; }
 }
 .pf-log p { font-size: 15px; }
-@media (max-width: 760px), (max-height: 540px), (orientation: portrait) {
-  dialog.pf-flight {
-    --top: max(var(--sa-t), var(--gap)); --bottom: max(var(--sa-b), var(--gap));
-    width: 100vw; height: 100dvh; border-radius: 0;
-  }
-  .pf-bar { padding-inline: max(var(--sa-l), var(--gap)) max(var(--sa-r), var(--gap)); }
-}
+.pf-bar { padding-inline: max(var(--sa-l), var(--gap)) max(var(--sa-r), var(--gap)); }
 @container (max-width: 480px) {
   .pf-bar { gap: 5px; }
   .pf-count { font-size: 20px; gap: 5px; }
   .pf-count small { font-size: 13px; }
   .pf-rival { font-size: 16px; margin-left: 3px; }
-  .pf-time { font-size: 17px; margin-right: 3px; }
+  .pf-distance { font-size: 17px; margin-right: 3px; }
   .pf-flight-card { padding-inline: 13px; }
   .pf-flight-card .pf-stats { font-size: 14px; }
   .pf-flight .pf-ready .pf-primary { min-width: 145px; }
@@ -227,4 +235,46 @@ dialog.pf-flight {
   }
   .pf-flight .pf-result .pf-message { width: auto; margin: 0 0 0 8px; vertical-align: middle; }
   .pf-result:has(.pf-message) .pf-chart { width: 75%; margin-inline: auto; }
+}
+
+@container (max-width: 395px) {
+  .pf-flight .pf-ready .pf-primary { min-width: 122px; }
+  .pf-flight .pf-ready .pf-flight-actions button { padding-inline: 10px; }
+  .pf-shield { font-size: 14px; }
+  .pf-flight .pf-shield .ic { width: 15px; }
+  .pf-flight .pf-links { gap: 5px; flex-wrap: wrap; }
+}
+@container (max-height: 355px) {
+  .pf-flight .pf-ready strong { font-size: 15px; }
+  .pf-ready p { margin-bottom: 7px; }
+  .pf-flight .pf-ready .pf-flight-actions button { min-height: 35px; }
+}
+
+@container (max-height: 350px) and (min-width: 500px) {
+  .pf-flight-card { padding-block: 9px; }
+  .pf-flight-card strong { margin-top: 6px; }
+  .pf-flight-card p { margin: 6px 0 10px; }
+  .pf-flight-card .pf-stats { padding-bottom: 5px; }
+  .pf-flight-card .pf-links { margin-top: 4px; }
+  .pf-flight-card .pf-feedback { margin-top: 8px; font-size: 13px; }
+  .pf-flight .pf-flight-card button:not(.pf-tool, .pf-color) { min-height: 34px; }
+  .pf-flight .pf-flight-card .pf-link { min-height: 28px; }
+  .pf-flight .pf-result .pf-unlock { min-height: 22px; margin: 0; }
+  .pf-hangar .pf-color { min-height: 78px; }
+  .pf-log ol { max-height: 94px; }
+}
+
+/* Keep the retry row in reach even with the player toolbar in landscape. */
+@container (max-height: 305px) and (min-width: 500px) {
+  .pf-flight .pf-result { padding-block: 7px; }
+  .pf-flight .pf-result h2, .pf-flight .pf-result .pf-total {
+    display: inline-flex; vertical-align: middle; margin: 0 5px; font-size: 18px;
+  }
+  .pf-flight .pf-result .pf-total { font-size: 23px; }
+  .pf-flight .pf-result .pf-unlock { display: flex; margin: 0 auto; min-height: 20px; font-size: 14px; }
+  .pf-flight .pf-result .pf-stats { margin: 3px 0 7px; padding-bottom: 4px; }
+  .pf-flight .pf-result .pf-feedback { margin-top: 8px; }
+  .pf-flight .pf-result .pf-links { margin: 1px 0 -3px; }
+  .pf-flight .pf-result .pf-links button { min-height: 26px; }
+  .pf-flight .pf-result .pf-links .ic { display: none; }
 }

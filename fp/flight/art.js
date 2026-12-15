@@ -1,4 +1,5 @@
-import { surface, rect, glow, scenery } from './scenery.js';
+import { surface, rect, glow, scenery } from './scenery.js?v=pf2';
+import { distance } from './endless.js';
 import { HEIGHT, LOOKAHEAD, TICKS } from './engine.js';
 
 const ink = '#2b184b';
@@ -84,6 +85,49 @@ function glint(c, x, y, size) {
   rect(c, '#fff', x - 1, y - 1, 3, 3);
 }
 
+// The same beacon and striped beam face the gap on both halves of a gate.
+// Open trusses leave the city visible behind the obstacles.
+function tower(c, x, edge, up, width, phase) {
+  c.save();
+  c.translate(Math.round(x), Math.round(edge));
+  if (up) c.scale(1, -1);
+  const half = Math.max(6, Math.round(width / 2));
+  const leg = Math.round(half * .62);
+  const height = up ? edge : c.canvas.height - edge;
+  const red = '#e53961', shadow = '#7b285a';
+  for (let y = 6; y < height; y += leg * 2) {
+    for (let i = 0; i < leg * 2; i++) {
+      const start = y % (leg * 4) < leg * 2 ? -leg + i : leg - i;
+      rect(c, ink, start - 2, y + i, 5);
+      rect(c, shadow, start - 1, y + i, 2);
+    }
+    rect(c, ink, -leg, y, leg * 2, 3);
+  }
+  for (const side of [-leg, leg]) {
+    rect(c, ink, side - 2, 6, 5, height);
+    rect(c, shadow, side - 1, 6, 3, height);
+    rect(c, '#fa5771', side - 1, 6, 1, height);
+    for (let i = 15; i < height; i += 20) rect(c, '#ffc9ab', side - 1, i, 2, 4);
+  }
+  const depth = Math.max(6, Math.round(half * .7));
+  rect(c, ink, -half, 0, half * 2, depth + 5);
+  rect(c, shadow, -half + 1, 2, half * 2 - 2, depth + 2);
+  rect(c, red, -half + 1, 1, half * 2 - 2, depth);
+  for (let row = 0; row < depth - 2; row++) {
+    for (let j = -half + 1; j < half - 1; j++) {
+      if ((j + half + row) % 8 < 4) rect(c, '#fff2cc', j, row + 2);
+    }
+  }
+  rect(c, '#ffad8e', -half + 1, 1, half * 2 - 2);
+  rect(c, ink, -4, -3, 8, 5);
+  rect(c, '#ff3860', -3, -2, 6, 3);
+  if (Math.cos(phase) > -.45) {
+    glow(c, '#ff0f41ed', 0, -2, 10);
+    rect(c, '#fff7ba', -2, -2, 4, 2);
+  }
+  c.restore();
+}
+
 export function renderer(canvas) {
   const w = canvas.width, h = canvas.height, c = canvas.getContext('2d');
   c.imageSmoothingEnabled = false;
@@ -145,7 +189,7 @@ export function renderer(canvas) {
   }
 
   function play(run, ghost, time, fx, safe) {
-    background(fx ? time : 0);
+    background(fx ? time : 0, run.gates ? distance(run) : 0);
     const px = Math.round(.22 * w);
     const field = h - safe.top - safe.bottom;
     const at = y => safe.top + field * y / HEIGHT;
@@ -157,22 +201,47 @@ export function renderer(canvas) {
       for (let i = 4; i < 60 && i < pilot.tick; i += 2) {
         if (other && i % 6 === 0) continue;
         c.globalAlpha = (1 - i / 60) * (other ? .84 : 1);
-        const ty = at(pilot.trail[pilot.tick - i]);
+        const ty = at(pilot.trail[(pilot.tick - i) % pilot.trail.length]);
         rect(c, other ? '#136481' : '#894681', px - i * dx, ty - .5, dx * 2.4, 3);
         rect(c, other ? '#8cffff' : trail, px - i * dx, ty - 1, dx * 2.4, 2);
+      }
+      c.globalAlpha = 1;
+      if (pilot.shield) {
+        const radius = planeW * .58;
+        glow(c, '#8effffba', px, y, radius * 1.25);
+        c.beginPath();
+        c.arc(px, y, radius, 0, 2 * Math.PI);
+        c.lineWidth = 2;
+        c.strokeStyle = '#48f4fc';
+        c.stroke();
+        c.beginPath();
+        c.arc(px, y, radius - 2, 3.6, 4.4);
+        c.strokeStyle = '#ffffff';
+        c.stroke();
       }
       c.globalAlpha = other ? .85 : 1;
       sprite(other ? ghostPlane : plane, px, y, planeW, pilot.v * .0024 - .045);
       c.globalAlpha = 1;
     }
     if (ghost) fly(ghost, true);
-    for (let i = Math.max(0, run.next - 1); i < run.stars.length; i++) {
+    for (const g of run.gates || []) {
+      const x = px + (g.tick - run.tick) * dx;
+      if (x > w + 20) break;
+      const width = Math.min(w * .103, h * .114);
+      const phase = time * 6;
+      if (g.broken) c.globalAlpha = .25;
+      tower(c, x, at(g.y - g.radius), true, width, phase);
+      tower(c, x, at(g.y + g.radius), false, width, phase);
+      c.globalAlpha = 1;
+    }
+    for (let i = run.gates ? 0 : Math.max(0, run.next - 1); i < run.stars.length; i++) {
       const s = run.stars[i];
       const x = px + (s.tick - run.tick) * dx;
       if (x > w + starW) break;
       const y = at(s.y);
-      if (run.hits[i]) {
-        const u = (run.tick - run.hits[i]) / 33;
+      const hit = s.hit || run.hits?.[i];
+      if (hit) {
+        const u = (run.tick - hit) / 33;
         if (fx && u < 1) {
           c.globalAlpha = 1 - u;
           for (let j = 0; j < 9; j++) {
@@ -183,19 +252,29 @@ export function renderer(canvas) {
           c.globalAlpha = 1;
         }
       } else {
-        c.globalAlpha = i < run.next ? .4 : 1;
+        c.globalAlpha = s.missed || i < run.next ? .4 : 1;
         pickup(x, y, starW, time * 4 + i, fx);
         c.globalAlpha = 1;
       }
     }
     const finishX = Math.round(px + (TICKS - run.tick) * dx);
-    if (finishX < w) {
+    if (!run.gates && finishX < w) {
       for (let y = safe.top; y < h - safe.bottom; y += 4) {
         rect(c, ink, finishX, y, 8, 4);
         rect(c, '#fff8d9', finishX + ((y - safe.top) % 8 ? 4 : 0), y, 4, 4);
       }
     }
     fly(run, false);
+    if (fx && run.tick - run.saved < 30) {
+      const u = (run.tick - run.saved) / 30;
+      c.globalAlpha = 1 - u;
+      for (let i = 0; i < 14; i++) {
+        const a = i * Math.PI / 7;
+        const r = planeW * (.5 + u * 1.4);
+        glint(c, px + r * Math.cos(a), at(run.y) + r * Math.sin(a), 2);
+      }
+      c.globalAlpha = 1;
+    }
   }
   return { select, ready, play, background: t => background(t * .48) };
 }

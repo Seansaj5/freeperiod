@@ -7,12 +7,11 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
-  { id: 'fp-paper-flight', date: '2026-12-15', game: 'free-period', action: 'flight', title: 'Paper Flight',
-    text: 'Race a friend’s ghost on a new course every day. Collect stars to unlock plane colors and trophies.' },
+  { id: 'fp-paper-flight', date: '2026-12-15', game: 'paper-flight', action: 'flight', title: 'Paper Flight',
+    text: 'Fly as far as you can in Endless, or race a friend’s ghost on the daily course. Catch stars to unlock new planes.',
+    href: 'play.html?g=paper-flight' },
   { id: 'fp-play-together', date: '2026-12-15', game: 'free-period', action: 'rooms', title: 'Play together',
     text: 'Host or join with a code. Copy a room or ghost link, or choose a friend and review it before sending in Messages.' },
-  { id: 'fp-break-timer', date: '2026-12-15', game: 'free-period', action: 'timer', title: 'Break timer',
-    text: 'Set a reminder before you play. When time’s up, dismiss it or add five minutes without leaving the game.' },
   { id: 'fp-start-game', date: '2026-12-15', game: 'free-period', action: 'themes', title: 'Make Games your own',
     text: 'Choose your starting game in Themes, or open straight to a background like Sunset skyline.' },
   { id: 'bp-launch', date: '2026-12-14', game: 'brawl-period', title: 'Brawl Period is out', text: 'A pixel platform fighter: Web Dude vs Dr. Evil. Fight bots, friends on one keyboard, or online with a room code.', href: 'play.html?g=brawl-period' },

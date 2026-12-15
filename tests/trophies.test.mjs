@@ -8,7 +8,8 @@ const byId = (list) => Object.fromEntries(list.map((t) => [t.id, t]));
 
 test('the list: 19 active trophies, unique ids, every one with a title, icon, tier and source', () => {
   assert.equal(TROPHIES.length, 19);
-  assert.ok(TROPHIES.every((t) => !t.game || GAMES.includes(t.game)));
+  const active = [...GAMES, 'brawl-period', 'paper-flight'];
+  assert.ok(TROPHIES.every((t) => !t.game || active.includes(t.game)));
   assert.equal(new Set(TROPHIES.map((t) => t.id)).size, TROPHIES.length);
   for (const t of TROPHIES) {
     assert.ok(t.title && t.desc && t.icon, t.id);
@@ -128,7 +129,9 @@ test('sourcesIn and progressText', () => {
   assert.equal(progressText(r['cc-speed']), '18,400 / 25,000');
 });
 
-test('Paper Flight awards its three planes independently of the library', () => {
+test('Paper Flight awards its three planes from saved flight progress', () => {
+  const planes = TROPHIES.filter(t => t.group === 'Paper Flight');
+  assert.deepEqual(planes.map(t => t.game), Array(3).fill('paper-flight'));
   const base = { games: GAMES, play: { 'nova-party': 2 } };
   const before = mergeRecord(null, evaluate(base), base, 100);
   const zero = { ...base, flight: { finished: true, best: 0 } };

@@ -2,40 +2,21 @@ import { h } from '../ui.js';
 import { icon } from '../icons.js';
 import { getToken, onChange, userKey } from '../session.js';
 import { getEffects, getSounds, onPrefs } from '../theme.js';
-import { flightDay, flightLog, flightStatus, flightProgress, flightPaint, savePaint, saveFlight, STAR_COUNT } from './status.js';
+import { flightDay, flightLog, flightStatus, flightProgress, flightPaint, savePaint, saveFlight, saveEndless, endlessBest, STAR_COUNT } from './status.js';
 import { HZ, TICKS, course, newFlight, advance, readChallenge, bestChallenge, challengeHash } from './engine.js';
-import { renderer, liveries, planeSprite } from './art.js';
+import { renderer, liveries, planeSprite } from './art.js?v=pf2';
+import { newEndless, soar, distance, SHIELD_CHAIN } from './endless.js';
 
-let css, dispose, ticket = 0;
-function styles() {
-  return css ||= new Promise((resolve, reject) => {
-    const link = h('link', { rel: 'stylesheet', href: new URL('flight.css?v=pass1', import.meta.url) });
-    link.onload = resolve;
-    link.onerror = () => { css = null; link.remove(); reject(new Error('Paper Flight styles unavailable')); };
-    document.head.append(link);
-  });
-}
-
-export function closeFlight() {
-  ticket++;
+const home = new URL('../../', import.meta.url).href;
+let dispose;
+function openRoute(hash = '', personal = null) {
   dispose?.();
-}
-
-export function openFlight(hash = '') {
-  return openRoute(hash);
-}
-
-async function openRoute(hash, personal = null) {
-  closeFlight();
-  const request = ticket;
-  await styles();
-  if (ticket === request) dispose = mount(hash, personal);
+  dispose = mount(hash, personal);
 }
 
 const dateLabel = day => new Date(day + 'T12:00Z').toLocaleDateString('en-US', {
   month: 'short', day: 'numeric', timeZone: 'UTC',
 });
-const clock = tick => '0:' + String(Math.ceil((TICKS - tick) / HZ)).padStart(2, '0');
 const button = (cls, label, onclick, name) => h('button', { type: 'button', class: cls, onclick },
   name && icon(name), label);
 const tool = (label, onclick, child) => h('button', {
@@ -43,7 +24,7 @@ const tool = (label, onclick, child) => h('button', {
 }, child);
 const star = () => h('span', { class: 'pf-star', 'aria-hidden': 'true' }, '★');
 const focus = el => el.focus({ preventScroll: true });
-const ghostURL = hash => new URL('./', location.href).href + hash;
+const ghostURL = hash => home + hash;
 
 // A little map of the actual run for the results ticket. Rings are missed stars.
 function trace(run, ghost) {
@@ -75,27 +56,32 @@ function trace(run, ghost) {
 function mount(hash, personal) {
   const owner = userKey();
   const challenge = personal || readChallenge(hash);
+  const endless = !hash && !personal;
   const invalid = !!hash && hash !== '#flight' && !challenge;
   let day = challenge?.day || flightDay();
   let dateTimer;
   const ghostInput = challenge?.replay.input;
   const canvas = h('canvas', { class: 'pf-art', 'aria-hidden': 'true' });
-  const dialog = h('dialog', { class: 'pf-flight', 'aria-label': 'Paper Flight', 'data-sfx': 'none' });
+  const game = h('main', { class: 'pf-flight', 'aria-label': 'Paper Flight' });
   const stage = h('div', { class: 'pf-stage', tabindex: '-1' });
-  const exit = tool('Close Paper Flight', closeFlight, icon('x'));
+  stage.dataset.course = endless ? 'endless' : 'daily';
+  const exit = window === window.top && tool('Free Period home', () => location.assign(home), icon('games'));
+  const menu = () => button('pf-link pf-menu', 'Main menu', () => openRoute(), 'chevL');
+  const daily = () => openRoute('#flight');
   const sound = tool('Flight sounds', toggleSound);
   const hangar = tool('Plane colors', showHangar, icon('palette'));
   const pauseButton = tool('Pause flight (P)', pause, h('i', { class: 'pf-pause' }));
-  const route = h('div', { class: 'pf-route' }, icon(challenge ? 'ghost' : 'calendar'),
+  const route = endless ? h('div', { class: 'pf-route' }, icon('trophy'),
+    endlessBest() ? 'Best ' + endlessBest() + ' m' : 'Endless') : h('div', { class: 'pf-route' }, icon(challenge ? 'ghost' : 'calendar'),
     (personal ? 'My best' : challenge ? 'Challenge' : 'Daily') + ' · ' + dateLabel(day));
-  const todayLink = button('pf-link pf-today', 'Today’s flight', () => openFlight(), 'sunrise');
+  const todayLink = button('pf-link pf-today', 'Today’s flight', daily, 'sunrise');
   const score = h('b');
   const rival = h('b');
-  const counter = h('div', { class: 'pf-count' }, star(), score, h('small', {}, '/' + STAR_COUNT),
+  const counter = h('div', { class: 'pf-count' }, star(), score, !endless && h('small', {}, '/' + STAR_COUNT),
     challenge && h('span', { class: 'pf-rival' }, icon('ghost'), rival));
-  const timer = h('div', { class: 'pf-time' });
-  const progress = h('div', { class: 'pf-progress' });
-  const bar = h('div', { class: 'pf-bar' }, route, counter, timer, hangar, sound, pauseButton, exit);
+  const metres = h('div', { class: 'pf-distance' });
+  const shield = h('div', { class: 'pf-shield' }, icon('bolt'), h('b'));
+  const bar = h('div', { class: 'pf-bar' }, route, counter, endless && shield, metres, hangar, sound, pauseButton, exit);
   const panel = h('div', { class: 'pf-panel' });
   const announce = h('span', { class: 'sr-only', role: 'status' });
   const hint = h('div', { class: 'pf-hint' });
@@ -106,7 +92,7 @@ function mount(hash, personal) {
   const listen = (el, type, fn) => el.addEventListener(type, fn, { signal: stop.signal });
   let picker;
   const unsubscribe = onChange(() => {
-    if (owner !== userKey()) closeFlight();
+    if (owner !== userKey()) openRoute(hash);
     else if (picker && picker.session !== getToken()) dismissPicker();
   });
   const unprefs = onPrefs(preferences);
@@ -176,10 +162,10 @@ function mount(hash, personal) {
     if (!art) return;
     const time = fx ? drift : 0;
     if (mode === 'ready') art.ready(time);
-    else if (mode === 'play' || mode === 'paused') art.play(run, ghost, time, fx, bounds);
+    else if (mode === 'play' || mode === 'paused' || mode === 'impact' || (endless && mode === 'finished')) art.play(run, ghost, time, fx, bounds);
     else art.background(time);
     cancelAnimationFrame(frame);
-    if (!document.hidden && (mode === 'play' || (fx && mode === 'ready'))) frame = requestAnimationFrame(loop);
+    if (!document.hidden && (mode === 'play' || mode === 'impact' || (fx && mode === 'ready'))) frame = requestAnimationFrame(loop);
   }
 
   function loop(now) {
@@ -187,17 +173,33 @@ function mount(hash, personal) {
     last = now;
     if (dt > 600 && mode === 'play') return pause();
     drift += Math.min(dt, 100) / 1000;
+    if (mode === 'impact') {
+      elapsed += dt;
+      if (elapsed >= 380) return finish();
+    }
     if (mode === 'play') {
       elapsed += dt * HZ / 1000;
-      while (elapsed >= 1 && run.tick < TICKS) {
+      while (elapsed >= 1 && (endless ? !run.crashed : run.tick < TICKS)) {
         const before = run.score;
-        advance(run, space || pointer !== null);
+        if (endless) soar(run, space || pointer !== null);
+        else advance(run, space || pointer !== null);
         if (ghost) advance(ghost, ghostInput[ghost.tick]);
         if (run.score > before) note(run.combo - 1);
+        if (run.charged === run.tick) note(5);
+        if (run.saved === run.tick) note(1);
         elapsed--;
       }
       hud();
-      if (run.tick === TICKS) {
+      if ((run.crashed || (!endless && run.tick === TICKS)) && owner !== userKey()) return openRoute(hash);
+      if (run.crashed) {
+        result = saveEndless(distance(run), run.score);
+        route.replaceChildren(icon('trophy'), 'Best ' + result.best + ' m');
+        note(0);
+        if (!fx) return finish();
+        elapsed = 0;
+        return show('impact');
+      }
+      if (!endless && run.tick === TICKS) {
         result = saveFlight(day, run.score, flightDay(), challengeHash(day, run));
         return finish();
       }
@@ -209,12 +211,19 @@ function mount(hash, personal) {
     const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     set(score, String(run.score));
     if (ghost) set(rival, String(ghost.score));
-    set(timer, clock(run.tick));
-    progress.style.transform = 'scaleX(' + (1 - run.tick / TICKS) + ')';
-    const hit = run.hits[run.next - 1];
+    set(metres, distance(run) + ' m');
+    if (endless) {
+      set(shield.lastChild, run.shield ? 'Shield' : run.charge + '/' + SHIELD_CHAIN);
+      shield.classList.toggle('pf-charged', run.shield);
+    }
+    const hit = endless ? run.pickup : run.hits[run.next - 1];
     const pickup = hit && run.tick - hit < 29;
     counter.classList.toggle('pf-hit', !!pickup);
-    set(hint, run.tick < 3 * HZ ? controls : pickup ? (run.combo > 1 ? run.combo + ' in a row!' : '+1 star') : '');
+    set(hint, run.tick < 3 * HZ ? controls :
+      run.tick - run.saved < 75 ? 'Shield saved you!' :
+      run.tick - run.charged < 75 ? 'Shield ready!' :
+      endless && run.tick < 5 * HZ ? 'Chain 6 stars for a shield' :
+      pickup ? (run.combo > 1 ? run.combo + ' in a row!' : '+1 star') : '');
   }
 
   function show(next, content, first) {
@@ -226,19 +235,24 @@ function mount(hash, personal) {
     pointer = null;
     space = false;
     hangar.hidden = mode !== 'ready' && mode !== 'finished';
-    route.hidden = mode === 'play';
-    counter.hidden = timer.hidden = pauseButton.hidden = progress.hidden = hint.hidden = mode !== 'play';
+    const flying = mode === 'play' || mode === 'impact';
+    route.hidden = flying;
+    if (exit) exit.hidden = flying;
+    counter.hidden = metres.hidden = shield.hidden = pauseButton.hidden = hint.hidden = !flying;
     if (content) panel.replaceChildren(content);
     else panel.replaceChildren();
     panel.hidden = !content;
     panel.scrollTop = 0;
-    focus(first || stage);
+    // The player toolbar or another tab may have taken focus. Leave it there
+    // until the pilot explicitly returns to the game.
+    if (mode !== 'paused' || document.hasFocus()) focus(first || stage);
     paint();
   }
 
   // Only a fresh launch may change course. Paused runs, results (including their
   // share links), and both kinds of ghost keep their date across New York midnight.
   function syncDay() {
+    if (endless) return;
     const today = flightDay();
     if (!challenge && day !== today) {
       day = today;
@@ -249,7 +263,7 @@ function mount(hash, personal) {
 
   function watchDay() {
     clearTimeout(dateTimer);
-    if (document.hidden || mode !== 'ready') return;
+    if (endless || document.hidden || mode !== 'ready') return;
     syncDay();
     // Check on the minute even with effects off. Start also checks synchronously
     // because a sleeping browser can delay this timer.
@@ -264,20 +278,20 @@ function mount(hash, personal) {
     const objective = challenge
       ? h('strong', { class: 'pf-target' }, icon('ghost'), goal + (personal ? 'your best' : 'the ghost') +
         ' · ' + target + (target === 1 ? ' star' : ' stars'))
-      : h('strong', {}, 'Catch 40 stars in 30 seconds');
+      : h('strong', {}, endless ? 'Fly through the gaps. Catch stars.' : 'Catch 40 stars before the finish line.');
     const content = h('div', { class: 'pf-ready' },
       invalid && h('p', { class: 'pf-alert' }, 'Invalid ghost link. Try today’s flight.'),
-      objective, h('p', {}, controls), h('div', { class: 'pf-flight-actions' }, start, log),
-      challenge && todayLink);
-    announce.textContent = objective.textContent + '. ' + controls;
+      objective, h('p', {}, controls), h('div', { class: 'pf-flight-actions' }, start,
+        endless ? button('pf-second pf-daily', 'Daily course', daily, 'calendar') : log),
+      !endless && h('div', { class: 'pf-links' }, menu(), challenge && todayLink));
+    announce.textContent = objective.textContent + ' ' + controls;
     show('ready', content, start);
   }
 
   function startFlight() {
     syncDay();
-    const stars = course(day);
-    run = newFlight(stars);
-    ghost = challenge ? newFlight(stars) : null;
+    run = endless ? newEndless() : newFlight(course(day));
+    ghost = challenge ? newFlight(run.stars) : null;
     elapsed = 0;
     resume();
   }
@@ -293,9 +307,9 @@ function mount(hash, personal) {
     if (mode !== 'play') return;
     const go = button('pf-primary', 'Resume', resume, 'play');
     show('paused', h('div', { class: 'pf-flight-card' },
-      h('h2', {}, 'Paused'), h('strong', {}, star(), ' ' + run.score + ' · ' + clock(run.tick) + ' left'),
+      h('h2', {}, 'Paused'), h('strong', {}, star(), ' ' + run.score + ' · ' + distance(run) + ' m'),
       h('p', {}, controls), h('div', { class: 'pf-flight-actions' }, go,
-        button('pf-second', 'Restart', startFlight))), go);
+        button('pf-second', 'Restart', startFlight)), menu()), go);
     announce.textContent = 'Flight paused.';
   }
 
@@ -337,7 +351,7 @@ function mount(hash, personal) {
       picker = { controller, session: getToken() };
       action.setAttribute('aria-busy', 'true');
       try {
-        const { openPass } = await import('../chat/share-pass.js?v=pass1');
+        const { openPass } = await import('../chat/share-pass.js?v=pf2');
         if (signal.aborted || owner !== userKey() || !action.isConnected) return;
         await openPass({ href, returnFocus: action, signal });
       } catch {
@@ -381,11 +395,28 @@ function mount(hash, personal) {
       owner && feedback,
       h('p', {}, 'Bests stay on this device. Daily routes change at midnight in New York.'),
       h('div', { class: 'pf-flight-actions' }, back,
-        challenge && button('pf-link', 'Today’s flight', () => openFlight(), 'sunrise'))), back);
+        challenge && button('pf-link', 'Today’s flight', daily, 'sunrise'))), back);
   }
 
   function finish() {
     const retry = button('pf-primary', 'Fly again', startFlight, 'play');
+    const gained = liveries.filter(l => l.threshold > result.previous && l.threshold <= run.score);
+    const unlock = gained.length === 1 ? gained[0].name + ' unlocked!' : gained.length + ' colors unlocked!';
+    const award = gained.length > 0 && button('pf-link pf-unlock', unlock, showHangar, 'palette');
+    const unavailable = !result.saved && h('p', {}, 'Storage unavailable. Progress kept for this tab only.');
+    if (endless) {
+      const heading = result.record ? 'New best!' : 'Flight over';
+      const card = h('div', { class: 'pf-flight-card pf-result' },
+        h('h2', {}, heading), h('div', { class: 'pf-total' }, distance(run) + ' m'),
+        award, h('p', { class: 'pf-stats' }, h('b', {}, star(), ' ' + run.score),
+          h('b', {}, run.passed + (run.passed === 1 ? ' gate' : ' gates')), h('b', {}, 'Best ' + result.best + ' m')),
+        h('p', {}, run.passed === 0 ? 'Stay between the striped barriers.' :
+          run.longest < SHIELD_CHAIN ? 'Catch 6 stars in a row for a shield.' : 'Best chain · ' + run.longest + ' stars'),
+        h('div', { class: 'pf-flight-actions' }, retry, menu()), unavailable);
+      show('finished', card, retry);
+      announce.textContent = heading + '. ' + distance(run) + ' metres. ' + run.score + ' stars.';
+      return;
+    }
     const href = ghostURL(challengeHash(day, run));
     const feedback = h('div', { class: 'pf-feedback', role: 'status' },
       owner ? 'The ghost link contains only the route and controls.' : 'Your link replays this flight without your name.');
@@ -409,20 +440,18 @@ function mount(hash, personal) {
       : ghost ? (run.score === ghost.score ? 'A tie!' : run.score > ghost.score ? 'Ghost beaten!' : 'Ghost wins')
       : run.score === STAR_COUNT ? 'Perfect flight!' : result.record ? 'New best!' : 'Flight complete';
     const summary = ghost ? (personal ? 'My ghost ' : 'Ghost ') + ghost.score : 'Best chain ' + run.longest;
-    const gained = liveries.filter(l => l.threshold > result.previous && l.threshold <= run.score);
-    const unlock = gained.length === 1 ? gained[0].name + ' unlocked!' : gained.length + ' colors unlocked!';
     const card = h('div', { class: 'pf-flight-card pf-result' },
       h('h2', {}, heading),
       h('div', { class: 'pf-total' }, star(), String(run.score), h('small', {}, '/40')),
-      gained.length > 0 && button('pf-link pf-unlock', unlock, showHangar, 'palette'),
+      award,
       trace(run, ghost),
       h('p', { class: 'pf-stats' }, h('b', {}, 'Best ' + result.best), h('b', { class: ghost ? 'pf-target' : '' }, summary),
         h('b', {}, flightStatus().streak + ' day streak')),
       h('div', { class: 'pf-flight-actions' }, retry, copy, share),
       messageAction(href, feedback), feedback,
-      h('div', { class: 'pf-links' }, button('pf-link', 'Flight log', showLog, 'calendar'),
-        (challenge || day !== flightDay()) && button('pf-link', 'Today’s flight', () => openFlight(), 'sunrise')),
-      !result.saved && h('p', {}, 'Storage unavailable. Log kept for this tab only.'));
+      h('div', { class: 'pf-links' }, menu(), button('pf-link', 'Flight log', showLog, 'calendar'),
+        (challenge || day !== flightDay()) && button('pf-link', 'Today’s flight', daily, 'sunrise')),
+      unavailable);
     show('finished', card, retry);
     announce.textContent = heading + '. ' + run.score + ' of 40 stars. ' + summary;
   }
@@ -438,7 +467,7 @@ function mount(hash, personal) {
     listen(stage, type, e => { if (pointer === e.pointerId) pointer = null; });
   }
   listen(stage, 'contextmenu', e => { if (mode === 'play') e.preventDefault(); });
-  listen(dialog, 'keydown', e => {
+  listen(game, 'keydown', e => {
     e.stopPropagation();
     if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input')) return;
     if (e.key === 'Escape') {
@@ -446,7 +475,8 @@ function mount(hash, personal) {
       if (e.repeat) return;
       if (mode === 'play') pause();
       else if (mode === 'log' || mode === 'hangar') returnTo();
-      else closeFlight();
+      else if (mode === 'paused') resume();
+      else if (mode === 'finished' || (mode === 'ready' && !endless)) openRoute();
     } else if (e.code === 'KeyP' && !e.repeat) {
       if (mode === 'play') pause();
       else if (mode === 'paused') resume();
@@ -458,14 +488,11 @@ function mount(hash, personal) {
       if (mode === 'play') space = true;
     }
   });
-  listen(dialog, 'keyup', e => { if (e.code === 'Space') space = false; });
-  listen(dialog, 'cancel', e => {
-    e.preventDefault();
-    if (mode === 'play') pause();
-    else closeFlight();
-  });
-  listen(dialog, 'click', e => { if (e.target === dialog) closeFlight(); });
+  listen(game, 'keyup', e => { if (e.code === 'Space') space = false; });
   listen(window, 'blur', pause);
+  listen(window, 'focus', () => {
+    if (!picker && document.activeElement === document.body) focus(panel.querySelector('.pf-primary') || stage);
+  });
   listen(window, 'pagehide', () => { dismissPicker(); pause(); });
   listen(document, 'visibilitychange', () => {
     if (document.hidden) pause();
@@ -474,10 +501,9 @@ function mount(hash, personal) {
     paint();
   });
   listen(media, 'change', preferences);
-  stage.append(canvas, panel, progress, hint, bar, announce);
-  dialog.append(stage);
-  document.body.append(dialog);
-  dialog.showModal();
+  stage.append(canvas, panel, hint, bar, announce);
+  game.append(stage);
+  document.body.append(game);
   preferences();
   ready();
   resize();
@@ -494,8 +520,10 @@ function mount(hash, personal) {
     clearTimeout(dateTimer);
     cancelAnimationFrame(frame);
     audio?.close().catch(() => {});
-    dialog.close();
-    dialog.remove();
-    window.dispatchEvent(new Event('fp:flight-close'));
+    game.remove();
   };
 }
+
+openRoute(location.hash);
+document.getElementById('pf-loading')?.remove();
+window.addEventListener('hashchange', () => openRoute(location.hash));

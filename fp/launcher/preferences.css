@@ -35,7 +35,7 @@
 .launcher .spotlight[data-backdrop=sunset] .mast p { color: white; }
 .launcher .spotlight[data-backdrop=sunset] .mast .game-together { background: #110e28bf; border-color: #ffffff57; }
 .launcher .spotlight[data-backdrop=sunset] .mast .game-together:hover { background: #322557; }
-.launcher:has(.home-sunset) .arcade-footer > span { visibility: hidden; }
+.launcher:has(.spotlight[data-backdrop=sunset]) .arcade-footer > span { visibility: hidden; }
 @media (max-width: 620px) {
   /* Starting on the mast has no previous game's invisible copy to size the stage. */
   .launcher .spotlight:has(:where(#feature:empty)) .stage { min-height: clamp(390px,55svh,525px); }
@@ -53,7 +53,7 @@
   .launcher .fp-theme-sheet .fp-tp { height: 67px; }
 }
 /* The fixed bottom navigation takes a large share of short landscape screens.
-   Fit the mast above it and let the daily ticket follow on its own row. */
+   Fit the mast above it. */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 960px) {
   .launcher #spotlight:not([data-game]) .stage {
     height: max(225px, calc(100svh - 67px - var(--sa-b)));
@@ -63,6 +63,4 @@
   .launcher #spotlight .mast h1 { font-size: clamp(42px, 15svh, 70px); }
   .launcher #spotlight .mast p { margin-top: 6px; font-size: 15px; }
   .launcher #spotlight .mast .game-together { min-height: 44px; margin-top: 14px; }
-  .launcher #spotlight:not([data-game]) + .daily { grid-area: auto; margin: 12px auto 0; }
-  .launcher #spotlight:not([data-game]) + .daily .flight-ticket { width: min(100%, 520px); margin-inline: auto; }
 }

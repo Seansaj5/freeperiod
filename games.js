@@ -55,4 +55,17 @@ window.GAMES = [
     joins: true,
     added: '2026-12-14',
   },
+  {
+    id: 'paper-flight',
+    title: 'Paper Flight',
+    tagline: 'Glide through the gates and collect stars. Catch six in a row to earn a shield.',
+    url: 'games/paper-flight/',
+    thumb: 'assets/paper-flight.png',
+    preview: 'assets/paper-flight.webm',
+    previewMp4: 'assets/paper-flight.mp4',
+    tags: ['Arcade', 'Solo'],
+    controls: 'Hold Space or press the screen to climb · Release to dive · P to pause',
+    accent: '#ffcf52', secondary: '#ff8891',
+    added: '2026-12-15',
+  },
 ];

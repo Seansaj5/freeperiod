@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newFlight, course, advance, TICKS, HZ, challengeHash, readChallenge, bestChallenge } from '../fp/flight/engine.js';
+import { newFlight, course, advance, TICKS, COURSE_METRES, challengeHash, readChallenge, bestChallenge } from '../fp/flight/engine.js';
 import { flightDay, flightStatus, saveFlight, flightLog, flightProgress, flightPaint, savePaint } from '../fp/flight/status.js';
 
 const day = '2026-12-15';
@@ -21,8 +21,9 @@ test('New York midnight changes the common course, including on daylight saving 
   assert.notDeepEqual(course(day), course(offset(1)));
 });
 
-test('daily courses last 30 seconds and can be swept with one decision every 100 ms', () => {
-  assert.equal(TICKS / HZ, 30);
+test('the daily route ends at 900 m and can be swept with one decision every 100 ms', () => {
+  assert.equal(COURSE_METRES, 900);
+  assert.equal(TICKS, 1800);
   for (let n = 0; n < 366; n++) {
     let held = false;
     const run = pilot(offset(n), (i, r) => {

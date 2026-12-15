@@ -60,7 +60,7 @@ test('public news, ticker and chat navigation skip archived games', async () => 
   const { publicChannel, publicFaq, mentionsArchivedGame } = await import('../fp/chat/catalog.js');
   const { tickerItems } = await import('../fp/ticker.js');
   for (const item of W.WHATS_NEW) {
-    assert.ok(['free-period', 'close-call', 'nova-party', 'brawl-period'].includes(item.game));
+    assert.ok(['free-period', 'close-call', 'nova-party', 'brawl-period', 'paper-flight'].includes(item.game));
     assert.equal(mentionsArchivedGame(JSON.stringify(item)), false);
     if (item.game !== 'free-period') assert.equal(item.href, 'play.html?g=' + item.game);
   }
@@ -76,7 +76,8 @@ test('public news, ticker and chat navigation skip archived games', async () => 
 
 test('the opt-in Games sheet lists the latest release only and avoids obsolete rankings', () => {
   const release = W.WHATS_NEW.filter(item => item.date === '2026-12-15');
-  assert.deepEqual(release.map(item => item.action), ['flight', 'rooms', 'timer', 'themes']);
+  assert.deepEqual(release.map(item => item.action), ['flight', 'rooms', 'themes']);
+  assert.equal(release[0].href, 'play.html?g=paper-flight');
   assert.deepEqual(W.latestUpdates, W.WHATS_NEW.filter(item => item.date === W.WHATS_NEW[0].date));
   assert.ok(!W.WHATS_NEW.some(item => item.id === 'chad-ranks'));
 });

@@ -222,7 +222,7 @@ function friendAction(href, note, dialog, signal) {
     message.setAttribute('aria-busy', 'true');
     label.textContent = 'Opening…';
     try {
-      const { openPass } = await import('../chat/share-pass.js?v=pass1');
+      const { openPass } = await import('../chat/share-pass.js?v=pf2');
       if (active()) await openPass({ href, returnFocus: message, signal });
     } catch {
       if (active()) note.textContent = 'Couldn’t open Messages. Try Copy invite.';

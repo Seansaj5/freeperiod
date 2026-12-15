@@ -47,7 +47,7 @@ export async function openPass({ href, returnFocus, signal }) {
   const valid = () => !signal?.aborted && (!source || source.open) &&
     (!returnFocus || returnFocus.isConnected) && owner && account() === owner;
   if (!valid()) return;
-  const pass = passFor(href, new URL('./', location.href).href, window.GAMES);
+  const pass = passFor(href, new URL('../../', import.meta.url).href, window.GAMES);
   await loadStyles();
   if (!valid() || document.querySelector('.fp-share-pass[open]')) return;
   trackKeyboard();

@@ -57,12 +57,12 @@ export const TROPHIES = Object.freeze([
     rule: (f) => ({ have: f.cc ? n0(f.cc.best) : 0, need: 25000 }) },
   { id: 'cc-garage', group: 'Close Call', game: 'close-call', title: 'Garage Goals', desc: 'Own 5 cars in Close Call.', icon: 'car', tier: 'gold', src: 'local',
     rule: (f) => ({ have: f.cc ? n0(f.cc.cars) : 0, need: 5 }) },
-  // A daily route has its own local records and is independent of the game library.
-  { id: 'flight-rose', group: 'Paper Flight', title: 'First Landing', desc: 'Finish a flight to unlock the Rose plane.', icon: 'sunrise', tier: 'bronze', src: 'local',
+  // Paper Flight (local records for Endless and Daily)
+  { id: 'flight-rose', group: 'Paper Flight', game: 'paper-flight', title: 'First Landing', desc: 'Finish a flight to unlock the Rose plane.', icon: 'sunrise', tier: 'bronze', src: 'local',
     rule: (f) => ({ have: f.flight?.finished ? 1 : 0, need: 1 }) },
-  { id: 'flight-lemon', group: 'Paper Flight', title: 'Star Catcher', desc: 'Catch 20 stars in one flight to unlock the Lemon plane.', icon: 'sparkle', tier: 'silver', src: 'local', unit: 'stars',
+  { id: 'flight-lemon', group: 'Paper Flight', game: 'paper-flight', title: 'Star Catcher', desc: 'Catch 20 stars in one flight to unlock the Lemon plane.', icon: 'sparkle', tier: 'silver', src: 'local', unit: 'stars',
     rule: (f) => ({ have: n0(f.flight?.best), need: 20 }) },
-  { id: 'flight-aurora', group: 'Paper Flight', title: 'Northern Lights', desc: 'Catch 30 stars in one flight to unlock the Aurora plane.', icon: 'gem', tier: 'gold', src: 'local', unit: 'stars',
+  { id: 'flight-aurora', group: 'Paper Flight', game: 'paper-flight', title: 'Northern Lights', desc: 'Catch 30 stars in one flight to unlock the Aurora plane.', icon: 'gem', tier: 'gold', src: 'local', unit: 'stars',
     rule: (f) => ({ have: n0(f.flight?.best), need: 30 }) },
 ].map(Object.freeze));
 

@@ -21,7 +21,7 @@ export function gameLink(message, home, games) {
     return { href, art: game.id, title: game.title, action: 'View invite', label: 'Room', value: room.code };
   }
   if (hash === '#flight') {
-    return { href, art: 'flight', title: 'Paper Flight', action: 'Play daily', label: 'Flight', value: '30 sec' };
+    return { href, art: 'flight', title: 'Paper Flight', action: 'Play daily', label: 'Stars', value: String(STAR_COUNT) };
   }
   if (!hash.startsWith('#flight=')) return null;
   const ghost = readChallenge(hash);

@@ -23,7 +23,6 @@
   <script src="fp/theme-boot.js?v=wave1"></script>
   <link rel="stylesheet" href="ribbon.css?v=wave2" />
   <link rel="stylesheet" href="fp/chat/game-links.css?v=invites1" />
-  <link rel="stylesheet" href="fp/timer/timer.css?v=break1" />
 </head>
 <body class="chat-page">
   <div class="sky" aria-hidden="true">
@@ -47,10 +46,13 @@
 
   <main id="chat" class="cx-host"></main>
 
-  <script src="games.js?v=brawl1"></script>
+  <script src="games.js?v=pf2"></script>
   <script type="importmap">
     {
       "imports": {
+        "./fp/chat/game-links.js": "./fp/chat/game-links.js?v=pf2",
+        "./fp/flight/engine.js": "./fp/flight/engine.js?v=pf2",
+        "./fp/flight/status.js": "./fp/flight/status.js?v=pf2",
         "./fp/chat/data.js": "./fp/chat/data.js?v=messages2",
         "./fp/account-ui.js": "./fp/account-ui.js?v=messages2",
         "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages2",
@@ -74,9 +76,5 @@
     }
   </script>
   <script type="module" src="fp/chat/page.js?v=messages1"></script>
-  <script type="module">
-    import { mountTimer } from './fp/timer/index.js';
-    mountTimer(document.querySelector('.cx-top'));
-  </script>
 </body>
 </html>

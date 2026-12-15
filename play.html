@@ -152,7 +152,7 @@
       left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 8px 12px;
       background: var(--panel); border: 1px solid var(--line-2); border-radius: 15px; font-size: 14px;
     }
-    /* Keep the game title and invite control usable with Chat and a running timer. */
+    /* Keep the game title and invite control usable when Chat is available. */
     .bar #room-invite { border-color: rgb(var(--lime-rgb) / .48); color: var(--lime); background: rgb(var(--lime-rgb) / .09); }
     .bar #room-invite:hover { background: var(--lime); color: var(--btn-text); }
     @media (max-width: 970px) {
@@ -173,7 +173,6 @@
   </style>
   <link rel="stylesheet" href="ribbon.css?v=wave2" />
   <link rel="stylesheet" href="fp/chat/game-links.css?v=invites1" />
-  <link rel="stylesheet" href="fp/timer/timer.css?v=break1" />
 </head>
 <body>
   <div class="player">
@@ -215,10 +214,13 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
   </button>
 
-  <script src="games.js?v=brawl1"></script>
+  <script src="games.js?v=pf2"></script>
   <script type="importmap">
     {
       "imports": {
+        "./fp/chat/game-links.js": "./fp/chat/game-links.js?v=pf2",
+        "./fp/flight/engine.js": "./fp/flight/engine.js?v=pf2",
+        "./fp/flight/status.js": "./fp/flight/status.js?v=pf2",
         "./fp/chat/data.js": "./fp/chat/data.js?v=messages2",
         "./fp/account-ui.js": "./fp/account-ui.js?v=messages2",
         "./fp/chat-profile.js": "./fp/chat-profile.js?v=messages2",
@@ -242,6 +244,6 @@
       }
     }
   </script>
-  <script type="module" src="fp/play.js?v=pass1"></script>
+  <script type="module" src="fp/play.js?v=pf2"></script>
 </body>
 </html>

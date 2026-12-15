@@ -7,37 +7,36 @@ Games made by us, for us. Live at https://freeperiod.seansaj.net/
 Serve the repository root over HTTP. For example, run `python3 -m http.server 8000 --bind 127.0.0.1`
 and open [Games](http://127.0.0.1:8000/). There is no build step. Run `node --test tests/*.test.mjs`
 with Node 24 to check the hub and game integrations. For a browser smoke test, open
-[What’s new](http://127.0.0.1:8000/#whats-new) or choose it in the Games footer. Its four shortcuts
-open these features without starting a game automatically.
+[What’s new](http://127.0.0.1:8000/#whats-new) or choose it in the Games footer. Try these features as a guest or sign in to test Messages.
 
-- **Paper Flight** is a 30-second challenge you can play as a guest. Open `#flight`, hold Space or press
-  the screen to climb, then release to dive. Everyone gets the same course until midnight in New York.
-  Finish a flight to unlock Rose, then catch 20 or 30 stars in one run to unlock Lemon or Aurora and
-  their matching trophies. Choose **Copy ghost link** and open the link in another tab to race the recorded run.
-  The link contains the course date and a replay of the flight controls. Choose **Race best** in the flight
-  log to race a saved ghost from your seven most recent courses. The log, streak, colors, saved ghosts and
-  trophy progress stay in this browser, with separate records for guests and each account.
+- [**Paper Flight**](http://127.0.0.1:8000/play.html?g=paper-flight) opens in the game player.
+  In **Endless**, steer through gates and see how far you can fly. Hold Space or press the screen
+  to climb, release to dive and press P to pause. Catch six stars in a row to earn a shield.
+  Finish a flight to unlock Rose, then catch 20 or 30 stars in one run to unlock Lemon or Aurora
+  and their matching trophies.
+- Choose **Daily course** or open [`#flight`](http://127.0.0.1:8000/#flight) for the same 40 stars
+  everyone gets until midnight in New York. Choose **Copy ghost link** after finishing, then open
+  the link in another tab to race your run. The link contains the course date and recorded controls.
+  Choose **Race best** in the flight log to race a saved ghost from your seven most recent courses.
+  Bests, streaks, colors, saved ghosts and trophy progress stay in this browser, with separate
+  records for guests and each account.
 - **Play together** works with Close Call, Nova Party and Brawl Period. Choose **Host a room**, follow the
   game’s steps, then choose **Invite** in the player. Test the invitation in a second browser window.
   The recipient confirms before entering the game. An invitation includes a room code anyone with the
   link can use while the room is open. The launcher clears the fragment and passes confirmed codes
   through short-lived tab storage. A standalone room or ghost link sent in Messages becomes a playable
   pass. Online rooms and Messages use the configured game and chat services.
-- **Message a friend** appears when signed in, on a room invite or a completed or saved flight.
+- **Message a friend** appears when signed in, on a room invite or a completed or saved daily flight.
   Pick one accepted friend and review the username and link before pressing **Send**. The picker
   checks friendship and blocks again, then sends the link in a direct message. Browsing and reviewing
   leave existing conversations and drafts alone. You can still copy links without signing in.
   Run `node --test tests/share-pass.test.mjs` for local tests using mock friends and messages.
-- **Break timer** is the stopwatch in the header and game toolbar. Choose a preset, drag the plane
-  around the dial or use the arrow keys to set 1–60 minutes. Start a timer, reload, then pause it in
-  a second tab to check synchronization. The timer is browser-local and shared across tabs and accounts.
-  When storage is blocked it works only on the current page. At zero, a quiet in-page reminder offers
-  five more minutes or dismissal. It disappears after 30 minutes and leaves gameplay running.
 - **Themes** on Games lets you pick a starting game or open directly to a background. Click empty
   poster space to see the theme background or Sunset skyline. These choices stay in this browser.
 
-The launcher dispatches links in `fp/launcher/index.js`. The feature code lives in `fp/flight/`,
-`fp/rooms/` and `fp/timer/`. The opt-in updates sheet shows the newest date from `fp/whatsnew.js`.
+The launcher dispatches links in `fp/launcher/index.js`. Paper Flight loads from
+`games/paper-flight/` and `fp/flight/`. Room invites live in `fp/rooms/`. The opt-in updates sheet
+shows the newest date from `fp/whatsnew.js`.
 
 ## Add a game
 1. Put a 16:9 poster in `assets/<id>.jpg` (1280×720). You can also add a wide `assets/<id>-hero.jpg` (1920×820)
