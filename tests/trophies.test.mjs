@@ -6,9 +6,9 @@ const GAMES = ['nova-party', 'close-call'];
 const at = (h, day = 10) => new Date(2026, 10, day, h, 0).getTime();      // local time, Nov 2026 (the 10th is a Tuesday)
 const byId = (list) => Object.fromEntries(list.map((t) => [t.id, t]));
 
-test('the list: 19 active trophies, unique ids, every one with a title, icon, tier and source', () => {
-  assert.equal(TROPHIES.length, 19);
-  const active = [...GAMES, 'brawl-period', 'paper-flight'];
+test('the list: 20 active trophies, unique ids, every one with a title, icon, tier and source', () => {
+  assert.equal(TROPHIES.length, 20);
+  const active = [...GAMES, 'brawl-period', 'paper-flight', 'dust-run'];
   assert.ok(TROPHIES.every((t) => !t.game || active.includes(t.game)));
   assert.equal(new Set(TROPHIES.map((t) => t.id)).size, TROPHIES.length);
   for (const t of TROPHIES) {
@@ -149,4 +149,12 @@ test('Paper Flight awards its three planes from saved flight progress', () => {
   assert.deepEqual(mergeRecord(last.record, evaluate(gold), gold, 500).fresh, []);
   assert.equal(byId(evaluate({}, last.record.got))['flight-rose'].done, true);
   assert.equal(byId(evaluate({}))['flight-rose'].done, false);
+});
+
+test('Blue Ribbon requires a Dust Run win and remains unlocked if local race records are cleared', () => {
+  const ribbon = (dustRun, got) => byId(evaluate({ dustRun }, got))['dust-ribbon'];
+  assert.equal(ribbon({ races: 3, place: 2, wins: 0 }).done, false);
+  assert.equal(ribbon({ wins: true }).done, false);
+  assert.equal(ribbon({ wins: 1 }).done, true);
+  assert.equal(ribbon(null, { 'dust-ribbon': 12 }).done, true);
 });

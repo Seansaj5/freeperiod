@@ -9,6 +9,11 @@ and open [Games](http://127.0.0.1:8000/). There is no build step. Run `node --te
 with Node 24 to check the hub and game integrations. For a browser smoke test, open
 [What’s new](http://127.0.0.1:8000/#whats-new) or choose it in the Games footer. Try these features as a guest or sign in to test Messages.
 
+- [**Dust Run**](http://127.0.0.1:8000/play.html?g=dust-run) is a solo 3D horse race in `games/dust-run/`.
+  Choose Copper for balance, Ghost for speed or Domino for stamina. Race seven rivals from San Diego
+  Beach to the hilltop chapel. Steer with A/D or the arrow keys, hold W or Shift to sprint, press S
+  to ease off and Space to jump. On touchscreens, use the on-screen controls. Win the race to earn
+  the Blue Ribbon trophy. Records stay in this browser, separately for guests and each account.
 - [**Paper Flight**](http://127.0.0.1:8000/play.html?g=paper-flight) opens in the game player.
   In **Endless**, steer through gates and see how far you can fly. Hold Space or press the screen
   to climb, release to dive and press P to pause. Catch six stars in a row to earn a shield.

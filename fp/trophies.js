@@ -64,6 +64,8 @@ export const TROPHIES = Object.freeze([
     rule: (f) => ({ have: n0(f.flight?.best), need: 20 }) },
   { id: 'flight-aurora', group: 'Paper Flight', game: 'paper-flight', title: 'Northern Lights', desc: 'Catch 30 stars in one flight to unlock the Aurora plane.', icon: 'gem', tier: 'gold', src: 'local', unit: 'stars',
     rule: (f) => ({ have: n0(f.flight?.best), need: 30 }) },
+  { id: 'dust-ribbon', group: 'Dust Run', game: 'dust-run', title: 'Blue Ribbon', desc: 'Win the San Diego race in Dust Run.', icon: 'trophy', tier: 'gold', src: 'local',
+    rule: (f) => ({ have: Number.isInteger(f.dustRun?.wins) ? f.dustRun.wins : 0, need: 1 }) },
 ].map(Object.freeze));
 
 export const titleOf = (t, facts = {}) => (typeof t.title === 'function' ? t.title(facts) : t.title);

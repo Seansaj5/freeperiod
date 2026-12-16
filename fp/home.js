@@ -14,8 +14,8 @@ import { checkin, showPending } from './streak.js';
 import { mountFriendsNow } from './chat/activity.js';
 import { setLauncherSection } from './theme-sheet.js';
 import { readHome, homeOptions, openingGame, mountSunset } from './launcher/preferences.js?v=pf2';
-import { mountLauncher } from './launcher/index.js?v=pf2';
-import { libraryGames, shelfSelection } from './library.js?v=pf2';
+import { mountLauncher } from './launcher/index.js?v=dust1';
+import { libraryGames, shelfSelection } from './library.js?v=dust1';
 
 const games = (window.GAMES || []).map(resolveGame);
 const $ = (id) => document.getElementById(id);
@@ -116,10 +116,17 @@ function sceneFor(game) {
     img.parentElement?.querySelector('.poster-fx')?.remove();
     img.src = game.thumb;
   }, { once: true });
-  if (!game.hero || !['close-call', 'brawl-period'].includes(game.id)) return img;
-  const race = game.id === 'close-call';
-  const fx = h('div', { class: race ? 'poster-fx race-lights' : 'poster-fx castle-storm' });
-  if (race) {
+  const overlay = { 'close-call': 'race-lights', 'brawl-period': 'castle-storm', 'dust-run': 'sea-breeze' }[game.id];
+  if (!game.hero || !overlay) return img;
+  const fx = h('div', { class: 'poster-fx ' + overlay });
+  if (game.id === 'dust-run') {
+    // Sunlight catches the waves on either side of the horse.
+    for (let i = 0; i < 10; i++) {
+      const x = i < 8 ? 33 + i * 3.6 : 86 + (i - 8) * 1.8;
+      const y = 50.3 + (i * 2.4) % 4.3;
+      fx.append(h('i', { style: `left:${x}%; top:${y}%; animation-delay:-${i * .61}s` }));
+    }
+  } else if (game.id === 'close-call') {
     fx.append(h('i', { class: 'road-streak' }), h('i', { class: 'road-streak' }));
   } else {
     // Stagger the rain so the first frame already has drops in flight.
@@ -133,8 +140,8 @@ function sceneFor(game) {
 
 function gameTitle(game) {
   const title = h('h1', { class: 'game-title', 'aria-label': game.title });
-  if (game.id === 'close-call' || game.id === 'paper-flight') {
-    const src = game.id === 'paper-flight' ? 'assets/paper-flight-title.png' : 'assets/close-call-title.svg';
+  if (['close-call', 'paper-flight', 'dust-run'].includes(game.id)) {
+    const src = game.id === 'close-call' ? 'assets/close-call-title.svg' : 'assets/' + game.id + '-title.png';
     const mark = h('img', { alt: game.title, src });
     mark.addEventListener('error', () => { title.textContent = game.title; });
     title.append(mark);

@@ -32,9 +32,11 @@ let factsFor = null;
 let localReady = true;      // false while a signed-in page waits for the account's favorites / play time (pullMerge)
 function localFacts() {
   const m = getMeta(), s = saveFacts(), st = peekStreak(), ids = games();
+  const user = session.userKey();
+  const dustRun = store.json('fp.dustRun.1.' + (user ? 'user.' + user : 'guest'));
   return {
     games: ids, play: m.play, favs: m.favs.filter((id) => ids.includes(id)), recent: m.recent, times: ids.map((id) => m.recent[id]),
-    cc: s.cc, flight: flightProgress(), signedIn: !!session.getToken(),
+    cc: s.cc, flight: flightProgress(), dustRun, signedIn: !!session.getToken(),
     streak: st ? { days: st.days, best: st.best } : null,
     chat: facts.chat, localReady,
   };
@@ -154,7 +156,7 @@ export function startTrophies({ sync = true } = {}) {
   addEventListener('storage', (e) => {
     if (e.key === 'fp.meta' || e.key === 'closecall.v1') refresh();
     // The tab running the game owns the unlock toasts.
-    if (e.key === KEY || e.key?.startsWith('fp.flight.')) refresh({ celebrateNew: false });
+    if (e.key === KEY || e.key?.startsWith('fp.flight.') || e.key?.startsWith('fp.dustRun.1.')) refresh({ celebrateNew: false });
   });
   watchChat();
 }

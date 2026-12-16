@@ -7,6 +7,9 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'dust-run-launch', date: '2026-12-15', game: 'dust-run', title: 'Dust Run',
+    text: 'Saddle up for a 15 km race in San Diego. Jump obstacles and save a sprint for the climb to the finish.',
+    href: 'play.html?g=dust-run' },
   { id: 'fp-paper-flight', date: '2026-12-15', game: 'paper-flight', action: 'flight', title: 'Paper Flight',
     text: 'Fly as far as you can in Endless, or race a friend’s ghost on the daily course. Catch stars to unlock new planes.',
     href: 'play.html?g=paper-flight' },

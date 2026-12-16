@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#301b15">
+  <title>Dust Run • Free Period</title>
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/rye-Rye-Regular.ttf" as="font" crossorigin>
+  <link rel="stylesheet" href="dust.css">
+  <script type="module" src="game.js"></script>
+</head>
+<body data-mode="loading">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3m0 1c5-5 11 4 17-1v11c-6 5-12-4-17 1"/><path d="M4 4l5-1v5l-5 1m5-1 6 1.5v5L9 13m6-8 6-2v6l-6 .5" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" stroke-width="3.4"/></symbol>
+      <symbol id="volume" viewBox="0 0 24 24"><path d="M3 8h4l5-4v16l-5-4H3z" fill="currentColor"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+      <symbol id="muted" viewBox="0 0 24 24"><path d="M3 8h4l5-4v16l-5-4H3z" fill="currentColor"/><path d="M16 9l6 6m0-6-6 6"/></symbol>
+      <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4.5"/></symbol>
+      <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2L4 13h7l-1 9 10-12h-7z" fill="currentColor"/></symbol>
+      <symbol id="leap" viewBox="0 0 24 24"><path d="M3 19C8-1 17 2 20 12m1-6v7l-7-2" stroke-width="2.7"/></symbol>
+    </defs>
+  </svg>
+  <canvas id="view" aria-label="Dust Run, a cross-country horse race"></canvas>
+  <div id="shade"></div>
+  <main id="title">
+    <div id="mast">
+      <div class="eyebrow"><i></i>California &nbsp; ★ &nbsp; 1890<i></i></div>
+      <h1 aria-label="Dust Run"><canvas id="logo" width="1320" height="765"></canvas></h1>
+      <div class="stage"><b>Stage 01</b> &nbsp; San Diego &nbsp; · &nbsp; 15 km</div>
+      <button class="primary" id="start"><svg><use href="#flag"/></svg>Start race</button>
+      <button id="how">How to ride</button>
+    </div>
+    <div id="stable">
+      <button class="round" id="prev" aria-label="Previous horse"><svg class="flip"><use href="#arrow"/></svg></button>
+      <div aria-live="polite"><small>Choose your horse</small><strong id="horse">Copper</strong><span id="trait">All-rounder</span></div>
+      <button class="round" id="next" aria-label="Next horse"><svg><use href="#arrow"/></svg></button>
+    </div>
+    <div id="pb" hidden></div>
+  </main>
+  <section id="hud" aria-label="Race">
+    <div id="place"><strong id="rank">5</strong><b id="suffix">th</b> / 8<div id="time">0:00.00</div></div>
+    <div id="route">
+      <div><span id="zone">San Diego Beach</span><span id="km">0.0 / 15 km</span></div>
+      <div class="progress"><div id="completed"></div><span id="leader"></span><span id="dot"></span><svg><use href="#flag"/></svg></div>
+    </div>
+    <div id="gap"></div>
+    <div id="count"></div>
+    <div id="callout"><div id="cue"></div><div id="warning"></div></div>
+    <div id="readout">
+      <div id="pace"><strong id="speed">0</strong> km/h <span id="speedState"></span></div>
+      <div class="stamina"><svg><use href="#bolt"/></svg><div id="energy"></div></div>
+      <div class="stamtext">Stamina <span id="reserve"></span></div>
+    </div>
+    <div id="hint" class="desktop"><kbd>A</kbd><kbd>D</kbd> Steer &nbsp; <kbd>W</kbd> Sprint &nbsp; <kbd>Space</kbd> Jump</div>
+    <div id="pad" class="touch">
+      <button data-input="left" aria-label="Steer left"><svg class="flip"><use href="#arrow"/></svg></button>
+      <button data-input="right" aria-label="Steer right"><svg><use href="#arrow"/></svg></button>
+      <button data-input="slow">Ease</button>
+      <button data-input="jump"><svg><use href="#leap"/></svg>Jump</button>
+      <button data-input="sprint"><svg><use href="#bolt"/></svg>Sprint</button>
+    </div>
+  </section>
+  <nav>
+    <button class="round" id="sound" aria-label="Mute sound"><svg><use href="#volume"/></svg></button>
+    <button class="round" id="pause" aria-label="Pause"><svg><use href="#pauseIcon"/></svg></button>
+  </nav>
+  <section id="overlay">
+    <article id="help">
+      <header>Stage 01 &nbsp; ★ &nbsp; 15 km</header>
+      <h2>How to ride</h2>
+      <p>Beat seven rivals from San Diego Beach to the hilltop chapel. Your horse follows the trail at a gallop.</p>
+      <div class="desktop">
+        <div class="keys"><span><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></span> Steer</div>
+        <div class="keys"><span><kbd>W</kbd> or <kbd>Shift</kbd></span> Hold to sprint</div>
+        <div class="keys"><span><kbd>Space</kbd></span> Jump</div>
+        <div class="keys"><span><kbd>S</kbd> <kbd>↓</kbd></span> Ease off</div>
+        <div class="keys"><span><kbd>P</kbd> or <kbd>Esc</kbd></span> Pause</div>
+      </div>
+      <p class="touch">Use the arrows to steer. Hold Sprint for speed, tap Jump to clear obstacles and hold Ease to recover.</p>
+      <p>Release sprint before your stamina runs out. Follow close behind another rider to recover faster. A clean jump gives a speed boost. Empty jumps cost stamina.</p>
+      <button class="primary" id="back">Got it</button>
+    </article>
+    <article id="pauseMenu">
+      <header>Stage 01 &nbsp; ★ &nbsp; San Diego</header>
+      <h2>Paused</h2>
+      <button class="primary" id="resume">Resume</button>
+      <button class="text" id="guide">How to ride</button>
+      <button class="text retry">Restart race</button>
+      <button class="text home">Main menu</button>
+    </article>
+    <article id="finish">
+      <header>Stage 01 &nbsp; ★ &nbsp; Complete</header>
+      <h2 id="result"></h2>
+      <div id="medal"></div>
+      <div class="keys"><span>Race time</span><b id="finalTime"></b></div>
+      <div class="keys"><span>Personal best</span><b id="best"></b></div>
+      <div class="keys"><span>Clean jumps</span><b id="clears"></b></div>
+      <div class="keys"><span>Stumbles</span><b id="knocks"></b></div>
+      <button class="primary retry">Race again</button>
+      <button class="text home">Main menu</button>
+    </article>
+    <article id="loading"><h2>Dust Run</h2><header>Rounding up the horses…</header></article>
+    <article id="unsupported"><h2>Dust Run</h2><p id="failure">Please enable WebGL 2 and hardware acceleration in your browser to play.</p><button class="primary" onclick="location.reload()">Reload</button></article>
+  </section>
+  <script>
+    addEventListener('error',function(e){
+      if(document.body.dataset.mode==='loading' && (e.error||e.target.tagName==='SCRIPT')){
+        document.body.dataset.mode='unsupported';
+        document.querySelector('#failure').textContent='The race couldn’t load. Check your connection and reload.';
+      }
+    },true);
+  </script>
+</body>
+</html>

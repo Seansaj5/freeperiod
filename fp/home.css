@@ -146,6 +146,56 @@ body.launcher {
 @keyframes beam-pulse { from { opacity: .32; transform: scale(.76); } to { opacity: .95; } }
 @keyframes castle-rain { to { transform: translateY(1900%); } }
 
+/* Keep the hat below the nav, even when the banner is much wider than 16:9. */
+[data-game=dust-run] .scene {
+  --crop-x: 64%; --crop-y: 0%;
+  background: #101323;
+}
+[data-game=dust-run] .poster-frame {
+  --offset: calc(var(--header-height) * .66);
+  top: var(--offset); height: calc(100% - var(--offset));
+  mask-image: linear-gradient(transparent, #000 13%);
+}
+[data-game=dust-run] .game-title { width: clamp(254px, min(28vw, 43svh), 430px); aspect-ratio: 1320 / 765; }
+[data-game=dust-run] .game-facts { margin-top: 15px; }
+@media (min-width: 621px) {
+  [data-game=dust-run] .feature-copy { grid-template-columns: max-content 1fr; }
+}
+@media (max-width: 900px) {
+  .spotlight[data-game=dust-run] .scene { --crop-x: 47%; }
+}
+@media (min-width: 621px) and (max-width: 900px) {
+  [data-game=dust-run] .game-title { width: min(35vw, 265px); }
+  [data-game=dust-run] .game-description { max-width: min(32ch, 41vw); }
+  [data-game=dust-run] .poster-frame { mask-image: linear-gradient(transparent, #000 13%), linear-gradient(90deg, transparent, #000 68%); mask-composite: intersect; }
+}
+@media (max-width: 620px) {
+  .spotlight[data-game=dust-run] .scene { --crop-x: 71%; }
+  [data-game=dust-run] .game-title { width: min(52vw, 225px); }
+  [data-game=dust-run] .game-facts { margin-top: 9px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx=on] [data-game=dust-run] .poster-shot {
+    transform-origin: 67% 31%; animation-duration: 7.4s;
+  }
+  :root[data-fx=on] .poster-fx.sea-breeze { width: max(100%, 100cqh * 16 / 9); aspect-ratio: 16/9; }
+  :root[data-fx=on] .sea-breeze::before {
+    left: 49%; top: 26%; width: 21%; aspect-ratio: 1; translate: -50% -50%;
+    background: radial-gradient(#ffed9b66, #ff97441c 43%, transparent 69%);
+    animation: beam-pulse 4.4s ease-in-out infinite alternate;
+  }
+  :root[data-fx=on] .sea-breeze i {
+    position: absolute; width: .5%; aspect-ratio: 1; background: #fff7cc;
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+    animation: sea-glint 3.4s ease-in-out infinite;
+  }
+  :root[data-fx=on] .sea-breeze i:nth-child(3n) { width: .83%; animation-duration: 4.3s; }
+}
+@keyframes sea-glint {
+  0%, 58%, 100% { opacity: 0; transform: scale(.2); }
+  78% { opacity: .98; transform: scale(1.12); }
+}
+
 /* Nova Party. Sprite placement is relative to a single 2:1 scene on large and small screens. */
 .party-art {
   background: radial-gradient(ellipse 30% 65% at 70% 46%, #8148b6, transparent 93%),
@@ -286,6 +336,24 @@ body.launcher {
   .tile-copy strong { font-size: 17px; }
   .tile-copy span { font-size: 13px; }
   .quick-play { width: 40px; height: 40px; }
+}
+/* Five games fit in one row on a wide screen. Center the last pair on narrower screens. */
+@media (min-width: 901px) and (max-width: 1259px) {
+  .shelf:has(.shelf-game:nth-child(5):last-child) { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .shelf:has(.shelf-game:nth-child(5):last-child) .shelf-game { grid-column: span 2; }
+  .shelf:has(.shelf-game:nth-child(5):last-child) .shelf-game:nth-child(4) { grid-column: 2 / span 2; }
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .shelf-game:nth-child(5):last-child { grid-column: 1/-1; justify-self: center; width: calc(50% - 7px); }
+}
+@media (min-width: 1260px) {
+  .shelf:has(.shelf-game:nth-child(5):last-child) { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .shelf:has(.shelf-game:nth-child(5)) .shelf-game { padding-right: 9px; }
+  .shelf:has(.shelf-game:nth-child(5)) .choose-game { gap: 8px; padding: 9px 4px 9px 9px; }
+  .shelf:has(.shelf-game:nth-child(5)) .choose-game img { width: 35%; border-radius: 9px; }
+  .shelf:has(.shelf-game:nth-child(5)) .tile-copy strong { font-size: min(1.19vw,19px); }
+  .shelf:has(.shelf-game:nth-child(5)) .tile-copy span { font-size: 12px; }
+  .shelf:has(.shelf-game:nth-child(5)) .quick-play { width: 36px; height: 36px; }
 }
 @media (min-width: 621px) and (max-width: 1100px) {
   .launcher .launch-actions :is(.game-go,.game-together,.game-more) { padding-inline: 16px; font-size: 16px; gap: 8px; }
