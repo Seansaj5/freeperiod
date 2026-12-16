@@ -75,11 +75,11 @@ test('Dust Run is a searchable local solo race and can open as the preferred gam
   Function('window', readFileSync(new URL('../games.js', import.meta.url), 'utf8'))(window);
   const games = window.GAMES;
   const race = games.find(game => game.id === 'dust-run');
-  assert.equal(race.url, 'games/dust-run/');
+  assert.equal(race.url, 'games/dust-run/?v=dust2');
   assert.ok(!race.joins && !race.saveKey && !race.status && !race.orientation);
   const meta = { favs: [race.id], recent: { [race.id]: 250 } };
   for (const scope of ['All games', 'Favorites', 'Recent']) {
-    for (const query of ['DustRun', 'dust-run', 'solo racing', 'horse race', 'western', 'San Diego']) {
+    for (const query of ['DustRun', 'dust-run', 'solo racing', 'horse race', 'western', 'San Diego', 'revolver', 'dynamite', 'outlaws']) {
       assert.deepEqual(libraryGames(games, meta, scope, query), [race]);
     }
   }

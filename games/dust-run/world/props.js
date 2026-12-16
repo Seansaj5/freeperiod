@@ -1,5 +1,5 @@
 import {ground,biome} from './land.js';
-import {sample} from './course.js';
+import {sample,roadWidth} from './course.js';
 
 const {cos,sin}=Math;
 
@@ -59,7 +59,8 @@ function oak(b,h,rnd){
 export function flora(b,s,rnd){
   const k=biome(s),side=s%4===0?-1:1;
   if(s<0&&side<0&&s>-12)return;
-  const x=side*(sample(s).width+.96+rnd()*3.2);
+  const width=roadWidth(s);
+  const x=side*(width+.96+rnd()*3.2);
   ground(b,s,x);
   const col=k===2?0xb56c35:k===3?0x537539:0x95a439;
   if(rnd()>.53 || k>0){
@@ -73,18 +74,18 @@ export function flora(b,s,rnd){
   }else b.rock(0,-.04,0,.39,.32,.4,0xca855c,5,rnd());
   if(k===0){
     if(side<0&&s<40)return;
-    if(s%24===4||s%28===6)palm(ground(b,s,side*(side<0?13:15+rnd()*5)),5.8+rnd()*3.8,rnd);
+    if(s%24===4||s%28===6)palm(ground(b,s,side*(side<0?width+2.7:width+5+rnd()*5)),5.8+rnd()*3.8,rnd);
     return;
   }
   if(k===3){
-    pine(ground(b,s,side*(11+rnd()*5)),6.3+9*rnd(),rnd);
-    pine(ground(b,s+1,side*(17+rnd()*13)),9+12*rnd(),rnd);
+    pine(ground(b,s,side*(width+2+rnd()*5)),6.3+9*rnd(),rnd);
+    pine(ground(b,s+1,side*(width+8+rnd()*13)),9+12*rnd(),rnd);
   } else if(k===2){
-    if(s%10<4)cactus(ground(b,s,side*(10.65+rnd()*1.41)),1.9+rnd()*2.5,rnd);
-  } else if(s<2740){
-    if(s%14<4)oak(ground(b,s,side*(14+rnd()*10)),4+rnd()*6,rnd);
-    if(s%20<4)cactus(ground(b,s,side*(12+rnd()*5)),2+rnd()*2,rnd);
-  } else if(s%24<4)palm(ground(b,s,side*13),8.5+rnd()*3,rnd);
+    if(s%10<4)cactus(ground(b,s,side*(width+1.65+rnd()*1.41)),1.9+rnd()*2.5,rnd);
+  } else if(s<4090){
+    if(s%14<4)oak(ground(b,s,side*(width+5+rnd()*10)),4+rnd()*6,rnd);
+    if(s%20<4)cactus(ground(b,s,side*(width+3+rnd()*5)),2+rnd()*2,rnd);
+  } else if(s%24<4)palm(ground(b,s,side*(width+3.9)),8.5+rnd()*3,rnd);
 }
 
 function stoneArch(b,s){
@@ -95,6 +96,7 @@ function stoneArch(b,s){
   for(let j=1;j<edge.length;j++){
     const section=([x,y,u],i)=>{
       const top=14.5+Math.sin(i*2.1)*.84, z=3+cos(i*.71);
+      x*=roadWidth(s)/9; u*=roadWidth(s)/9;
       return [[x,y,z],[x,y,-z],[x*.92+u*.08,y*.75+top*.25,-z-1.2],
         [u,top-.96,-z-.8],[u*.95,top,-z],[u*.96,top,4],[u,top-1,5]];
     };
@@ -108,15 +110,16 @@ function stoneArch(b,s){
 }
 
 export function mesas(b,s,rnd){
-  if(s===1232||s===1696)stoneArch(b,s);
+  if(s===1728||s===2416)stoneArch(b,s);
   for(const side of [-1,1]){
     if(side<0&&s<320)continue;
-    const canyon=s>=980&&s<1770;
-    const high=s>=2010&&s<=2260;
+    const canyon=s>=1470&&s<2650;
+    const high=s>=3020&&s<=3320;
     const r=12+rnd()*21;
     const h=(canyon?26:12)+rnd()*27;
-    const x=side*((canyon?18:high?65:35)+r+rnd()*17);
-    b.at(s,x,-13);
+    const x=side*(roadWidth(s)+(canyon?12:high?65:35)+r+rnd()*17);
+    ground(b,s,x);
+    b.origin[1]=sample(s).y-13;
     b.rock(0,0,0,r,h+12,r*1.12,canyon?0xde7447:0xd88b60,8,rnd(),[
       [0,1.16],[.37,1,0,0,.85],[.46,.81,0,0,1.25],[.54,.78,0,0,.79],
       [.81,.68,.05,0,1],[.85,.64,.05,0,1.2,0xffb273],[.94,.59,.06,0,.81],
@@ -124,12 +127,13 @@ export function mesas(b,s,rnd){
     if(canyon){
       for(let n=0;n<3;n++){
         const w=3+rnd()*7;
-        ground(b,s+n*5,side*(14+rnd()*3+w));
+        ground(b,s+n*5,side*(roadWidth(s+n*5)+5+rnd()*3+w));
         b.rock(0,-3,0,w,5+rnd()*16,w*.94,0xe77843,6,rnd(),[[0,1.07],[.65,.84],[.92,.7],[1,.61]]);
       }
     }
     if(s%48===0){
-      b.at(s,side*(110+rnd()*68),-22);
+      ground(b,s,side*(110+rnd()*68));
+      b.origin[1]=sample(s).y-22;
       b.rock(0,0,0,55,50+rnd()*74,61,0x946481,7,rnd(),[[0,1.5],[.64,.82],[1,.35,.2,0]]);
     }
   }

@@ -1,7 +1,7 @@
 // Opened from the footer or a direct #whats-new link. Open the same controls used elsewhere on Games.
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
-import { latestUpdates, dayTime } from './whatsnew.js?v=dust1';
+import { latestUpdates, dayTime } from './whatsnew.js?v=dust2';
 
 const shortcuts = {
   rooms: ['#feature:not([inert]) .game-together, #mast:not([hidden]) .game-together', 'users'],

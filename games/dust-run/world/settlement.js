@@ -1,4 +1,5 @@
 import {ground} from './land.js';
+import {roadWidth,LENGTH,bridgeStart,bridgeEnd} from './course.js';
 
 const {sin,cos,PI}=Math;
 const adobe=0xffdf9c,terra=0xda5128,shade=0x66333b,gold=0xffb635,dark=0x482338;
@@ -24,7 +25,7 @@ function bellTower(b,x,h){
   b.box(x,h+11.37,0,1.82,.32,.3,shade);
 }
 function mission(b){
-  b.at(3056);
+  b.at(LENGTH+56);
   b.box(0,5,0,22,17,10,adobe);
   b.box(0,7,-2,14,19,8,0xffebb7);
   b.box(0,16.54,-2,14.7,.49,8.66,terra);
@@ -59,7 +60,7 @@ function mission(b){
 }
 
 function village(b,s,side,rnd){
-  const h=5.4+rnd()*5, x=side*(16+rnd()*3);
+  const h=5.4+rnd()*5, x=side*(roadWidth(s)+7+rnd()*3);
   const facade=[0xffcf86,0xe99254,0xffefad,0x6aa49a,0xe76c44][Math.floor(rnd()*5)];
   b.at(s,x,-1,-side*PI/2);
   b.box(0,h*.5,0,11.8,h,7.3,facade);
@@ -79,7 +80,7 @@ function village(b,s,side,rnd){
 }
 
 function ranch(b,s,side){
-  const x=side*25;
+  const x=side*(roadWidth(s)+18);
   b.at(s,x,-2,-side*1.06);
   b.box(0,4,0,13,12,17,0xcf3e2a);
   b.box(0,10,-8.55,13.2,.44,.29,adobe);
@@ -99,7 +100,7 @@ function ranch(b,s,side){
 }
 
 function mill(b,s,side){
-  ground(b,s,side*18);
+  ground(b,s,side*(roadWidth(s)+10));
   for(const sign of [-1,1])b.box(sign*1.46,6,0,.37,15,.46,shade,sign*.16);
   for(let j=0;j<5;j++){
     b.box(0,1.4+j*2.32,0,4.75-j*.66,.24,.32,shade);
@@ -116,19 +117,43 @@ function mill(b,s,side){
   b.box(0,13,-1.24,1.15,1.15,.25,gold);
 }
 
+// The last view of the Pacific, a shore beacon and a timber landing.
+function beacon(b){
+  b.at(302,-53);
+  b.rock(0,-2,0,12,4,13,0xb17b63,9,.45,[[0,1],[.6,.96],[1,.69]]);
+  b.rock(0,1.66,0,3.9,17,3.9,adobe,12,.1,[
+    [0,1],[.14,.96,0,0,.94,terra],[.34,.86],[.49,.83,0,0,1,terra],
+    [.71,.72],[.84,.68,0,0,1,terra],[1,.59]]);
+  b.rock(0,18.65,0,3.54,.69,3.54,dark,12,.1,[[0,.8],[1,1]]);
+  b.rock(0,19.28,0,2.22,2.7,2.22,0xffe276,12,.1,[[0,1],[1,1]]);
+  for(let i=0;i<8;i++){
+    const a=i*PI/4;
+    b.box(cos(a)*2.19,20.55,sin(a)*2.19,.21,2.9,.21,dark);
+  }
+  b.rock(0,21.81,0,2.87,2.21,2.87,terra,12,.1,[[0,1],[.22,1],[1,.18]]);
+  b.box(0,24.58,0,.13,2.77,.13,dark);
+  b.face([[0,25.88,0],[0,24.65,0],[2.87,25.18,0]],terra);
+  b.box(21,.69,0,33,.38,2.88,0x945139);
+  for(let i=8;i<=36;i+=4)for(const side of [-1,1]){
+    b.box(i,.07,1.28*side,.32,3.58,.31,shade);
+    b.box(i,1.63,1.28*side,.39,.18,.35,adobe);
+  }
+}
+
 export function settlement(b,s,rnd){
-  if(s===3056)mission(b);
-  if(s>=2740&&s<=3020&&s%14===0){
+  if(s===302)beacon(b);
+  if(s===LENGTH+56)mission(b);
+  if(s>=4090&&s<=LENGTH+20&&s%14===0){
     village(b,s,1,rnd);
     village(b,s+4,-1,rnd);
   }
-  if(s===512||s===2460)ranch(b,s,1);
-  if(s===822||s===2570)ranch(b,s,-1);
-  if(s===466||s===2434)mill(b,s,-1);
-  if(s===724||s===2612)mill(b,s,1);
-  if(s===2050){
-    b.at(2134,0,-23);
-    b.box(0,0,0,325,1,234,0x37bbbe);
+  if(s===536||s===3780)ranch(b,s,1);
+  if(s===748||s===3980)ranch(b,s,-1);
+  if(s===470||s===1148||s===3712)mill(b,s,-1);
+  if(s===684||s===1260||s===4012)mill(b,s,1);
+  if(s===bridgeStart){
+    b.at((bridgeStart+bridgeEnd)/2,0,-23);
+    b.box(0,0,0,360,1,240,0x37bbbe);
     for(let j=0;j<48;j++)b.box(rnd()*230-115,.52,rnd()*177-88,7+rnd()*24,.02,.67,0x87dad1);
   }
 }

@@ -7,8 +7,11 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'dust-run-outlaws', date: '2026-12-16', game: 'dust-run', title: 'Dust Run',
+    text: 'Steer through bends on a new 30 km course, take shortcuts and dismount to fight outlaws for extra boost time.',
+    href: 'play.html?g=dust-run' },
   { id: 'dust-run-launch', date: '2026-12-15', game: 'dust-run', title: 'Dust Run',
-    text: 'Saddle up for a 15 km race in San Diego. Jump obstacles and save a sprint for the climb to the finish.',
+    text: 'Saddle up for a race in San Diego. Jump obstacles and save a sprint for the climb to the finish.',
     href: 'play.html?g=dust-run' },
   { id: 'fp-paper-flight', date: '2026-12-15', game: 'paper-flight', action: 'flight', title: 'Paper Flight',
     text: 'Fly as far as you can in Endless, or race a friend’s ghost on the daily course. Catch stars to unlock new planes.',

@@ -1,7 +1,10 @@
 import * as T from '../../lib/three.module.min.js';
 import * as stage from './world.js';
 import {createRider} from './rider.js';
-import {newRace,advance,mounts,rivals,clock,ordinal,clamp} from './race.js';
+import {newRace,advance,mounts,rivals,clock,ordinal,clamp,remount,bounty,STAGE_KM} from './race.js';
+import {createAction} from './action.js';
+import {turnHint,angleError} from './steering.js';
+import {controls} from './controls.js';
 import {effects} from './effects.js';
 import {drawLogo} from './brand.js';
 import {soundscape} from './audio.js';
@@ -33,19 +36,31 @@ let scene,camera,renderer,world,fill,fx,actors,ratio,portrait;
 function records(){
   const saved=store.json(key(),{});
   const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
-  return {mount:count(saved.mount),best:Number.isFinite(saved.best)&&saved.best>0?saved.best:0,
+  return {mount:count(saved.mount),
+    best:saved.course===2&&Number.isFinite(saved.best)&&saved.best>0?saved.best:0,
+    beachBest:saved.course===2?saved.beachBest:saved.best,course:2,
     place:count(saved.place),races:count(saved.races),wins:count(saved.wins)};
 }
 let account=key(),stats=records();
 let mount=Number.isInteger(stats.mount) && mounts[stats.mount]?stats.mount:0;
 let race=newRace(stage,mount);
-const keys=new Set(), touches=new Map();
-let jump=false;
-function clear(){
-  keys.clear();
-  touches.clear();
-  jump=false;
-  document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'));
+let combat=null,slot=1,hitFlash=0,footBlend=0;
+const controlsUI=controls(canvas,()=>mode==='race',()=>race.p.onFoot,equip);
+function equip(value){
+  if(!race.p.onFoot)return;
+  slot=value;
+  audio.play('select');
+  for(const el of $('belt').children) el.setAttribute('aria-pressed',Number(el.dataset.input)===slot);
+  const attack=document.querySelector('[data-input=attack]');
+  attack.querySelector('span').textContent=['Punch','Fire','Toss'][slot-1];
+  attack.querySelector('use').setAttribute('href',['#fist','#star','#burst'][slot-1]);
+}
+function clear(){controlsUI.clear()}
+function endCombat(){
+  combat?.dispose();
+  combat=null;
+  footBlend=hitFlash=0;
+  $('hud').className='';
 }
 function modeTo(next){
   mode=next;
@@ -79,13 +94,17 @@ function choose(step=0){
   setText('trait',mounts[mount].trait);
 }
 function home(){
+  endCombat();
   choose();
   $('pb').hidden=!(stats.best>0);
   if(stats.best>0) setText('pb','★  Best  '+clock(stats.best));
   modeTo('title');
 }
 function start(){
+  endCombat();
   race=newRace(stage,mount);
+  slot=1;
+  combat=createAction(scene,stage,race,actors[0]);
   accum=0;
   countdown=3;
   setText('count','3');
@@ -104,6 +123,7 @@ function help(){
   modeTo('help');
 }
 function finish(){
+  endCombat();
   const t=race.p.finished;
   const pb=!(stats.best>0) || t<stats.best;
   stats.best=pb?t:stats.best;
@@ -112,11 +132,11 @@ function finish(){
   stats.wins=(stats.wins||0)+Number(race.place===1);
   const stored=store.setJson(key(),stats);
   setText('result',ordinal(race.place)+' place');
-  setText('medal',!stored?'Record this session only':pb?'★  Personal record  ★':mounts[mount].name+'  ★  15 km');
+  setText('medal',!stored?'Record this session only':pb?'★  Personal record  ★':mounts[mount].name+'  ★  30 km');
   setText('finalTime',clock(t));
   setText('best',clock(stats.best));
   setText('clears',race.clears);
-  setText('knocks',race.knocks);
+  setText('kos',race.bounties);
   modeTo('finish');
   audio.play('finish');
 }
@@ -140,14 +160,14 @@ function input(){
   }
   bind('sound',toggleSound);
   addEventListener('pointerdown',audio.unlock,{passive:true});
-  const codes=['KeyA','KeyD','KeyW','KeyS','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Escape','Enter','KeyM'];
+  const codes=['KeyA','KeyD','ArrowLeft','ArrowRight','KeyP','Escape','Enter','KeyM'];
   addEventListener('keydown',e=>{
     if(!codes.includes(e.code) || e.metaKey || e.ctrlKey || e.altKey) return;
     if((e.code==='Enter'||e.code==='Space') && e.target instanceof HTMLButtonElement && mode!=='race' && mode!=='countdown') return;
     e.preventDefault();
     if(e.repeat) return;
     audio.unlock();
-    keys.add(e.code);
+
     if(e.code==='KeyM') toggleSound();
     else if(mode==='help'){
       if(e.code==='Escape'||e.code==='Enter') modeTo(beforeHelp);
@@ -158,22 +178,8 @@ function input(){
     }else if(mode==='title'){
       if(['KeyA','ArrowLeft'].includes(e.code)) choose(-1);
       if(['KeyD','ArrowRight'].includes(e.code)) choose(1);
-    }else if(mode==='race'&&e.code==='Space') jump=true;
+    }
   });
-  addEventListener('keyup',e=>keys.delete(e.code));
-  for(const el of document.querySelectorAll('[data-input]')){
-    el.onpointerdown=e=>{
-      e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      touches.set(e.pointerId,el.dataset.input);
-      el.classList.add('held');
-      if(el.dataset.input==='jump' && mode==='race') jump=true;
-    };
-    el.onlostpointercapture=el.onpointercancel=el.onpointerup=e=>{
-      touches.delete(e.pointerId);
-      el.classList.remove('held');
-    };
-  }
   const away=()=>{
     clear();
     if(mode==='race'||mode==='countdown') pause();
@@ -196,6 +202,10 @@ function resize(){
 const {sin,cos}=Math;
 function pose(b,title,dt){
   const {id}=b, actor=actors[id],root=actor.root,shadow=fx.shadows[id];
+  if(!title && !id && mode!=='finish' && b.onFoot) {
+    shadow.visible=false;
+    return;
+  }
   shadow.visible=root.visible=title?id===0:Math.abs(b.s-race.p.s)<148 && b.s>race.p.s-4 && !(b.finished&&id);
   if(!root.visible)return;
   const done=mode==='finish';
@@ -203,11 +213,11 @@ function pose(b,title,dt){
   const pos=stage.sample(title?-3:done?stage.LENGTH+7:b.s,title||done?0:b.lane);
   const jumpY=title||done?0:b.jump;
   root.position.set(pos.x,pos.y+jumpY+.035,pos.z);
-  root.rotation.set(pos.pitch,title?-2.98:done?pos.yaw:pos.yaw-b.lean*.29,0,'YXZ');
+  root.rotation.set(pos.pitch,title?-2.98:done?pos.yaw:id?pos.yaw-b.lean*.29:b.heading,0,'YXZ');
   const stopped=title||mode==='finish';
   actor.update(stopped?.25:dt,{
     speed:stopped?0:b.speed,phase:stopped?0:b.phase,jump:jumpY,lean:stopped?0:b.lean,
-    sprint:!stopped&&b.sprint,time:elapsed,result:mode==='finish'&&!id?(race.place<=3?1:-1):0
+    sprint:!stopped&&(b.sprint||(!id&&race.burst>0)),time:elapsed,result:mode==='finish'&&!id?(race.place<=3?1:-1):0
   });
   shadow.position.set(pos.x,pos.y+.049,pos.z);
   shadow.rotation.copy(root.rotation);
@@ -238,16 +248,24 @@ function chaseCamera(){
   const pos=stage.sample(p.s,p.lane);
   const turn=stage.sample(p.s+16,p.lane);
   const t=reduced.matches?0:clamp((p.speed-19)/13,0,1);
-  const yaw=pos.yaw*.66+turn.yaw*.34;
+  const delta=p.onFoot?0:clamp(angleError(p.s,p.heading),-.87,.87);
+  const yaw=pos.yaw+(turn.yaw-pos.yaw)*.32*(1-footBlend)+delta*.42;
   const dist=(portrait?9.8:8.5)+t*.48;
-  const height=portrait?4.49:4.15;
+  const height=(portrait?4.49:4.15)+footBlend*1.05;
   const lift=p.jump*.42;
   const shake=reduced.matches?0:Math.max(0,p.stun)*.13;
   camera.clearViewOffset();
-  camera.fov=(portrait?65:56)+t*6;
+  camera.fov=(portrait?65:56)+t*6+footBlend*4;
   camera.updateProjectionMatrix();
   camera.position.set(pos.x+sin(yaw)*dist+shake*sin(elapsed*44),pos.y+height-dist*Math.tan(pos.pitch)+lift+shake*cos(elapsed*62),pos.z+cos(yaw)*dist);
-  camera.lookAt(pos.x-sin(yaw)*9,pos.y+2.1+9*Math.tan(pos.pitch)+lift,pos.z-cos(yaw)*9);
+  // Keep the camera on the near side of fences while the horse turns in from the rail.
+  const trail=stage.sample(p.s-dist);
+  const across=(camera.position.x-trail.x)*cos(trail.yaw)-(camera.position.z-trail.z)*sin(trail.yaw);
+  const correction=clamp(across,1-trail.width,trail.width-1)-across;
+  camera.position.x+=correction*cos(trail.yaw);
+  camera.position.z-=correction*sin(trail.yaw);
+  const ahead=9-footBlend*5.8;
+  camera.lookAt(pos.x-sin(yaw)*ahead,pos.y+2.1+ahead*Math.tan(pos.pitch)+lift-footBlend*.73,pos.z-cos(yaw)*ahead);
 }
 function render(dt){
   const title=mode==='title'||(mode==='help'&&beforeHelp==='title');
@@ -267,10 +285,28 @@ function hud(){
   setText('time',clock(r.elapsed));
   setText('rank',r.place);
   setText('suffix',ordinal(r.place).slice(1));
-  setText('km',(progress*15).toFixed(1)+' / 15 km');
+  setText('km',(progress*STAGE_KM).toFixed(1)+' / '+STAGE_KM+' km');
   setText('zone',stage.sample(p.s).zone);
   $('dot').style.left=progress*100+'%';
   $('completed').style.transform='scaleX('+progress+')';
+  const state=combat.state;
+  $('hud').classList.toggle('foot',p.onFoot);
+  $('hud').classList.toggle('hit',hitFlash>0&&!reduced.matches);
+  $('hud').classList.toggle('flare',!p.onFoot&&r.burst>0&&!reduced.matches);
+  $('toggle').querySelector('span').textContent=p.onFoot?'Ride':'Dismount';
+  if(p.onFoot) {
+    setText('hp',Math.ceil(state.hp));
+    setText('foes',state.foes===1?'1 outlaw':state.foes+' outlaws');
+    setText('earned',r.bank?'★  +'+r.bank+'s boost':state.guard?'Guarding':'');
+    $('life').style.transform='scaleX('+state.hp/100+')';
+    setText('ammo',state.recharge>0?'Ready '+state.recharge.toFixed(1):state.clips+' / '+state.ammo);
+    setText('sticks','× '+state.sticks);
+    setText('combo',state.combo?'× '+state.combo:'Combo');
+    setText('cue',state.knock?'Get up  '+state.knock.toFixed(1):state.cueTime>0?state.cue:'');
+    setText('warning',p.s>stage.LENGTH-1?'Remount to finish':'');
+    document.querySelector('[data-input=dodge]').classList.toggle('cool',state.dodgeCD>0);
+    return;
+  }
   const nearest=r.riders.filter(a=>a!==p && (r.place===1||a.s>p.s))
     .sort((a,b)=>Math.abs(a.s-p.s)-Math.abs(b.s-p.s))[0];
   $('leader').hidden=!nearest;
@@ -285,10 +321,22 @@ function hud(){
   setText('reserve',Math.ceil(r.stamina)+'%');
   $('energy').style.transform='scaleX('+r.stamina/100+')';
   $('energy').style.background=r.stamina<24||r.winded?'#f44a21':'';
-  setText('speedState',r.winded?'Recovering':r.ground>1?'Shortcut':r.draft?'Drafting':p.sprint?'Sprinting':'');
-  const choice=p.s>1418&&p.s<1530;
-  const last=p.s>2800&&p.s<2860;
-  const cue=r.cueTime>0?r.cue:choice?'← Fast trail left':last?'Final kilometre':'';
+  setText('speedState',p.offRoad?'Off road':r.burst?'Boosting':r.winded?'Recovering':r.ground>1?'Shortcut':r.ground<1?'Rough':r.draft?'Drafting':p.sprint?'Sprinting':'');
+  const boost=$('boost');
+  boost.classList.toggle('active',r.burst>0);
+  boost.classList.toggle('ready',!r.burst&&r.charge>=1);
+  boost.querySelector('span').textContent=r.burst?r.burst.toFixed(1)+'s':r.charge>=1?'Boost':Math.floor(r.charge*100)+'%';
+  boost.querySelector('i').style.transform='scaleX('+r.charge+')';
+  const hint=turnHint(r);
+  const turn=$('turn');
+  turn.hidden=!hint||mode!=='race';
+  turn.classList.toggle('left',hint==='Left');
+  turn.classList.toggle('alert',p.offRoad);
+  turn.querySelector('span').textContent=hint;
+  const camp=stage.checkpoints.some(c=>c-p.s<68&&c-p.s>-20);
+  const route=stage.split(p.s+65);
+  const choice=route && !stage.split(p.s);
+  const cue=p.blocked?'Steer '+hint:camp?'Outlaw camp · Dismount':r.cueTime>0?r.cue:choice?route.side===1?'Fast trail →':'← Fast trail':progress>29/30?'Final kilometre':'';
   setText('cue',cue);
   const ob=stage.obstacles[p.obstacle];
   const gap=ob?(ob.s-p.s)/Math.max(p.speed,1):Infinity;
@@ -312,15 +360,30 @@ function tick(dt){
   }
   if(mode==='race'){
     accum+=dt;
-    const held=(pad,...codes)=>codes.some(k=>keys.has(k))||[...touches.values()].includes(pad);
-    const action={
-      steer:Number(held('right','KeyD','ArrowRight'))-Number(held('left','KeyA','ArrowLeft')),
-      sprint:held('sprint','ShiftLeft','ShiftRight','KeyW','ArrowUp'),
-      slow:held('slow','KeyS','ArrowDown')
-    };
     while(accum>=1/90){
-      advance(race,{...action,jump},1/90);
-      jump=false;
+      const action=controlsUI.poll(slot);
+      const p=race.p;
+      action.yaw=stage.sample(p.s).yaw;
+      // No midair dismount. Keep the next ground action immediately available.
+      if(action.toggle && p.air>0) action.toggle=false;
+      const before=p.onFoot;
+      combat.step(1/90,action);
+      const state=combat.state;
+      for(const event of state.events){
+        audio.play(event);
+        if(event==='ko') bounty(race);
+        if(event==='hurt') hitFlash=.2;
+      }
+      p.onFoot=state.onFoot;
+      if(before!==p.onFoot) {
+        clear();
+        if(p.onFoot) equip(slot);
+        else remount(race);
+      }
+      hitFlash-=1/90;
+      const blend=Number(p.onFoot);
+      footBlend=reduced.matches?blend:footBlend+clamp(blend-footBlend,-.028,.028);
+      advance(race,action,1/90);
       accum-=1/90;
       for(const event of race.events) audio.play(event);
       if(race.p.finished){ finish();return }
@@ -347,7 +410,7 @@ function frame(now=performance.now()){
 function boot(){
   drawLogo($('logo'));
   scene=new T.Scene();
-  camera=new T.PerspectiveCamera(52,1,.09,720);
+  camera=new T.PerspectiveCamera(52,1,.09,850);
   try{
     renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   }catch{ unsupported();return }

@@ -11,9 +11,12 @@ with Node 24 to check the hub and game integrations. For a browser smoke test, o
 
 - [**Dust Run**](http://127.0.0.1:8000/play.html?g=dust-run) is a solo 3D horse race in `games/dust-run/`.
   Choose Copper for balance, Ghost for speed or Domino for stamina. Race seven rivals from San Diego
-  Beach to the hilltop chapel. Steer with A/D or the arrow keys, hold W or Shift to sprint, press S
-  to ease off and Space to jump. On touchscreens, use the on-screen controls. Win the race to earn
-  the Blue Ribbon trophy. Records stay in this browser, separately for guests and each account.
+  Beach to the hilltop chapel on a 30 km course. Steer through bends with A/D or the arrow keys.
+  Hold W or Shift to sprint, press S to ease off, Space to jump and F to boost.
+  Press E to dismount or ride again. On foot, use WASD to move, 1–3 to change gear, J or click
+  to attack, K to dodge and L to guard. Defeat outlaws for extra boost time. The race keeps going
+  while you fight. On touchscreens, use the on-screen controls. Win to earn the Blue Ribbon trophy.
+  Records stay in this browser, separately for guests and each account.
 - [**Paper Flight**](http://127.0.0.1:8000/play.html?g=paper-flight) opens in the game player.
   In **Endless**, steer through gates and see how far you can fly. Hold Space or press the screen
   to climb, release to dive and press P to pause. Catch six stars in a row to earn a shield.

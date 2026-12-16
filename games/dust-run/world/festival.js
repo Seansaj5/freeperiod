@@ -1,5 +1,5 @@
 import * as T from '../../../lib/three.module.min.js';
-import {sample} from './course.js';
+import {sample,checkpoints,split,forks,bridgeStart,bridgeEnd,LENGTH} from './course.js';
 import {ground} from './land.js';
 
 const cream=0xffe9b3, ink=0x382036, gold=0xffc547, red=0xe33721, blue=0x188b96;
@@ -58,7 +58,7 @@ function bunting(b,w,y,z,n){
 
 function gate(group,b,s,finish){
   b.at(s);
-  const w=finish?9.5:11.08;
+  const w=finish?10.05:11.08;
   for(const side of [-1,1]){
     const x=w*side;
     b.box(x,4.31,0,.61,8.7,.64,0x8c3730);
@@ -122,32 +122,108 @@ function fence(b,s,side,col){
   }
 }
 
+// Each camp has a distinct balloon, visible above the rim of the clearing.
+// Leave the full width of the clearing free for riders and people on foot.
+function balloon(b,x,y,col){
+  const rings=[[0,1.6],[2,2.4],[5.7,5.5],[9.8,6.75],[13.4,5.93],[16.1,3.35],[16.9,.57]];
+  for(let i=0;i<16;i++){
+    const point=(n,j)=>{
+      const [h,r]=rings[n],a=j*PI/8;
+      return [x+r*cos(a),y+h,r*sin(a)];
+    };
+    for(let n=1;n<rings.length;n++){
+      b.face([point(n-1,i),point(n-1,i+1),point(n,i+1),point(n,i)],i%2?col:cream,
+        .82-.31*cos((i+.5)*PI/8)+n*.034);
+    }
+  }
+  b.box(x,y-2.8,0,2.34,1.52,2.25,0xb95d2f);
+  b.box(x,y-2.06,0,2.5,.21,2.43,ink);
+  for(const side of [-1,1])b.box(x+side*1.08,y-1,0,.1,2.33,.1,ink,side*-.14);
+  b.box(x,(y-3.5)*.5,0,.085,y-3.5,.085,shadeBrown);
+}
+
+const shadeBrown=0x74382e;
+function outpost(group,b,s,n){
+  const col=[blue,red,0x6f527c][n];
+  b.at(s);
+  balloon(b,n===1?33:-33,n===2?20:16,col);
+  for(const side of [-1,1]){
+    b.box(30.8*side,6.2,0,.48,12.6,.46,shadeBrown);
+    b.box(30.8*side,9.6,0,1.01,3.81,.8,col);
+    for(const y of [7.48,11.62])b.box(30.8*side,y,0,1.16,.31,1.2,gold);
+    flag(b,30.8*side,13,0,side,col);
+    // Two striped canvas tents and low supply crates flank the approach.
+    for(const z of [-17,18]){
+      for(const d of [-1,1]){
+        const x=side*36;
+        b.box(x+d*2,1.5,z,.2,3.1,.2,shadeBrown);
+        for(let j=0;j<8;j++)b.box(x+d*2.1,3.63,z+j-3.5,5.4,.14,1.01,j%2?cream:col,-d*.68);
+        if(d===-1)b.box(x,1.76,z+4,6.6,3.5,.2,cream);
+      }
+      for(let i=0;i<3;i++)b.box(side*(32.8+i%2),.62+(i===2?1.15:0),z-4.5,1.05,1.17,1.28,i%2?0xc88a46:0x814331);
+    }
+  }
+  bunting(b,30.8,9.33,0,48);
+  b.box(0,9.15,0,14.25,2.55,.56,ink);
+  sign(group,b,9.15,14.08,2.36,'CAMP 0'+(n+1),['#086474','#bb3620','#654375'][n]);
+  for(const z of [-.26,.26])b.box(0,.023,z,60,.02,.17,cream);
+  // Painted concentric bands pick out the meeting ground from any angle.
+  for(const radius of [16,16.65,22]){
+    for(let i=0;i<64;i++){
+      const p=(j,r)=>[r*cos(j*PI/32),.025,r*sin(j*PI/32)];
+      const w=radius===16?.38:.16;
+      b.face([p(i,radius),p(i+1,radius),p(i+1,radius+w),p(i,radius+w)],i%4===0?gold:cream,.88);
+    }
+  }
+}
+
+function bend(b,s,direction){
+  const width=sample(s).width;
+  b.at(s,-direction*(width+1.24),0,direction*.31);
+  const wood=0x754638;
+  for(const x of [-1.06,1.06])b.box(x,1.25,0,.16,2.72,.17,wood);
+  b.box(0,2.48,0,3.47,1.87,.2,ink);
+  b.box(0,2.48,-.11,3.27,1.67,.05,gold);
+  for(const x of [-.68,.68])for(const side of [-1,1]){
+    b.face([[x-.58*direction,2.48+.71*side,-.15],[x,2.48+.71*side,-.15],
+      [x+.58*direction,2.48,-.15],[x,2.48,-.15]],ink);
+  }
+}
+
 export function fairground(group,b,s,rnd){
-  if(s===16||s===3000)gate(group,b,s,s===3000);
-  if(s===1514){
-    b.at(s,-6);
-    b.box(-3.59,3.45,0,.26,7,.27,0x793323);
-    b.box(-2.81,5.25,0,.27,2.47,.31,0x793323,-.8);
+  const camp=checkpoints.indexOf(s);
+  if(camp!==-1)outpost(group,b,s,camp);
+  if(s%22===0&&s>=126&&s<4300){
+    const change=sample(s+12).yaw-sample(s-18).yaw;
+    if(Math.abs(change)>(s<185?.11:.22))bend(b,s,-Math.sign(change));
+  }
+  if(s===16||s===LENGTH)gate(group,b,s,s===LENGTH);
+  if(forks.some(f=>f.start===s)){
+    const {side,center}=split(s);
+    b.at(s,center);
+    b.box(side*6.6,3.45,0,.26,7,.27,0x793323);
+    b.box(side*5.2,5.25,0,.27,3.54,.31,0x793323,side*.92);
+    b.box(side*5.07,6.65,0,3.42,.33,.27,0x793323);
     b.box(0,6.31,0,7.1,1.39,.55,ink);
     sign(group,b,6.31,6.98,1.24,'SHORTCUT','#b9341a');
   }
-  const festival=(s>=0&&s<=68)||(s>=2796&&s<=3036);
+  const festival=(s>=0&&s<=68)||(s>=4120&&s<=LENGTH+36);
   for(const side of [-1,1]){
     if(side<0&&s<16)continue;
     const x=side*(sample(s).width+.77);
-    if(s%4===0&&(festival || (s>=432&&s<=695) || (s>=2290&&s<=2610)))fence(b,s,side,festival?0xba4e28:0x965030);
-    if(festival&&(s<55||s>=2950||s%8===0)){
+    if(s%4===0&&(festival || (s>=432&&s<=695) || (s>=3700&&s<=3990)))fence(b,s,side,festival?0xba4e28:0x965030);
+    if(festival&&(s<55||s>=LENGTH-50||s%8===0)){
       fan(b,s+rnd()*.15,x+side*1.14,side,rnd);
       if(s%6!==0)fan(b,s+.94,x+side*1.54,side,rnd);
     }
-    if(s%24===0&&s>=24&&s<=2990&&!(s>=2050&&s<2220)){
+    if(s%24===0&&s>=24&&s<=LENGTH-10&&!(s>=bridgeStart&&s<bridgeEnd)){
       b.at(s,x+side*.31);
       b.box(0,1.42,0,.14,2.86,.16,0x713026);
       b.box(0,1.48,0,.28,.57,.25,cream);
       flag(b,0,3.29,0,side,side===1?blue:red);
     }
   }
-  if([46,2800,2860,2922,2966,3028].includes(s)){
+  if([46,4140,4200,4280,4366,4428].includes(s)){
     b.at(s);
     const w=sample(s).width+.85;
     for(const side of [-1,1])b.box(side*w,4.5,0,.19,9,.18,0x653c34);

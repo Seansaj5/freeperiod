@@ -3,7 +3,7 @@ import { flightFragment } from '../flight/fragment.js?v=pf2';
 
 const features = {
   rooms: { title: 'Play together', load: () => import('../rooms/index.js?v=pf2') },
-  updates: { title: 'What’s new', load: () => import('../whatsnew-ui.js?v=dust1') },
+  updates: { title: 'What’s new', load: () => import('../whatsnew-ui.js?v=dust2') },
 };
 
 // Only claim our own fragments. In particular, leave auth callbacks alone.

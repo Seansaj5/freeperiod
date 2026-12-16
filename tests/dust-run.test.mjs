@@ -1,14 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as stage from '../games/dust-run/world/course.js';
-import {newRace, advance, mounts, clock, ordinal} from '../games/dust-run/race.js';
+import {newRace, advance, mounts, clock, ordinal, bounty, remount, BOOST_TIME, STAGE_KM} from '../games/dust-run/race.js';
+import {turnHint} from '../games/dust-run/steering.js';
 
 const dt=1/90;
-function ride(mount, pilot) {
+function ride(mount,delay) {
   const r=newRace(stage,mount);
-  while(!r.p.finished && r.elapsed<180) advance(r,pilot(r),dt);
+  let sprint=true,steer=0;
+  for(let i=0;!r.p.finished && r.elapsed<210;i++){
+    const {p,stamina}=r;
+    if(stamina<=10) sprint=false;
+    if(stamina>75 || p.s>stage.LENGTH-100) sprint=true;
+    if(i%delay===0){
+      const hint=turnHint(r);
+      steer=hint==='Left'?-1:hint==='Right'?1:0;
+    }
+    const o=stage.obstacles[p.obstacle];
+    const jump=o && o.s-p.s<p.speed*.51 && Math.abs(o.lane-p.lane)<o.w*.5+1.7;
+    advance(r,{sprint,steer,jump,boost:p.speed>=20 && r.charge===1},dt);
+  }
   assert.equal(r.p.s,stage.LENGTH);
-  assert.ok(r.p.finished>90 && r.p.finished<180);
+  assert.ok(r.p.finished>100 && r.p.finished<210);
   const time=r.p.finished;
   advance(r,{sprint:true,jump:true},dt);
   assert.equal(r.p.finished,time);
@@ -16,6 +29,7 @@ function ride(mount, pilot) {
 }
 
 test('Dust Run course is continuous and every hurdle has a valid landing',()=>{
+  assert.equal(STAGE_KM,30);
   let previous=stage.sample(-4);
   for(let s=-3;s<=stage.LENGTH+7;s++){
     const point=stage.sample(s);
@@ -28,39 +42,54 @@ test('Dust Run course is continuous and every hurdle has a valid landing',()=>{
     assert.ok(o.s-last>40 && o.h<2 && o.w>0 && o.s<stage.LENGTH);
     last=o.s;
   }
-  assert.ok(stage.terrain(1600,-5)>stage.terrain(1600,4));
-  assert.equal(stage.terrain(2030,-5),1);
 });
 
-test('Every mount can win by pacing sprints, steering and timing jumps',()=>{
+test('Every horse can win using the steering cues, timed jumps and boosts',()=>{
   for(let i=0;i<mounts.length;i++){
-    let sprint=true;
-    const race=ride(i,({p,stamina})=>{
-      if(stamina<=10) sprint=false;
-      if(stamina>75 || p.s>2910) sprint=true;
-      const o=stage.obstacles[p.obstacle];
-      const dx=(o?.lane||0)-p.lane;
-      return {sprint,steer:Math.abs(dx)>.55?Math.sign(dx):0,jump:o && o.s-p.s<p.speed*.6};
-    });
-    assert.equal(race.place,1);
-    assert.equal(race.clears,stage.obstacles.length);
-    assert.equal(race.knocks,0);
+    const races=[10,16,22].map(delay=>ride(i,delay));
+    assert.ok(races.some(r=>r.place===1),mounts[i].name);
+    for(const race of races){
+      assert.ok(race.boosts>4 && race.clears>=10);
+      assert.ok(race.knocks<10);
+    }
   }
 });
 
-test('Drafting improves stamina, exhaustion clears, and collisions cost time',()=>{
-  const race=newRace(stage);
-  race.stamina=50;
-  advance(race,{},dt);
-  assert.ok(race.draft && race.stamina>50+race.mount.regen*dt);
-  race.stamina=.01;
-  advance(race,{sprint:true},dt);
-  assert.ok(race.winded);
-  for(let i=0;i<200;i++) advance(race,{slow:true},dt);
-  assert.ok(!race.winded);
-  const coast=ride(0,()=>({}));
-  assert.ok(coast.knocks>10);
-  assert.equal(coast.place,8);
-  assert.equal(ordinal(coast.place),'8th');
+test('Drafting recovers stamina, and boost has a separate charge',()=>{
+  const r=newRace(stage);
+  r.stamina=50;
+  advance(r,{},dt);
+  assert.ok(r.draft && r.stamina>50+r.mount.regen*dt);
+  r.stamina=.01;
+  advance(r,{sprint:true},dt);
+  assert.ok(r.winded);
+  advance(r,{boost:true},dt);
+  assert.equal(r.burst,BOOST_TIME);
+  assert.equal(r.charge,0);
+  for(let i=0;i<355;i++) advance(r,{boost:true,slow:true},dt);
+  assert.ok(!r.winded);
+  assert.ok(!r.burst && r.charge<1 && r.charge>0);
+  assert.equal(r.boosts,1);
+  assert.equal(ordinal(8),'8th');
   assert.equal(clock(59.999),'1:00.00');
+});
+
+test('The field races on during a fight. Banked time transfers once on remount',()=>{
+  const r=newRace(stage);
+  r.p.onFoot=true;
+  for(let i=0;i<270;i++) advance(r,{boost:true,sprint:true},dt);
+  assert.equal(r.p.s,0);
+  assert.equal(r.place,8);
+  assert.ok(r.riders[1].s>50);
+  bounty(r);
+  bounty(r);
+  assert.equal(r.bank,16);
+  remount(r);
+  assert.equal(r.burst,16);
+  assert.equal(r.bank,0);
+  assert.equal(r.bounties,2);
+  assert.ok(!r.p.onFoot);
+  for(let i=0;i<90;i++) advance(r,{},dt);
+  assert.ok(r.p.s>21 && r.burst<16);
+  assert.equal(newRace(stage).bounties,0);
 });

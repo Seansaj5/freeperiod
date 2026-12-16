@@ -1,67 +1,103 @@
-export const LENGTH = 3000;
-
-const points = [
-  [-200,0,0], [100,0,0], [210,15,0], [324,2,.5], [435,35,5],
-  [520,77,17], [648,42,27], [740,-12,20], [845,14,15], [973,78,30],
-  [1060,86,32], [1150,40,21], [1290,91,19], [1360,96,23], [1455,41,22],
-  [1530,24,25], [1665,-3,44], [1810,19,61], [1925,69,45], [2020,30,32],
-  [2245,-60,32], [2340,-47,40], [2465,17,56], [2550,5,54], [2675,-61,55],
-  [2780,-52,67], [2880,6,75], [2950,16,76], [3030,16,76], [3200,16,76]
-];
-const zones = [
-  [0,'San Diego Beach'], [420,'Goldgrass Hills'], [1000,'Redrock Pass'],
-  [1530,'Devil’s Cut'], [1810,'Coyote Canyon'], [2050,'Trestle Bridge'],
-  [2220,'Mission Hill'], [2740,'Bell Plaza']
+export const LENGTH=4400;
+export const checkpoints=[912,2060,3580];
+export const bridgeStart=3060, bridgeEnd=3280;
+export const forks=[
+  {start:1080,end:1430,side:1},
+  {start:2220,end:2610,side:-1}
 ];
 
-export function smooth(a,b,x) {
-  let t = Math.min(1,Math.max(0,(x-a)/(b-a)));
+export function smooth(a,b,x){
+  const t=Math.min(1,Math.max(0,(x-a)/(b-a)));
   return t*t*(3-2*t);
 }
 
-function tangent(i,k){
-  if (i<1 || i>=points.length-1) return 0;
-  const a=points[i-1], b=points[i], c=points[i+1];
-  if ((b[k]-a[k])*(c[k]-b[k])<=0) return 0;
-  return (c[k]-a[k])/(c[0]-a[0]);
+// Bearings at surveyed distances. Integrating the bearing keeps the speed along
+// the centre line constant even as the road winds almost perpendicular to -Z.
+const bearings=[
+  [0,0],[94,0],[192,-.38],[308,.34],[424,-.52],[536,-1.01],[676,.67],
+  [760,.86],[850,-.06],[976,-.06],[1100,-.72],[1240,.21],[1380,-.53],
+  [1510,-.94],[1660,.86],[1720,1.03],[1890,-.85],[1990,-.16],[2130,-.16],
+  [2250,.77],[2410,-.26],[2580,.62],[2720,.98],[2880,-.73],[2940,-.78],
+  [3040,.08],[3300,.08],[3420,-.9],[3520,-.19],[3640,-.19],[3750,.83],
+  [3830,.91],[3980,-.78],[4050,-.84],[4190,.62],[4240,.62],[4320,0],[4600,0]
+];
+const grades=[
+  [0,0],[338,0],[495,13],[635,38],[795,25],[852,28],[972,28],[1170,16],
+  [1400,36],[1500,42],[1740,19],[1998,32],[2122,32],[2370,56],[2660,77],
+  [2790,71],[3040,31],[3300,31],[3520,49],[3640,49],[3850,76],[4050,69],
+  [4300,90],[4600,90]
+];
+const zones=[
+  [0,'San Diego Beach'], [440,'Goldgrass Hills'], [1050,'Windmill Flats'],
+  [1470,'Redrock Pass'], [2190,'Devil’s Cut'], [2650,'Coyote Pines'],
+  [bridgeStart,'Trestle Bridge'], [bridgeEnd,'Mission Hill'], [4090,'Bell Plaza']
+];
+
+function interpolate(points,s){
+  let i=1;
+  while(i<points.length-1 && s>points[i][0])i++;
+  const [a,v]=points[i-1],[b,w]=points[i];
+  return v+(w-v)*smooth(a,b,s);
+}
+const path=[{x:0,z:0,yaw:0,y:0}];
+for(let s=1;s<=LENGTH+560;s++){
+  const p=path[s-1],a=interpolate(bearings,s-.5);
+  path.push({x:p.x-Math.sin(a),z:p.z-Math.cos(a),yaw:interpolate(bearings,s),y:interpolate(grades,s)});
 }
 
-// Hermite curves keep the horse and the tracking camera on the same continuous grade.
-function curve(i,k,t,h){
-  const a=points[i][k], b=points[i+1][k];
-  const u=tangent(i,k)*h, v=tangent(i+1,k)*h;
-  const r=3*(b-a)-2*u-v, q=2*(a-b)+u+v;
-  return [a+t*(u+t*(r+t*q)), (u+t*(2*r+t*3*q))/h];
+export function split(s){
+  for(const f of forks){
+    if(s<f.start||s>f.end)continue;
+    const depth=smooth(0,90,Math.min(s-f.start,f.end-s));
+    return {side:f.side,depth,center:f.side*(9+12*depth),half:5};
+  }
+  return null;
+}
+
+export function roadWidth(s){
+  if(s<120)return 10.5+4.5*smooth(46,120,s);
+  if(s>4130)return 15-5.5*smooth(4130,4330,s);
+  if(s>=2970&&s<=3370)return 9+6*smooth(0,90,Math.max(bridgeStart-s,s-bridgeEnd));
+  for(const c of checkpoints){
+    if(Math.abs(s-c)<118)return 30-15*smooth(55,118,Math.abs(s-c));
+  }
+  return 15+13*(split(s)?.depth??0);
 }
 
 export function sample(s,lane=0){
-  let i=0;
-  while (i<points.length-2 && points[i+1][0]<s) i++;
-  const h=points[i+1][0]-points[i][0], t=(s-points[i][0])/h;
-  const [x,dx]=curve(i,1,t,h), [y,dy]=curve(i,2,t,h);
-  const yaw=-Math.atan(dx);
-  const width=9+1.5*(1-smooth(50,150,s))-2*(smooth(2010,2050,s)-smooth(2220,2260,s));
+  const i=Math.max(0,Math.min(path.length-2,Math.floor(s)));
+  const a=path[i],b=path[i+1],t=s-i;
+  const yaw=a.yaw+t*(b.yaw-a.yaw);
   let zone=0;
-  while (zone<zones.length-1 && zones[zone+1][0]<=s) zone++;
-  return {x:x+Math.cos(yaw)*lane,y,z:-s-Math.sin(yaw)*lane,yaw,
-    pitch:Math.atan(dy/Math.hypot(1,dx)),width,zone:zones[zone][1]};
+  while(zone<zones.length-1 && zones[zone+1][0]<=s)zone++;
+  return {
+    x:a.x+t*(b.x-a.x)+Math.cos(yaw)*lane,
+    z:a.z+t*(b.z-a.z)-Math.sin(yaw)*lane,
+    y:a.y+t*(b.y-a.y), yaw, curvature:b.yaw-a.yaw, pitch:Math.atan(b.y-a.y),
+    width:roadWidth(s),zone:zones[zone][1]
+  };
 }
 
 export function terrain(s,lane){
-  return s>=1530 && s<=1810 && lane < -3 ? 1.14 : 1;
+  const f=split(s);
+  if(!f)return 1;
+  if(Math.abs(lane-f.center)<=f.half)return 1.17;
+  return lane*f.side>5 && lane*f.side<Math.abs(f.center)-f.half?.68:1;
 }
 
-export const obstacles = [
-  [142, 2.8,5.8,.83,'hay'], [214,-4,5,.8,'rock'], [279,0,13,.8,'log'],
-  [384,4.5,7,1,'rock'], [473,-5,7,.85,'hay'], [516,3,6,.9,'hay'],
-  [610,0,17,.85,'log'], [735,-2,6,.8,'hay'], [811,4.2,7,1,'log'],
-  [911,-2.4,12,.92,'log'], [997,4,6,.95,'rock'],
-  [1105,-4,7,1.1,'rock'], [1167,1.5,8,.9,'rock'], [1270,0,17,.94,'log'],
-  [1356,4,7,1,'rock'], [1422,-5,6,.8,'rock'],
-  [1567,-6,6,.92,'log'], [1641,-6,6,1,'log'], [1713,-6,6,1,'rock'],
-  [1780,-6,6,1,'log'], [1880,1,10,1,'rock'], [1943,-4,7,.9,'rock'],
-  [2109,-2.5,9,.86,'log'], [2174,3,7,.91,'hay'],
-  [2280,-1,8,1,'rock'], [2366,4,8,.94,'log'], [2442,-4,9,.9,'hay'],
-  [2520,0,17,1,'log'], [2635,3,10,.88,'hay'], [2702,-4,8,.84,'log'],
-  [2794,0,6,.8,'hay'], [2874,0,16,.95,'log']
+export const obstacles=[
+  [142,2.8,6,.82,'hay'], [228,-5,8,.81,'rock'], [316,0,16,.8,'log'],
+  [401,6,10,1,'rock'], [493,-5,9,.93,'hay'], [596,4,12,.84,'log'],
+  [702,-3,8,.95,'rock'], [788,0,19,.9,'log'], [1024,-4,10,.8,'hay'],
+  [1125,15,9,.83,'hay'], [1214,21,10,.92,'log'], [1302,21,10,.88,'hay'],
+  [1382,15.6,9,.93,'log'], [1470,1,15,.88,'rock'],
+  [1557,-7,9,1.1,'rock'], [1651,4,12,.9,'rock'], [1766,0,21,.94,'log'],
+  [1860,6,11,1,'rock'], [1946,-5,9,.8,'rock'], [2170,2,12,.9,'log'],
+  [2265,-15,10,.92,'log'], [2344,-21,10,1,'log'], [2433,-21,10,1,'rock'],
+  [2528,-20,10,1,'log'], [2601,-8.6,8,.86,'rock'],
+  [2715,2,15,1,'rock'], [2817,-5,10,.9,'log'], [2926,4,9,1,'rock'],
+  [3020,-2,10,.9,'log'], [3132,-3,10,.86,'log'], [3222,4,8,.91,'hay'],
+  [3340,-2,11,1,'rock'], [3452,5,12,.94,'log'], [3702,-5,12,.9,'hay'],
+  [3810,0,21,1,'log'], [3915,5,12,.88,'hay'], [4014,-6,10,.84,'log'],
+  [4130,0,11,.8,'hay'], [4254,0,18,.95,'log']
 ].map(([s,lane,w,h,type])=>({s,lane,w,h,type}));

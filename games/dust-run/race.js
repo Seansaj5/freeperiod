@@ -1,4 +1,9 @@
-// Race rules use world metres for motion. Each metre covers five metres on the stage map.
+import {ride} from './steering.js';
+
+// World coordinates and the distance on the stage map have separate scales.
+export const STAGE_KM=30;
+export const BOOST_TIME=2.85;
+export const BOUNTY_TIME=8;
 export const mounts = [
   {name:'Copper', coat:0xb85a30, trait:'All-rounder', pace:20.9, top:31.2, burn:14.5, regen:10.3, turn:10.3},
   {name:'Ghost', coat:0xf3e8d6, trait:'Sprinter', pace:20.1, top:34.3, burn:18, regen:9.1, turn:9.3},
@@ -26,11 +31,11 @@ const grid = [[0,0],[5,-1.6],[5,1.6],[5,-5],[5,5],[0,-3.5],[0,3.5],[-1.6,-6.6]];
 export function newRace(stage,mount=0) {
   const riders=grid.map(([s,lane],id)=>({
     id,s,lane,speed:0,side:0,phase:id*1.7,jump:0,air:0,cool:0,sprint:false,stun:0,
-    obstacle:0,finished:0,lean:0,
+    obstacle:0,finished:0,lean:0,heading:stage.sample(s).yaw,penalty:1,offRoad:false,onFoot:false,
   }));
   return {stage,mount:mounts[mount],riders,p:riders[0],place:5,elapsed:0,
     stamina:100,winded:false,draft:false,boost:0,clears:0,knocks:0,ground:1,
-    jumpBuffer:0,cue:'',cueTime:0,events:[]};
+    charge:1,burst:0,bank:0,bounties:0,boosts:0,jumpBuffer:0,cue:'',cueTime:0,events:[]};
 }
 
 function say(r,cue,duration) {
@@ -39,10 +44,33 @@ function say(r,cue,duration) {
   r.events.push(cue);
 }
 
+// Banked time pays for stopping to fight. Only mounted riding consumes it.
+export function bounty(r) {
+  r.bounties++;
+  if(r.p.onFoot) r.bank=Math.min(24,r.bank+BOUNTY_TIME);
+  else r.burst+=BOUNTY_TIME;
+  r.charge=1;
+}
+export function remount(r) {
+  const p=r.p;
+  p.onFoot=false;
+  p.heading=r.stage.sample(p.s).yaw;
+  p.speed=11;
+  p.penalty=1;
+  p.blocked=p.offRoad=false;
+  p.side=p.lean=p.stun=0;
+  if(r.bank>0) {
+    r.burst+=r.bank;
+    say(r,'Bounty  +'+r.bank+'s boost',1.4);
+    r.bank=0;
+    r.stamina=100;
+  }
+}
+
 function human(r,b,input,dt) {
   const m=r.mount;
   r.ground=r.stage.terrain(b.s,b.lane);
-  r.draft=r.riders.some(a=>a.s>b.s+2 && a.s<b.s+24 && Math.abs(a.lane-b.lane)<1.9);
+  r.draft=r.riders.some(a=>a.s>b.s+2 && a.s<b.s+24 && Math.abs(a.lane-b.lane)<2.2 && !a.finished);
   if(input.jump) r.jumpBuffer=.15;
   if(r.jumpBuffer>0 && b.cool<=0 && b.stun<=0) {
     b.air=1;
@@ -53,21 +81,26 @@ function human(r,b,input,dt) {
   }
   r.jumpBuffer-=dt;
   r.boost-=dt;
-  r.cueTime-=dt;
-
-  // Saving the last part of the bar avoids a short recovery at reduced pace.
+  r.burst=Math.max(0,r.burst-dt);
+  if(!r.burst && !b.blocked) {
+    r.charge=Math.min(1,r.charge+dt*(r.draft?.12:.065));
+    if(input.boost && r.charge>=1) {
+      r.burst=BOOST_TIME;
+      r.charge=0;
+      r.boosts++;
+      r.events.push('burst');
+    }
+  }
   if(r.stamina>=38) r.winded=false;
-  b.sprint=input.sprint && !input.slow && !r.winded && b.stun<=0;
+  b.sprint=input.sprint && !input.slow && !r.winded && b.stun<=0 && !r.burst && !b.blocked;
   const recovery=(input.slow?21:m.regen)+(r.draft?6:0);
   r.stamina=clamp(r.stamina+dt*(b.sprint?-m.burn*(r.draft?.68:1):recovery),0,100);
   if(r.stamina===0 && !r.winded) {
     r.winded=true;
     say(r,'Winded',1.4);
   }
-  const pace=input.slow ? 13 : r.winded ? 16 : b.sprint ? m.top : m.pace;
-  const target=pace*r.ground+(r.draft?1.5:0)+(r.boost>0?4:0);
-  b.side+=((input.steer || 0)*m.turn-b.side)*Math.min(1,dt*(b.air>0?4:11));
-  return target;
+  const pace=input.slow ? 12 : r.burst ? 39 : r.winded ? 16 : b.sprint ? m.top : m.pace;
+  return Math.min(43,pace*r.ground+(r.draft?1.5:0)+(r.boost>0?4:0))*b.penalty;
 }
 
 function ai(r,b,dt,width) {
@@ -89,10 +122,14 @@ function ai(r,b,dt,width) {
   }
   // Individual attacks, a final kick, and a small pace response to the pack.
   b.sprint=Math.sin(s*.032+i*2.1)>.3;
-  const kick=s>r.stage.LENGTH-170 ? 2.4 : 0;
-  const attack=i<=2 && s<2350 ? 1.6+.55*Math.sin(s/144+i*3) : 0;
-  const gapAdjust=clamp((r.p.s-s)*.053,-2.35,3.45);
-  return (25.2-i*.37+wave*1.6+(b.sprint?2.2:-1.15)+kick+gapAdjust+attack+(s<170?1.95:0))*r.stage.terrain(s,b.lane);
+  const kick=s>r.stage.LENGTH-180 ? 1.65 : 0;
+  // The two leaders trade attacks. The field settles into the player's sustained
+  // pace, but never stops for a dismount or copies short bursts of speed.
+  const attack=i<=2 ? 1.35+1.25*Math.sin(s/108+i*3) : 0;
+  const pace=clamp((r.p.s+145)/(r.elapsed+5),27,31.2);
+  const gapAdjust=clamp((r.p.s-s)*.115,s>r.stage.LENGTH-540?-1.65:-3.5,5.5);
+  const target=26+(pace-26)*.67-i*.49;
+  return (target+wave*1.75+(b.sprint?2.2:-1.15)+kick+gapAdjust+attack+(s<170?1.9:0))*r.stage.terrain(s,b.lane);
 }
 
 export function advance(r,input,dt) {
@@ -100,17 +137,32 @@ export function advance(r,input,dt) {
   const {stage,p,riders}=r;
   r.elapsed+=dt;
   r.events.length=0;
+  r.cueTime-=dt;
   for(const b of riders) {
     if(b.finished) continue;
+    if(b.onFoot) {
+      b.speed=b.air=b.jump=b.cool=b.stun=b.side=b.lean=0;
+      b.sprint=false;
+      r.jumpBuffer=0;
+      r.draft=false;
+      r.stamina=Math.min(100,r.stamina+dt*12);
+      r.boost=0;
+      b.s=Math.min(stage.LENGTH-.1,b.s);
+      while(stage.obstacles[b.obstacle]?.s<=b.s) b.obstacle++;
+      continue;
+    }
     const {width}=stage.sample(b.s);
     const desired=b===p?human(r,b,input,dt):ai(r,b,dt,width);
     b.cool-=dt;
     b.stun-=dt;
-    const acceleration=b.speed<14?15:10;
+    const acceleration=b===p && r.burst?28:b.speed<14?15:10;
     b.speed+=clamp((b.stun>0?11:desired)-b.speed,-dt*14,dt*acceleration);
-    b.lane=clamp(b.lane+b.side*dt,.65-width,width-.65);
-    b.lean=clamp(b.side/10,-1,1);
-    b.s+=b.speed*dt;
+    if(b===p) ride(r,b,input,dt);
+    else {
+      b.lane=clamp(b.lane+b.side*dt,.65-width,width-.65);
+      b.lean=clamp(b.side/10,-1,1);
+      b.s+=b.speed*dt;
+    }
     b.phase=(b.phase+dt*Math.min(19,b.speed*.49+4.85))%(2*Math.PI);
     if(b.air>0) {
       b.air=Math.max(0,b.air-dt);
@@ -127,6 +179,7 @@ export function advance(r,input,dt) {
         if(b===p) {
           r.lastClear=true;
           r.boost=1.45;
+          r.charge=Math.min(1,r.charge+.2);
           r.clears++;
           say(r,'Clean jump',.95);
         }
@@ -148,7 +201,7 @@ export function advance(r,input,dt) {
   // Push apart at the shoulder. Keep an open passing lane even on the bridge.
   for(let i=0;i<riders.length;i++) for(let j=0;j<i;j++) {
     const a=riders[i],b=riders[j],gap=Math.abs(a.s-b.s),dx=a.lane-b.lane;
-    if(gap>=2.4 || Math.abs(dx)>=1.4 || a.finished || b.finished || a.jump>1 || b.jump>1) continue;
+    if(gap>=2.4 || Math.abs(dx)>=1.4 || a.finished || b.finished || a.onFoot || b.onFoot || a.jump>1 || b.jump>1) continue;
     const push=Math.sign(dx || 1)*Math.min((1.4-Math.abs(dx))*.5,dt*3.7);
     a.lane+=push*(b===p?1.65:1);
     b.lane-=push*(b===p?.35:1);

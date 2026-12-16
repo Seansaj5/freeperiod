@@ -1,12 +1,12 @@
 import * as T from '../../lib/three.module.min.js';
-import {obstacles} from './world/course.js';
+import {obstacles,LENGTH,bridgeStart,bridgeEnd} from './world/course.js';
 import {Batch} from './world/batch.js';
 import {fairground} from './world/festival.js';
 import {settlement} from './world/settlement.js';
 import {atmosphere} from './world/sky.js';
 import {landscape} from './world/land.js';
 import {flora,mesas,hazard,boat} from './world/props.js';
-export {sample,terrain,obstacles,LENGTH} from './world/course.js';
+export {sample,terrain,obstacles,LENGTH,checkpoints,split,bridgeStart,bridgeEnd} from './world/course.js';
 
 function randomFor(seed){
   return ()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
@@ -28,7 +28,7 @@ export function createWorld(scene,{mobile=false,quality=1}={}){
     const end=start+80;
     for(let s=start;s<end;s+=2){
       landscape(b,s,rand);
-      if(s<2050||s>=2220)flora(details,s,rand);
+      if(s<bridgeStart||s>=bridgeEnd)flora(details,s,rand);
       if(s%16===0)mesas(b,s,rand);
       fairground(chunk,details,s,rand);
       settlement(b,s,rand);
@@ -44,7 +44,7 @@ export function createWorld(scene,{mobile=false,quality=1}={}){
   function update(s,time){
     sky(s,time);
     const start=Math.floor((s-125)/80)*80;
-    for(let n=start;n<=Math.min(3200,s+330);n+=80)if(!blocks.has(n))build(n);
+    for(let n=start;n<=Math.min(LENGTH+225,s+330);n+=80)if(!blocks.has(n))build(n);
     for(const [n,{chunk,near}] of blocks){
       // Keep a bounded stretch in memory even after a complete run. Only the
       // textured signs own their material; the vertex-color material is shared.

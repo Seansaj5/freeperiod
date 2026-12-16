@@ -67,7 +67,21 @@ export function soundscape() {
     strike(f*4.14,f*4.14,v*.15,.15,t);
   }
   function play(name){
-    if(name==='land') hoof(1.2);
+    if(name==='off'||name==='mount') {
+      const up=name==='mount';
+      strike(up?370:710,up?740:355,.12,.2);
+      strike(540,0,.12,.25,0,true);
+    }
+    else if(name==='punch'||name==='dodge'||name==='toss') strike(name==='punch'?1100:570,0,.26,.25,0,true);
+    else if(name==='guard'){bell(1046,0,.095);strike(1080,0,.16,.16,0,true)}
+    else if(name==='shot'){strike(1150,380,.13,.16);strike(420,148,.16,.13)}
+    else if(name==='reload'||name==='ko'){bell(880,0,.12);bell(1318,.06,.1)}
+    else if(name==='down'||name==='hurt'){strike(188,36,.37,.41);strike(370,0,.37,.29,0,true)}
+    else if(name==='hit'){strike(193,67,.3,.19);strike(770,0,.34,.18,0,true)}
+    else if(name==='pop'){strike(155,35,.5,.56);strike(446,0,.6,.6,0,true);bell(988,.18,.084)}
+    else if(name==='burst'){strike(420,1100,.078,.61);strike(635,0,.36,.95,0,true)}
+    else if(name==='empty')strike(108,76,.22,.145);
+    else if(name==='land') hoof(1.2);
     else if(name==='jump') strike(760,0,.19,.41,0,true);
     else if(name==='Stumble') {
       strike(96,36,.41,.52);
@@ -86,7 +100,7 @@ export function soundscape() {
     const phase=p.phase/(2*Math.PI);
     if(v>3 && !p.jump && !muted){
       for(const [foot,level] of [[0,1],[.134,.6],[.35,.85],[.505,.44]]){
-        if(phase>=foot && (lastPhase<foot || phase<lastPhase)) hoof(level,p.s>=2050 && p.s<2220);
+        if(phase>=foot && (lastPhase<foot || phase<lastPhase)) hoof(level,p.s>=r.stage.bridgeStart && p.s<r.stage.bridgeEnd);
       }
     }
     lastPhase=phase;
