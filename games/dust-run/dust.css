@@ -25,7 +25,7 @@ h1{margin:.48em 0 .57em;font-size:1em;transform:rotate(-4deg)}
 .stage{display:inline-block;letter-spacing:.09em;font-size:1.46em;color:#fff3d1;background:#391c11ed;padding:.32em 1.28em .36em;clip-path:polygon(3% 0,100% 0,97% 49%,100% 100%,0 100%,3% 49%,0 0)}
 .stage b{font-weight:400;color:var(--gold)}
 .primary{position:relative;background:linear-gradient(#e15329,#bc3219);color:#fff5d8;border:solid .12em var(--ink);outline:.052em solid #ffe399;outline-offset:-.23em;border-radius:.21em;font-size:1.52em;min-width:10.1em;padding:.46em 1.36em .5em;margin:1.05em auto .55em;text-shadow:0 .08em #761f10;box-shadow:0 .17em 0 #511b0f,0 .26em .3em #36110760;line-height:1.25}
-#start{font-size:2.12em;margin-top:1.07em}
+:is(#start,#online){font-size:2.12em;margin-top:1.07em}
 #how,.text{font:400 1.36em Anton,sans-serif;letter-spacing:.12em;text-shadow:var(--drop);padding:.36em .74em;margin:auto}
 #how:before,#how:after{content:'★';font-size:.65em;color:var(--gold)}
 #stable{position:absolute;bottom:5%;left:72.4%;transform:translateX(-50%);display:flex;align-items:center;text-align:center;gap:1em;text-shadow:var(--drop);font-size:clamp(11px,min(1.24vw,2.08vh),24px)}
@@ -75,7 +75,7 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
 #warning:not(:empty){display:inline-block;background:#a3290bef;margin-top:.58em;padding:.35em 1em;border-radius:.2em;color:white;letter-spacing:.085em}
 @media(max-aspect-ratio:1/1){
  #mast{top:4%;left:50%;transform:translateX(-50%);width:min(72vw,31vh);font-size:min(1.71vw,.74vh)}
- #start{font-size:clamp(18px,3.9vw,24px);margin-top:.64em}
+ :is(#start,#online){font-size:clamp(18px,3.9vw,24px);margin-top:.64em}
  #how{font-size:clamp(13px,3.15vw,20px)}
  .eyebrow,.stage{font-size:clamp(11px,2.42vw,16px)}
  #stable{left:50%;bottom:3%;font-size:clamp(12px,2vh,20px)}
@@ -108,7 +108,7 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
  #stable{font-size:10px}
  #pb{font-size:10px;bottom:4px}
  #how,.stage,.eyebrow{font-size:clamp(10px,3vh,15px)}
- #start{font-size:clamp(14px,4.3vh,22px);margin-top:.77em}
+ :is(#start,#online){font-size:clamp(14px,4.3vh,22px);margin-top:.77em}
  #route{font-size:.8em}
  .keys{padding:.32em 0}
 }
@@ -145,7 +145,7 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
 #turn.left svg{transform:scaleX(-1)}
 #turn.alert{background:#95260fdf;padding:.4em .8em;border-radius:.2em}
 #hint{bottom:calc(var(--edge) + 4.5em)}
-.skill,#belt button,#fight button,#stick{background:#301810df;color:#fff3d1;border:1.5px solid #ffe7b891;box-shadow:0 2px 4px #29100b75;border-radius:.35em;font-size:.9em;text-shadow:var(--drop);padding:.63em .85em}
+.skill,#belt button,#fight button,#loadout button,#stick{background:#301810df;color:#fff3d1;border:1.5px solid #ffe7b891;box-shadow:0 2px 4px #29100b75;border-radius:.35em;font-size:.9em;text-shadow:var(--drop);padding:.63em .85em}
 #hud kbd{font-size:.78em;line-height:1.3;margin:0;box-shadow:none}
 .skill{position:absolute;right:var(--edge);bottom:var(--edge);height:3.25em;min-width:10.6em;gap:.4em}
 #boost{right:calc(var(--edge) + 11.2em);color:var(--gold);overflow:hidden;isolation:isolate}
@@ -163,8 +163,8 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
 #foes{margin-left:auto;font-weight:400}
 #life{height:100%;background:linear-gradient(#ff7955,#d43722);transform-origin:left}
 #earned{min-height:1.1em;color:var(--gold);letter-spacing:.09em;text-transform:uppercase;font-size:.84em}
-#belt,#fight{position:absolute;bottom:var(--edge);display:flex;gap:.33em}
-#belt{left:50%;transform:translateX(-50%)}
+#fight{position:absolute;bottom:var(--edge);display:flex;gap:.33em}
+
 #belt button{flex-direction:column;gap:.12em;min-width:6.5em;line-height:1.12;font-size:.74em;position:relative}
 #belt kbd{position:absolute;left:.4em;top:.4em}
 #belt span{display:block;color:#ffcf73;margin-top:.2em;font-size:.94em}
@@ -173,7 +173,6 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
 #fight{right:var(--edge)}
 #fight button{font-size:.81em;gap:.36em}
 #fight svg{display:none}
-#fight [data-input=attack]{background:#bb3618}
 #fight .cool{opacity:.62}
 #walk{font-size:.83em}
 #hud.flare:before{content:'';position:absolute;inset:0;box-shadow:inset 0 0 8vmin #ffe4717d}
@@ -194,9 +193,7 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
  #fight{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:.42em}
  #fight button{flex-direction:column;font-size:clamp(10px,2.12vmin,16px);height:calc(var(--pad)*.93);aspect-ratio:1;gap:.05em;border-radius:50%;padding:0}
  #fight svg{display:block;width:1.72em;height:1.72em}
- #fight [data-input=attack]{grid-column:2;grid-row:1/3;height:calc(var(--pad)*1.25)}
  #health{left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + 5.35em);width:min(34vw,19em);font-size:.86em}
- #belt button{min-width:6.1em;font-size:clamp(10px,2.05vmin,15px);padding:.43em .46em}
  #turn{font-size:1em}
 }
 @media(max-aspect-ratio:1/1){
@@ -207,8 +204,6 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
  #hud.foot #toggle{bottom:calc(var(--edge) + var(--pad)*1.98)}
  #hud #health{width:50vw;bottom:auto;top:calc(var(--edge) + 8.4em);font-size:1em}
  #hud.foot #callout{top:calc(var(--edge) + 13em)}
- #hud #belt{bottom:calc(var(--edge) + var(--pad)*2.89)}
- #hud #belt button{font-size:clamp(11px,2.7vw,16px);min-width:7.3em}
  #hud #fight{display:grid;grid-template-columns:1fr 1fr}
  #hud #fight button{font-size:11px}
  #hud #stick{width:calc(var(--pad) * 1.76)}
@@ -249,4 +244,95 @@ kbd{display:inline-block;padding:.18em .52em;border:1px solid #fff2ce88;border-r
  #help{width:min(82vw,66em);font-size:11px}
  #hud #gap{font-size:.7em}
  #hud #callout{top:25%}
+}
+
+/* Camp, race desk and gear selection. */
+#camp,[data-mode=camp] #overlay,[data-mode=online] #overlay{display:none}
+[data-mode=camp] #camp,[data-mode=gear] #equipment{display:block}
+[data-mode=camp] #shade{background:linear-gradient(transparent 68%,#32100677)}
+#campBrand,#campHelp,#title .home,#campTask{position:absolute;text-shadow:var(--drop)}
+#campBrand,#title .home{left:var(--edge);top:var(--edge)}
+#campBrand{width:clamp(124px,24vmin,275px);font:400 clamp(11px,1.52vmin,18px) Anton;text-transform:uppercase;letter-spacing:.17em;text-align:center;transform:rotate(-4deg);filter:drop-shadow(0 3px 4px #3e1d0e55)}
+#campBrand div{margin-top:.35em;white-space:nowrap;letter-spacing:.1em}
+#campHelp{right:calc(var(--edge) + 2.74em);top:var(--edge)}
+#campTask{left:50%;bottom:var(--edge);transform:translateX(-50%);text-align:center;white-space:nowrap;font-size:clamp(13px,2vmin,22px)}
+#desk{font-size:1.25em;margin:.65em auto 0;min-width:auto}
+#desk kbd{text-transform:none;letter-spacing:.02em;font-size:.67em}
+#online{background:linear-gradient(#267d7b,#095452);box-shadow:0 .17em #122825,0 .26em .3em #36110760;text-shadow:0 .08em #153836;margin-top:0}
+#start{margin-top:.82em}
+#mast{width:min(41vw,61vh);font-size:min(1vw,1.49vh)}
+#equipment{width:32em;font-size:clamp(13px,2.26vmin,22px)}
+#equipment h2{font-size:2em}
+#equipment p{font-size:1em;line-height:1.45;text-align:center}
+#belt{display:flex;gap:.55em;justify-content:space-between;margin:1.5em 0 1em}
+#belt button{flex:1;min-width:0;padding:1em .15em;font-size:1.12em;gap:.37em}
+#belt span{font:650 .82em Outfit,sans-serif;text-transform:none;letter-spacing:0}
+#belt svg{width:2.2em;height:2.2em}
+#belt kbd{font-size:.68em}
+#equipment .text{color:var(--gold)}
+#loadout{position:absolute;bottom:var(--edge);left:48%;transform:translateX(-50%);display:flex;gap:.4em}
+#loadout button{height:3.25em;min-width:7.2em}
+#loadout #attack{background:#aa351af0;border-color:#ffca61}
+#fight button{height:3.62em}
+#lock{position:absolute;transform:translate(-50%,-50%);color:white;text-align:center}
+#lock i{display:block;width:2em;height:2em;border:2px dashed #ffefbb;border-radius:50%;box-shadow:0 1px 4px #47160b,inset 0 1px 4px #49170b}
+#lock span{position:absolute;bottom:115%;left:50%;transform:translateX(-50%);font-size:.73em;text-transform:uppercase;white-space:nowrap;padding:.25em .63em;background:#8d2716de;border-radius:.27em}
+#stick{--pad:clamp(54px,13vmin,89px)}
+body:not([data-mode=camp]):not([data-mode=race].onFoot) #stick{display:none}
+[hidden]{display:none!important}
+@media(max-aspect-ratio:1/1){
+ #mast{width:min(63vw,28vh);font-size:min(1.53vw,.68vh)}
+ #start{margin-top:.55em}
+ #online,#start{font-size:clamp(16px,2.37vh,28px);margin-bottom:.44em}
+ #stable{font-size:clamp(11px,1.73vh,20px)}
+ #title .home{top:var(--edge)}
+ #equipment{padding:1.65em 1.3em 1em}
+ #belt kbd{display:none}
+ #belt button{font-size:1em}
+}
+@media(max-height:480px){
+ #equipment{font-size:12px;width:37em;padding:1em 1.55em}
+ #equipment h2{margin:.16em 0 .45em}
+ #belt{margin:.8em 0}
+ #belt button{padding:.65em .25em}
+ #equipment p{margin:.55em 0}
+ #campBrand{width:min(24vw,31vh)}
+ #campBrand div{display:none}
+}
+@media(pointer:coarse),(max-width:600px){
+ #campTask .touch{display:block}
+ #campTask{left:auto;right:var(--edge);transform:none;bottom:calc(var(--edge) + .5em)}
+ #desk{font-size:clamp(15px,3.45vmin,22px)}
+ #gear svg,#attack svg{width:1.45em;height:1.45em}
+ #loadout{left:50%;bottom:calc(var(--edge) + var(--pad)*1.32)}
+ #loadout button{font-size:clamp(11px,2.3vmin,18px);height:3.6em;min-width:6.4em;padding:.46em}
+ #hud #fight{grid-template-columns:repeat(2,1fr);gap:.38em}
+ #fight [data-input=kick]{grid-column:2;grid-row:1/3}
+ #hud.foot #loadout{bottom:var(--edge)}
+ #hud.foot #attack{height:4.4em}
+ #hud.foot #gear{height:4.4em}
+ #hud #fight button{height:var(--pad)}
+}
+@media(max-aspect-ratio:1/1) and (pointer:coarse),(max-width:600px) and (max-aspect-ratio:1/1){
+ #loadout{bottom:calc(var(--edge) + var(--pad)*2.16);left:auto;right:var(--edge);transform:none;gap:.4em}
+ #hud #speedState{bottom:calc(100% + .4em);left:-46%;transform:none;font-size:1em}
+ #hud #readout{bottom:calc(var(--edge) + var(--pad)*1.34)}
+ #hud.foot #loadout{bottom:calc(var(--edge) + var(--pad)*2.12);left:auto;right:var(--edge);transform:none}
+ #hud.foot #toggle{bottom:calc(var(--edge) + var(--pad)*2.12)}
+ #hud #fight button{height:calc(var(--pad)*.97)}
+ #hud #toggle,#hud #boost{padding:.28em .4em;gap:.23em}
+ #hud #readout{width:35vw}
+ #campTask{bottom:calc(var(--edge) + 2em)}
+ #campTask .touch{font-size:12px}
+ #hud #turn{top:calc(var(--edge) + 10.2em)}
+ #hud #callout{top:calc(var(--edge) + 12.45em)}
+}
+@media(min-aspect-ratio:101/100) and (max-width:850px) and (pointer:fine){
+ #loadout{left:44%}
+ #loadout button{font-size:.8em}
+ #fight button{padding:.4em .6em}
+}
+@media(pointer:coarse) and (min-aspect-ratio:101/100),(max-width:600px) and (min-aspect-ratio:101/100){
+ #hud:not(.foot) #loadout{left:calc(var(--edge) + 7.7em);transform:none;bottom:calc(var(--edge) + var(--pad)*1.37);font-size:clamp(11px,2.32vmin,17px)}
+ #hud:not(.foot) #loadout button{height:3.38em;font-size:1em}
 }

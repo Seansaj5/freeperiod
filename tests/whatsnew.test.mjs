@@ -75,6 +75,9 @@ test('public news, ticker and chat navigation skip archived games', async () => 
 });
 
 test('the opt-in Games sheet lists the latest release only and avoids obsolete rankings', () => {
+  const dust = W.latestUpdates.find(item => item.id === 'dust-run-posse');
+  assert.equal(dust.date, '2026-12-17');
+  assert.match(dust.text, /60 km.*friends or bots/);
   const release = W.WHATS_NEW.filter(item => item.date === '2026-12-15');
   assert.deepEqual(release.map(item => item.action || item.id), ['dust-run-launch', 'flight', 'rooms', 'themes', 'bp-combat']);
   assert.equal(release[0].href, 'play.html?g=dust-run');

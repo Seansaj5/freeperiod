@@ -20,7 +20,7 @@ export function controls(canvas,playing,onFoot,equip) {
   const codes={
     KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',
     KeyW:'up',ArrowUp:'up',ShiftLeft:'sprint',ShiftRight:'sprint',KeyS:'slow',ArrowDown:'slow',
-    Space:'jump',KeyE:'toggle',KeyF:'boost',KeyJ:'attack',KeyK:'dodge',KeyL:'guard',
+    Space:'jump',KeyE:'toggle',KeyF:'boost',KeyJ:'attack',KeyU:'kick',KeyK:'dodge',KeyL:'guard',
     Digit1:'1',Digit2:'2',Digit3:'3',
   };
   function tap(name){
@@ -40,7 +40,7 @@ export function controls(canvas,playing,onFoot,equip) {
   function bind(el,button){
     el.onpointerdown=e=>{
       if(!playing()) return;
-      const name=button||((onFoot() && e.pointerType==='mouse')?(e.button===2?'guard':'attack'):'');
+      const name=button||(((onFoot()||e.button===0) && e.pointerType==='mouse')?(e.button===2?'guard':'attack'):'');
       if(!name)return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
@@ -85,7 +85,7 @@ export function controls(canvas,playing,onFoot,equip) {
       toggle:taps.has('toggle'),steer:right,boost:taps.has('boost'),jump:taps.has('jump'),
       sprint:active.has('sprint')||active.has('up'),slow:active.has('slow'),
       right:x||right,forward:y||forward,slot,attack:slot===1&&attack,
-      guard:active.has('guard'),dodge:taps.has('dodge')||taps.has('jump'),
+      kick:taps.has('kick'),guard:active.has('guard'),dodge:taps.has('dodge')||taps.has('jump'),
       shot:slot===2&&attack,toss:slot===3&&taps.has('attack')
     };
     taps.clear();

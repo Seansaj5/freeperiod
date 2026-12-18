@@ -1,7 +1,7 @@
 import {ride} from './steering.js';
 
 // World coordinates and the distance on the stage map have separate scales.
-export const STAGE_KM=30;
+export const STAGE_KM=60;
 export const BOOST_TIME=2.85;
 export const BOUNTY_TIME=8;
 export const mounts = [
@@ -33,7 +33,7 @@ export function newRace(stage,mount=0) {
     id,s,lane,speed:0,side:0,phase:id*1.7,jump:0,air:0,cool:0,sprint:false,stun:0,
     obstacle:0,finished:0,lean:0,heading:stage.sample(s).yaw,penalty:1,offRoad:false,onFoot:false,
   }));
-  return {stage,mount:mounts[mount],riders,p:riders[0],place:5,elapsed:0,
+  return {stage,mount:mounts[mount],riders,broken:0,p:riders[0],place:5,elapsed:0,
     stamina:100,winded:false,draft:false,boost:0,clears:0,knocks:0,ground:1,
     charge:1,burst:0,bank:0,bounties:0,boosts:0,jumpBuffer:0,cue:'',cueTime:0,events:[]};
 }
@@ -69,7 +69,7 @@ export function remount(r) {
 
 function human(r,b,input,dt) {
   const m=r.mount;
-  r.ground=r.stage.terrain(b.s,b.lane);
+  r.ground=r.stage.terrain(b.s,b.lane,r.broken);
   r.draft=r.riders.some(a=>a.s>b.s+2 && a.s<b.s+24 && Math.abs(a.lane-b.lane)<2.2 && !a.finished);
   if(input.jump) r.jumpBuffer=.15;
   if(r.jumpBuffer>0 && b.cool<=0 && b.stun<=0) {
@@ -106,14 +106,18 @@ function human(r,b,input,dt) {
 function ai(r,b,dt,width) {
   const i=b.id, s=b.s;
   const wave=Math.sin(s*.024+i*3.4);
-  const targetLane=(grid[i][1]*.93+wave*1.55)*Math.min(1,(width-1)/7);
+  // Two riders take marked bypasses. A fallen gate sends them back to the main trail.
+  const fork=i%3===0 && r.stage.split(s+20,r.broken);
+  const branch=fork && !fork.closed && !fork.secret;
+  const targetLane=branch?fork.center:(grid[i][1]*.93+wave*1.55)*Math.min(1,(width-1)/7);
   let dx=(targetLane-b.lane)*1.5;
   for(const a of r.riders) {
     const gap=a.s-s, offset=b.lane-a.lane;
     if(a===b || gap< -2 || gap>10 || Math.abs(offset)>2.35) continue;
     dx+=Math.sign(offset || (i%2?1:-1))*(2.35-Math.abs(offset))*2.4;
   }
-  b.side+=(clamp(dx,-5.9,5.9)-b.side)*Math.min(1,dt*5);
+  const turn=branch || Math.abs(b.lane)>8 ? 12 : 5.9;
+  b.side+=(clamp(dx,-turn,turn)-b.side)*Math.min(1,dt*5);
   const obstacle=r.stage.obstacles[b.obstacle];
   if(obstacle && obstacle.s-s<.46*b.speed && b.cool<=0 &&
      (i*17 + b.obstacle*3)%13!==0 && Math.abs(obstacle.lane-b.lane)<obstacle.w*.5+1.6) {
@@ -129,7 +133,7 @@ function ai(r,b,dt,width) {
   const pace=clamp((r.p.s+145)/(r.elapsed+5),27,31.2);
   const gapAdjust=clamp((r.p.s-s)*.115,s>r.stage.LENGTH-540?-1.65:-3.5,5.5);
   const target=26+(pace-26)*.67-i*.49;
-  return (target+wave*1.75+(b.sprint?2.2:-1.15)+kick+gapAdjust+attack+(s<170?1.9:0))*r.stage.terrain(s,b.lane);
+  return (target+wave*1.75+(b.sprint?2.2:-1.15)+kick+gapAdjust+attack+(s<170?1.9:0))*r.stage.terrain(s,b.lane,r.broken);
 }
 
 export function advance(r,input,dt) {
@@ -139,7 +143,7 @@ export function advance(r,input,dt) {
   r.events.length=0;
   r.cueTime-=dt;
   for(const b of riders) {
-    if(b.finished) continue;
+    if(b.finished || b.remote) continue;
     if(b.onFoot) {
       b.speed=b.air=b.jump=b.cool=b.stun=b.side=b.lean=0;
       b.sprint=false;
@@ -162,6 +166,7 @@ export function advance(r,input,dt) {
       b.lane=clamp(b.lane+b.side*dt,.65-width,width-.65);
       b.lean=clamp(b.side/10,-1,1);
       b.s+=b.speed*dt;
+      b.lane=stage.routeLane(b.s,b.lane,r.broken);
     }
     b.phase=(b.phase+dt*Math.min(19,b.speed*.49+4.85))%(2*Math.PI);
     if(b.air>0) {
@@ -201,7 +206,7 @@ export function advance(r,input,dt) {
   // Push apart at the shoulder. Keep an open passing lane even on the bridge.
   for(let i=0;i<riders.length;i++) for(let j=0;j<i;j++) {
     const a=riders[i],b=riders[j],gap=Math.abs(a.s-b.s),dx=a.lane-b.lane;
-    if(gap>=2.4 || Math.abs(dx)>=1.4 || a.finished || b.finished || a.onFoot || b.onFoot || a.jump>1 || b.jump>1) continue;
+    if(a.remote || b.remote || gap>=2.4 || Math.abs(dx)>=1.4 || a.finished || b.finished || a.onFoot || b.onFoot || a.jump>1 || b.jump>1) continue;
     const push=Math.sign(dx || 1)*Math.min((1.4-Math.abs(dx))*.5,dt*3.7);
     a.lane+=push*(b===p?1.65:1);
     b.lane-=push*(b===p?.35:1);

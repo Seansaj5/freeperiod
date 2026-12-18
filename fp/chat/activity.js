@@ -10,6 +10,7 @@
 // With chat not set up both do nothing and load nothing else. Who sees what is decided by the database (accepted friends,
 // no blocks, each person's "Show friends what I'm playing" setting), never here.
 import { h } from '../ui.js';
+import { roomCode } from '../rooms/model.js?v=dust3';
 import { CHAT } from './config.js';
 
 export const HEARTBEAT_MS = 90000;   // set_activity while playing (rows count as "playing now" for 3 minutes)
@@ -25,9 +26,14 @@ export function cleanRoom(v) {
   return ROOM_RE.test(s) ? s : null;
 }
 
+// Legacy games accept the chat schema. Dust Run only issues four letters.
+export function activityRoom(id, value) {
+  return id === 'dust-run' ? roomCode(id, value) : cleanRoom(value);
+}
+
 /** The Join link: the game, plus the friend's room for games that can deep-join one (games.js `joins`). */
 export function joinHref(game, room) {
-  const r = game && game.joins ? cleanRoom(room) : null;
+  const r = game && game.joins ? activityRoom(game.id, room) : null;
   return 'play.html?g=' + encodeURIComponent(game.id) + (r ? '&room=' + r : '');
 }
 
@@ -66,7 +72,7 @@ export function friendsNowItems(rows, games) {
     const game = r && byId.get(r.game);
     if (!game || !r.profile || seen.has(r.user_id)) continue;
     seen.add(r.user_id);
-    const room = game.joins ? cleanRoom(r.room) : null;
+    const room = game.joins ? activityRoom(game.id, r.room) : null;
     out.push({ id: r.user_id, profile: r.profile, game, room, secs: Number(r.playing_secs) || 0, href: joinHref(game, room) });
   }
   return out;

@@ -1,6 +1,6 @@
 // A preview is local and opt-in via an exact Free Period link. It never
 // preflights a room, visits a URL, or uses media supplied by a sender.
-import { readInvite, roomInfo } from '../rooms/model.js';
+import { readInvite, roomInfo, nativeDustInvite } from '../rooms/model.js?v=dust3';
 import { readChallenge } from '../flight/engine.js';
 import { STAR_COUNT } from '../flight/status.js';
 
@@ -9,7 +9,10 @@ const dateLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numer
 export function gameLink(message, home, games) {
   if (message.deleted || message.failed || message.pending || message.reply_to != null ||
       message.attachments?.length || typeof message.body !== 'string') return null;
-  const href = message.body.trim();
+  const text = message.body.trim();
+  // Route a copied in-game link through the same confirmation as a hub invite.
+  const dust = nativeDustInvite(text, home);
+  const href = dust ? home + '#room=dust-run.' + dust.code : text;
   // home is the site's own canonical directory URL. Exact prefix plus a
   // fragment rules out userinfo, queries, arbitrary paths and lookalike hosts.
   if (!href.startsWith(home + '#') || href.length > home.length + 330) return null;

@@ -1,6 +1,9 @@
-// Native menus and server limits for the three games that accept room codes.
+// Native menus and server limits for the games that accept room codes.
 // Deliberately separate from the chat activity schema and its friend-only links.
+const DUST_URL = 'games/dust-run/?v=dust3';
 const rules = new Map([
+  ['dust-run', { pattern: /^[A-Za-z]{4}$/, format: '4 letters', size: 'Up to 4 riders',
+    menu: 'Multiplayer', tip: 'Walk to the Race Desk or press Enter, then choose your horse.' }],
   ['close-call', { pattern: /^[A-Za-z]{4}$/, format: '4 letters', size: 'Up to 8 drivers',
     menu: 'Multiplayer', tip: 'Pick a starting route before you create your room.' }],
   ['nova-party', { pattern: /^[A-Za-z]{4}$/, format: '4 letters', size: 'Up to 8 players',
@@ -10,7 +13,9 @@ const rules = new Map([
 ]);
 
 export function roomInfo(game) {
-  if (!game?.joins || !rules.has(game.id) || game.url !== 'games/' + game.id + '/') return null;
+  if (!game?.joins || !rules.has(game.id)) return null;
+  const expected = game.id === 'dust-run' ? DUST_URL : 'games/' + game.id + '/';
+  if (game.url !== expected) return null;
   return rules.get(game.id);
 }
 
@@ -31,8 +36,17 @@ export function inviteLink(game, value, page) {
   return code ? new URL('./#room=' + game.id + '.' + code, page).href : null;
 }
 
-// Pasted links are data only. Accept our share links and Brawl's existing
-// in-game copy button. Never follow a pasted URL or forward its parameters.
+// A copied Dust Run URL must use the same origin, directory and exact build.
+// Parse the code without visiting the room or carrying arbitrary parameters.
+export function nativeDustInvite(text, home) {
+  const prefix = home + DUST_URL + '&dust=';
+  if (!text.startsWith(prefix)) return null;
+  const code = text.slice(prefix.length);
+  return /^[A-Z]{4}$/.test(code) ? { id: 'dust-run', code } : null;
+}
+
+// Pasted links are data only. Accept launcher invitations and links copied
+// in supported games. Never follow a pasted URL or forward its parameters.
 export function pastedInvite(value, page) {
   const text = value.trim();
   if (text.startsWith('#')) return readInvite(text);
@@ -40,6 +54,8 @@ export function pastedInvite(value, page) {
     const url = new URL(text), home = new URL('./', page);
     if (url.origin !== home.origin || url.username || url.password) return null;
     if (!url.search && [home.pathname, home.pathname + 'index.html'].includes(url.pathname)) return readInvite(url.hash);
+    const dust = nativeDustInvite(text, home.href);
+    if (dust) return dust;
     if (url.pathname === home.pathname + 'games/brawl-period/' && !url.hash && /^\?join=[a-zA-Z0-9]{4,6}$/.test(url.search)) {
       return { id: 'brawl-period', code: roomCode('brawl-period', url.search.slice(6)) };
     }

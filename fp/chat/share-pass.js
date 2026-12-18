@@ -12,7 +12,7 @@ import { passFor, recipients, matching, bounded, sendPass } from './share-pass-m
 let styles;
 function loadStyles() {
   return styles ||= new Promise((resolve, reject) => {
-    const link = h('link', { rel: 'stylesheet', href: new URL('./share-pass.css', import.meta.url).href });
+    const link = h('link', { rel: 'stylesheet', href: new URL('./share-pass.css?v=dust3', import.meta.url).href });
     link.onload = resolve;
     link.onerror = () => { styles = null; link.remove(); reject(new Error('Message styles unavailable')); };
     document.head.append(link);

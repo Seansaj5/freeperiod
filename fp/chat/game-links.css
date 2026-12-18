@@ -19,6 +19,8 @@
   background: url('../../games/nova-party/icon.svg') center / 52px no-repeat,
     radial-gradient(circle 1px at 15px 8px, #9ebfff 60%, transparent) 0 0/23px 29px, #070a1c;
 }
+.cx-body .cx-game-link[data-art=dust-run] { --ink: #ffca83; }
+[data-art=dust-run] .cx-game-art { background-image: url('../../assets/dust-run-hero.jpg'); background-position: 73% center; }
 [data-art=flight] .cx-game-art { background: url('../launcher/plane.svg') center / 63% auto no-repeat, url('../launcher/sunset.svg') 75% center / cover; }
 .cx-game-title, .cx-game-stub { display: grid; align-content: center; gap: 6px; padding: 13px; }
 .cx-game-title strong { font-size: 17px; letter-spacing: -.025em; }

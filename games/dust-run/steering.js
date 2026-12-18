@@ -1,4 +1,4 @@
-import {sample,split} from './world/course.js';
+import {sample,split,routeLane,edgeWidth} from './world/course.js';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 export function angleError(s,heading){
@@ -27,7 +27,7 @@ export function ride(r,b,input,dt){
   // At the rail the rider must point back onto the trail. Turning works even
   // while stopped, and the camera hint tells the player which rein to pull.
   const outward=-Math.sin(angle)*Math.sign(b.lane);
-  b.blocked=Math.abs(b.lane)>=p.width-.77 && outward>(b.blocked?0:.055);
+  b.blocked=Math.abs(b.lane)>=edgeWidth(b.s,b.lane)-.77 && outward>(b.blocked?0:.055);
   if(b.blocked){
     b.speed=0;
     b.side=0;
@@ -38,10 +38,9 @@ export function ride(r,b,input,dt){
   const scale=clamp(1+b.lane*p.curvature,.76,1.32);
   const forward=Math.max(.31,Math.cos(angle))*b.speed/scale;
   b.s+=forward*dt;
-  const {width}=r.stage.sample(b.s);
-  const edge=width-.76;
+  const edge=edgeWidth(b.s,b.lane)-.76;
   const across=-Math.sin(angle)*b.speed;
-  const lane=clamp(b.lane+across*dt,-edge,edge);
+  const lane=routeLane(b.s,clamp(b.lane+across*dt,-edge,edge),r.broken);
   b.side=(lane-b.lane)/dt;
   b.lane=lane;
   const distance=edge-Math.abs(lane);
@@ -54,12 +53,14 @@ export function turnHint(r){
   const {p:b,stage}=r;
   if(b.blocked)return b.lane>0?'Left':'Right';
   const here=stage.sample(b.s,b.lane);
-  const look=clamp(b.speed*1.34,29,57), f=split(b.s), next=split(b.s+look);
-  const fast=f&&Math.abs(b.lane-f.center)<7.5;
-  const lane=fast&&next?next.center:0;
+  const f=split(b.s,r.broken);
+  const fast=f&&(!f.closed||b.s>f.start+28&&b.lane*f.side>10)&&b.lane*f.side>7.2&&Math.abs(b.lane-f.center)<8;
+  const look=fast?clamp(b.speed*.83,21,35):clamp(b.speed*1.34,29,57);
+  const next=fast&&split(b.s+look,r.broken);
+  const lane=next?next.center:0;
   const target=stage.sample(b.s+look,lane);
   const yaw=Math.atan2(here.x-target.x,here.z-target.z);
   const error=(b.heading??here.yaw)-yaw;
-  if(Math.abs(error)<(b.offRoad?.065:.125))return '';
+  if(Math.abs(error)<(fast?.04:b.offRoad?.065:.125))return '';
   return error>0?'Right':'Left';
 }

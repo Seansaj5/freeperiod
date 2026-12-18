@@ -1,9 +1,9 @@
 import {ground,biome} from './land.js';
-import {sample,roadWidth} from './course.js';
+import {sample,roadWidth,split,edgeWidth} from './course.js';
 
 const {cos,sin}=Math;
 
-function palm(b,h,rnd){
+export function palm(b,h,rnd){
   const lean=(rnd()-.5)*h*.38, a=lean/h;
   const trunk=[];
   for(let j=0;j<=8;j++)trunk.push([j/8,.98-.035*j,a*j*j/64*h/.29,0,j%2?1:.8]);
@@ -59,7 +59,7 @@ function oak(b,h,rnd){
 export function flora(b,s,rnd){
   const k=biome(s),side=s%4===0?-1:1;
   if(s<0&&side<0&&s>-12)return;
-  const width=roadWidth(s);
+  const width=edgeWidth(s,side);
   const x=side*(width+.96+rnd()*3.2);
   ground(b,s,x);
   const col=k===2?0xb56c35:k===3?0x537539:0x95a439;
@@ -82,7 +82,7 @@ export function flora(b,s,rnd){
     pine(ground(b,s+1,side*(width+8+rnd()*13)),9+12*rnd(),rnd);
   } else if(k===2){
     if(s%10<4)cactus(ground(b,s,side*(width+1.65+rnd()*1.41)),1.9+rnd()*2.5,rnd);
-  } else if(s<4090){
+  } else if(s<8230){
     if(s%14<4)oak(ground(b,s,side*(width+5+rnd()*10)),4+rnd()*6,rnd);
     if(s%20<4)cactus(ground(b,s,side*(width+3+rnd()*5)),2+rnd()*2,rnd);
   } else if(s%24<4)palm(ground(b,s,side*(width+3.9)),8.5+rnd()*3,rnd);
@@ -109,32 +109,75 @@ function stoneArch(b,s){
   }
 }
 
+// Tall islands hide the other line once committed. Each trail has its own
+// silhouette, from palm groves along the beach to the covered mine gallery.
+export function island(b,s,rnd){
+  const f=split(s);
+  if(!f||f.depth<.61)return;
+  const k=biome(s),x=(Math.abs(f.center)+3)/2;
+  b.at(s,x*f.side);
+  if(k===2){
+    const r=Math.min(x-10,2.2+rnd()*3.4);
+    b.rock(0,-1,0,r,6+rnd()*9,r*1.2,0xcc6239,7,rnd(),[
+      [0,1],[.37,.86],[.58,.66],[.66,.71,0,0,1,0xffaf60],[.93,.62],[1,.5]]);
+  }else if(k===0)palm(b,7+rnd()*4,rnd);
+  else if(k===3)pine(b,9+rnd()*7,rnd);
+  else if(s<8150)oak(b,5+rnd()*4,rnd);
+  else palm(b,8+rnd()*4,rnd);
+  if(f.name==='Lost Mine'&&f.depth===1){
+    b.at(s,f.center);
+    for(const side of [-1,1]){
+      b.box(6.22*side,3.58,0,.49,7.3,.66,0x773733);
+      b.box(5.12*side,5.92,0,.4,3.05,.4,0x793823,.8*side);
+      b.box(5.75*side,3.94,0,.56,.95,.52,0xffcd57);
+      for(const y of [3.5,4.38])b.box(5.75*side,y,0,.61,.13,.66,0x502331);
+    }
+    b.box(0,7.1,0,14.2,.56,.65,0x562532);
+    b.box(0,7.6,0,14.3,.46,5.11,0x9c5135);
+  }
+}
+
+// On hairpins the shoulder can turn back toward a mesa planted well outside
+// its own cross-section. Check each footprint against the nearby trail swept
+// by the rider and chase camera, including the full width of both branches.
+function clearsTrail(b,s,radius){
+  const [x,,z]=b.origin;
+  for(let i=s-240;i<=s+240;i+=8){
+    const p=sample(i);
+    const safe=radius+p.width+9;
+    if((p.x-x)**2+(p.z-z)**2<safe*safe)return false;
+  }
+  return true;
+}
+
 export function mesas(b,s,rnd){
   if(s===1728||s===2416)stoneArch(b,s);
   for(const side of [-1,1]){
-    if(side<0&&s<320)continue;
-    const canyon=s>=1470&&s<2650;
+    if(side<0&&s<410)continue;
+    const canyon=biome(s)===2;
     const high=s>=3020&&s<=3320;
     const r=12+rnd()*21;
     const h=(canyon?26:12)+rnd()*27;
-    const x=side*(roadWidth(s)+(canyon?12:high?65:35)+r+rnd()*17);
+    const x=side*(edgeWidth(s,side)+(canyon?12:high?65:35)+r+rnd()*17);
     ground(b,s,x);
     b.origin[1]=sample(s).y-13;
-    b.rock(0,0,0,r,h+12,r*1.12,canyon?0xde7447:0xd88b60,8,rnd(),[
+    const phase=rnd();
+    if(clearsTrail(b,s,r*1.3))b.rock(0,0,0,r,h+12,r*1.12,canyon?0xde7447:0xd88b60,8,phase,[
       [0,1.16],[.37,1,0,0,.85],[.46,.81,0,0,1.25],[.54,.78,0,0,.79],
       [.81,.68,.05,0,1],[.85,.64,.05,0,1.2,0xffb273],[.94,.59,.06,0,.81],
       [1,.55,.06,0,1.2,canyon?0xffbb6d:0xeec376]]);
     if(canyon){
       for(let n=0;n<3;n++){
         const w=3+rnd()*7;
-        ground(b,s+n*5,side*(roadWidth(s+n*5)+5+rnd()*3+w));
+        ground(b,s+n*5,side*(edgeWidth(s+n*5,side)+5+rnd()*3+w));
         b.rock(0,-3,0,w,5+rnd()*16,w*.94,0xe77843,6,rnd(),[[0,1.07],[.65,.84],[.92,.7],[1,.61]]);
       }
     }
     if(s%48===0){
       ground(b,s,side*(110+rnd()*68));
       b.origin[1]=sample(s).y-22;
-      b.rock(0,0,0,55,50+rnd()*74,61,0x946481,7,rnd(),[[0,1.5],[.64,.82],[1,.35,.2,0]]);
+      const height=50+rnd()*74,rotation=rnd();
+      if(clearsTrail(b,s,92))b.rock(0,0,0,55,height,61,0x946481,7,rotation,[[0,1.5],[.64,.82],[1,.35,.2,0]]);
     }
   }
 }

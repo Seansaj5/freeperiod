@@ -7,31 +7,36 @@
   <title>Dust Run • Free Period</title>
   <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/rye-Rye-Regular.ttf" as="font" crossorigin>
-  <link rel="stylesheet" href="dust.css?v=dust2">
+  <link rel="stylesheet" href="dust.css?v=crossing3">
+  <link rel="stylesheet" href="posse.css?v=crossing3">
   <script type="importmap">
     {
       "imports": {
-        "./action-view.js": "./action-view.js?v=dust2",
-        "./action.js": "./action.js?v=dust2",
-        "./audio.js": "./audio.js?v=dust2",
-        "./brand.js": "./brand.js?v=dust2",
-        "./controls.js": "./controls.js?v=dust2",
-        "./effects.js": "./effects.js?v=dust2",
-        "./race.js": "./race.js?v=dust2",
-        "./rider.js": "./rider.js?v=dust2",
-        "./steering.js": "./steering.js?v=dust2",
-        "./world.js": "./world.js?v=dust2",
-        "./world/batch.js": "./world/batch.js?v=dust2",
-        "./world/course.js": "./world/course.js?v=dust2",
-        "./world/festival.js": "./world/festival.js?v=dust2",
-        "./world/land.js": "./world/land.js?v=dust2",
-        "./world/props.js": "./world/props.js?v=dust2",
-        "./world/settlement.js": "./world/settlement.js?v=dust2",
-        "./world/sky.js": "./world/sky.js?v=dust2"
+        "./action-view.js": "./action-view.js?v=crossing3",
+        "./action.js": "./action.js?v=crossing3",
+        "./audio.js": "./audio.js?v=crossing3",
+        "./brand.js": "./brand.js?v=crossing3",
+        "./controls.js": "./controls.js?v=crossing3",
+        "./effects.js": "./effects.js?v=crossing3",
+        "./posse.js": "./posse.js?v=crossing3",
+        "./room.js": "./room.js?v=crossing3",
+        "./race.js": "./race.js?v=crossing3",
+        "./rider.js": "./rider.js?v=crossing3",
+        "./steering.js": "./steering.js?v=crossing3",
+        "./world.js": "./world.js?v=crossing3",
+        "./world/camp.js": "./world/camp.js?v=crossing3",
+        "./world/sabotage.js": "./world/sabotage.js?v=crossing3",
+        "./world/batch.js": "./world/batch.js?v=crossing3",
+        "./world/course.js": "./world/course.js?v=crossing3",
+        "./world/festival.js": "./world/festival.js?v=crossing3",
+        "./world/land.js": "./world/land.js?v=crossing3",
+        "./world/props.js": "./world/props.js?v=crossing3",
+        "./world/settlement.js": "./world/settlement.js?v=crossing3",
+        "./world/sky.js": "./world/sky.js?v=crossing3"
       }
     }
   </script>
-  <script type="module" src="game.js?v=dust2"></script>
+  <script type="module" src="game.js?v=crossing3"></script>
 </head>
 <body data-mode="loading">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -45,6 +50,8 @@
       <symbol id="leap" viewBox="0 0 24 24"><path d="M3 19C8-1 17 2 20 12m1-6v7l-7-2" stroke-width="2.7"/></symbol>
       <symbol id="spur" viewBox="0 0 24 24"><path d="M4 3l3 5 2-1 3 4 2-4 3 1 3-5c2 5 2 11-1 15-5 6-11 5-15 0C1 14 2 7 4 3z"/><path d="M7 13c0 6 10 6 10 0"/></symbol>
       <symbol id="fist" viewBox="0 0 24 24"><path d="M3 11V7a2 2 0 0 1 4 0V5a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v3h1a2 2 0 0 1 2 2v2l-5 5v2H7v-3l-4-5zM7 7v4m4-6v6m4-5v4m5 0h-6a2 2 0 0 0 0 4h2l-2 2"/></symbol>
+      <symbol id="six" viewBox="0 0 24 24"><path d="M3 6h17v5H10l-1 3-2 6H2l3-9H3zm8 5v4h3l2-4M8 6V4M19 6V4M21 7h1v3h-1"/><circle cx="9" cy="9" r="2" fill="currentColor"/></symbol>
+      <symbol id="boot" viewBox="0 0 24 24"><path d="M3 4h7v8l5 3h5l2 3v2H3v-6l1-3zM4 8h6M3 17h8l4 2"/></symbol>
       <symbol id="star" viewBox="0 0 24 24"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="currentColor"/></symbol>
       <symbol id="burst" viewBox="0 0 24 24"><path d="M3 17L13 7l5 5L8 22zM6 14l5 5m-1-9 5 5m0-7q0-6 5-4m-2 1 3-3m-1 4 2 1"/></symbol>
       <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2L3 5q0 13 9 17 9-4 9-17zM8 12l3 3 5-6"/></symbol>
@@ -52,12 +59,22 @@
   </svg>
   <canvas id="view" aria-label="Dust Run, a cross-country horse race"></canvas>
   <div id="shade"></div>
+  <section id="camp" aria-label="San Diego camp">
+    <div id="campBrand"><canvas id="campLogo" width="1320" height="765" aria-label="Dust Run"></canvas><div>San Diego &nbsp; ★ &nbsp; 1890</div></div>
+    <div id="campTask">
+      <div class="desktop"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk into the gold circle</div>
+      <div class="touch">Walk into the gold circle</div>
+      <button id="desk" class="primary"><svg><use href="#flag"/></svg>Race desk <kbd class="desktop">Enter</kbd></button>
+    </div>
+    <button class="round" id="campHelp" aria-label="How to play">?</button>
+  </section>
   <main id="title">
     <div id="mast">
       <div class="eyebrow"><i></i>California &nbsp; ★ &nbsp; 1890<i></i></div>
       <h1 aria-label="Dust Run"><canvas id="logo" width="1320" height="765"></canvas></h1>
-      <div class="stage"><b>Stage 01</b> &nbsp; San Diego &nbsp; · &nbsp; 30 km</div>
-      <button class="primary" id="start"><svg><use href="#flag"/></svg>Start race</button>
+      <div class="stage"><b>Stage 01</b> &nbsp; San Diego &nbsp; · &nbsp; 60 km</div>
+      <button class="primary" id="start"><svg><use href="#flag"/></svg>Race bots</button>
+      <button class="primary" id="online"><svg><use href="#spur"/></svg>Multiplayer</button>
       <button id="how">How to play</button>
     </div>
     <div id="stable">
@@ -66,11 +83,12 @@
       <button class="round" id="next" aria-label="Next horse"><svg><use href="#arrow"/></svg></button>
     </div>
     <div id="pb" hidden></div>
+    <button class="home round" aria-label="Back to camp"><svg class="flip"><use href="#arrow"/></svg></button>
   </main>
   <section id="hud" aria-label="Race">
-    <div id="place"><strong id="rank">5</strong><b id="suffix">th</b> / 8<div id="time">0:00.00</div></div>
+    <div id="place"><strong id="rank">5</strong><b id="suffix">th</b> / <span id="fieldSize">8</span><div id="time">0:00.00</div></div>
     <div id="route">
-      <div><span id="zone">San Diego Beach</span><span id="km">0.0 / 30 km</span></div>
+      <div><span id="zone">San Diego Beach</span><span id="km">0.0 / 60 km</span></div>
       <div class="progress"><div id="completed"></div><span id="leader"></span><span id="dot"></span><svg><use href="#flag"/></svg></div>
     </div>
     <div id="gap"></div>
@@ -87,19 +105,18 @@
     <button data-input="boost" id="boost" class="skill"><kbd>F</kbd><svg><use href="#bolt"/></svg><span>Boost</span><i></i></button>
     <div id="foot">
       <div id="health"><div>♥ <span id="hp"></span><b id="foes"></b></div><div class="stamina"><div id="life"></div></div><div id="earned"></div></div>
-      <div id="belt">
-        <button data-input="1"><kbd>1</kbd><svg><use href="#fist"/></svg><div>Fists <span id="combo"></span></div></button>
-        <button data-input="2"><kbd>2</kbd><svg><use href="#star"/></svg><div>Revolver <span id="ammo"></span></div></button>
-        <button data-input="3"><kbd>3</kbd><svg><use href="#burst"/></svg><div>Dynamite <span id="sticks"></span></div></button>
-      </div>
-      <div id="stick" class="touch"><div></div></div>
       <div id="fight">
         <button data-input="guard"><kbd>L</kbd><svg><use href="#shield"/></svg>Guard</button>
         <button data-input="dodge"><kbd>K</kbd><svg><use href="#leap"/></svg>Dodge</button>
-        <button data-input="attack"><kbd>J</kbd><svg><use href="#fist"/></svg><span>Punch</span></button>
+        <button data-input="kick"><kbd>U</kbd><svg><use href="#boot"/></svg>Kick</button>
       </div>
       <div class="desktop" id="walk"><kbd>WASD</kbd> Move</div>
     </div>
+    <div id="loadout">
+      <button id="gear" aria-label="Choose gear" aria-haspopup="dialog"><kbd>C</kbd><svg><use href="#fist"/></svg><span>Gear</span></button>
+      <button id="attack" data-input="attack"><kbd>J</kbd><svg><use href="#fist"/></svg><span>Punch</span></button>
+    </div>
+    <div id="lock" hidden><i></i><span></span></div>
     <div id="pad" class="touch">
       <button data-input="left" aria-label="Steer left"><svg class="flip"><use href="#arrow"/></svg></button>
       <button data-input="right" aria-label="Steer right"><svg><use href="#arrow"/></svg></button>
@@ -108,18 +125,30 @@
       <button data-input="sprint"><svg><use href="#bolt"/></svg>Sprint</button>
     </div>
   </section>
+  <div id="stick" class="touch"><div></div></div>
   <nav>
     <button class="round" id="sound" aria-label="Mute sound"><svg><use href="#volume"/></svg></button>
     <button class="round" id="pause" aria-label="Pause"><svg><use href="#pauseIcon"/></svg></button>
   </nav>
   <section id="overlay">
+    <article id="equipment" role="dialog" aria-labelledby="gearTitle">
+      <header>Stage 01 &nbsp; ★ &nbsp; Rider gear</header>
+      <h2 id="gearTitle">Choose gear</h2>
+      <div id="belt">
+        <button data-slot="1"><kbd>1</kbd><svg><use href="#fist"/></svg><div>Fists <span id="combo"></span></div></button>
+        <button data-slot="2"><kbd>2</kbd><svg><use href="#six"/></svg><div>Revolver <span id="ammo"></span></div></button>
+        <button data-slot="3"><kbd>3</kbd><svg><use href="#burst"/></svg><div>Dynamite <span id="sticks"></span></div></button>
+      </div>
+      <p>Use gear on horseback or on foot. Hit red targets to drop rocks or close a shortcut. Racers take no damage.</p>
+      <button class="text" id="holster">Back to race</button>
+    </article>
     <article id="help">
-      <header>Stage 01 &nbsp; ★ &nbsp; 30 km</header>
+      <header>Stage 01 &nbsp; ★ &nbsp; 60 km</header>
       <h2>How to play</h2>
       <div class="lessons">
         <section>
           <h3>On horseback</h3>
-          <p>Steer through each bend. Your horse keeps its heading when you let go. Follow the gold trails for extra speed.</p>
+          <p>Steer through each bend. Your horse holds its heading when you let go. All trails rejoin before the finish. Look for turquoise feathers.</p>
           <div class="desktop">
             <div class="keys"><span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></span> Steer</div>
             <div class="keys"><span><kbd>W</kbd> or <kbd>Shift</kbd></span> Sprint</div>
@@ -127,19 +156,19 @@
             <div class="keys"><span><kbd>F</kbd> / <kbd>E</kbd></span> Boost / Dismount</div>
           </div>
           <p class="touch">Hold the arrows to turn. Hold Sprint for speed, Ease to recover and tap Jump to clear obstacles.</p>
-          <p>Release sprint to recover stamina. Clean jumps and riding close behind rivals refill your boost faster.</p>
+          <p><b>Gear</b> &nbsp; Open with C or tap Gear. Use J, click or tap to fire or toss on horseback or on foot. Red targets drop rubble or close shortcuts. Racers take no damage.</p>
         </section>
         <section>
           <h3>On foot</h3>
           <p>Stop anywhere to face outlaws. Each knockout earns eight seconds of boost when you remount. The race keeps going.</p>
           <div class="desktop">
             <div class="keys"><span><kbd>WASD</kbd> / <kbd>E</kbd></span> Move / Ride</div>
-            <div class="keys"><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span> Change gear</div>
-            <div class="keys"><span><kbd>J</kbd> or click</span> Attack</div>
+            <div class="keys"><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span> Fists / Revolver / Dynamite</div>
+            <div class="keys"><span><kbd>J</kbd> / <kbd>U</kbd></span> Combo / Kick</div>
             <div class="keys"><span><kbd>K</kbd> / <kbd>L</kbd></span> Dodge / Guard</div>
           </div>
-          <p class="touch">Drag the stick to move. Tap a gear slot, then the red action button. Hold Guard or tap Dodge to defend.</p>
-          <p>Hold punch for a combo. You start with 18 revolver shots in sets of six and three dynamite tosses.</p>
+          <p class="touch">Drag the stick to move. Hold Punch for a combo, tap Kick for extra reach or Dodge to evade.</p>
+          <p>Chain a jab, hook and kick by holding Punch. Guard just before an outlaw strikes, then punch to counter.</p>
         </section>
       </div>
       <button class="primary" id="back">Got it</button>
@@ -150,7 +179,7 @@
       <button class="primary" id="resume">Resume</button>
       <button class="text" id="guide">How to play</button>
       <button class="text retry">Restart race</button>
-      <button class="text home">Main menu</button>
+      <button class="text home">Return to camp</button>
     </article>
     <article id="finish">
       <header>Stage 01 &nbsp; ★ &nbsp; Complete</header>
@@ -161,7 +190,7 @@
       <div class="keys"><span>Clean jumps</span><b id="clears"></b></div>
       <div class="keys"><span>Outlaws defeated</span><b id="kos"></b></div>
       <button class="primary retry">Race again</button>
-      <button class="text home">Main menu</button>
+      <button class="text home">Return to camp</button>
     </article>
     <article id="loading"><h2>Dust Run</h2><header>Rounding up the horses…</header></article>
     <article id="unsupported"><h2>Dust Run</h2><p id="failure">Please enable WebGL 2 and hardware acceleration in your browser to play.</p><button class="primary" onclick="location.reload()">Reload</button></article>

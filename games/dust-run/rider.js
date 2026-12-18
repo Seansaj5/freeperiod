@@ -161,12 +161,13 @@ export function createRider({coat=0xb85a30,hat=0xffc269,shirt=0x166d80,skin=0xd7
 
   const {human,rider,chest,face,ribbon,tassel,arms} =
     buildPerson({bone,box,cut},body,{hat,shirt,skin,hair,hero,seed,scarf})
+  const {star,pop}=handGear({bone,box},arms,true)
   const mesh=finish()
 
   const delta=new THREE.Vector3(), hand=new THREE.Vector3()
   const forward=new THREE.Vector3(0,0,1), inv=new THREE.Matrix4()
   let cheer=0, effort=0, translucent
-  function update(dt,{speed=0,phase=0,jump=0,lean=0,sprint=false,time=0,result=0,empty=false,opacity=1}={}) {
+  function update(dt,{speed=0,phase=0,jump=0,lean=0,sprint=false,time=0,result=0,empty=false,opacity=1,slot=1,move='',motion=0}={}) {
     const run=clamp(speed/6), idle=sin(time*2.1+seed), air=clamp(jump*1.48)
     cheer=lerp(cheer,result,clamp(dt*4))
     effort=lerp(effort,Number(sprint),clamp(dt*5))
@@ -213,7 +214,17 @@ export function createRider({coat=0xb85a30,hat=0xffc269,shirt=0x166d80,skin=0xd7
         -.244*lean+.215*sin(time*1.616)*(1-run),-.044*idle)
     ribbon.rotation.set(1.014-.475*run+.124*sin(time*6.5),-.797+.114*sin(phase)*stride,-.226)
     tassel.rotation.set(-.22+.196*sin(time*7.2)*run,-.139+.296*sin(time*6.6),.133*sin(time*7))
+    const armed=!empty && !result && slot>1
+    star.scale.setScalar(armed && slot===2 ? 1.23 : 0)
+    pop.scale.setScalar(armed && slot===3 ? 1.23 : 0)
     for(const {upper,lower,s} of arms) {
+      if(armed && s>0){
+        const toss=move==='toss' ? sin(motion*PI*2) : 0
+        const fire=move==='shot' ? sin(motion*PI) : 0
+        upper.rotation.set(1.34-chest.rotation.x+.42*fire+1.18*toss,-.5,.36)
+        lower.rotation.set(.97-.79*fire-.43*toss,0,-.18)
+        continue
+      }
       const wave=s>0?Math.max(0,cheer):0
       upper.rotation.set(.565+.451*run+.177*air+.056*stride*bob+wave*2.46,0,s*(.195-.086*run+.373*wave))
       lower.rotation.set(1.013+.078*run+.082*stride*pitch-.542*wave,0,-s*.38)
@@ -225,7 +236,7 @@ export function createRider({coat=0xb85a30,hat=0xffc269,shirt=0x166d80,skin=0xd7
       delta.set(.211*s,-.086,-.432)
       head.localToWorld(delta).applyMatrix4(inv)
       hand.set(0,-.319,0)
-      const grip = s>0 && cheer>.1 ? arms[0].lower : lower
+      const grip = s>0 && (cheer>.1 || armed) ? arms[0].lower : lower
       if(empty) hand.set(s*.182,.53,-.323)
       else grip.localToWorld(hand).applyMatrix4(inv)
       rein.position.copy(delta)
@@ -370,13 +381,11 @@ function buildPerson({bone,box,cut},body,{hat,shirt,skin,hair,hero,seed,scarf,on
   return {human,rider,chest,face,ribbon,tassel,arms,legs}
 }
 
-export function createFighter({hat=0xffc269,shirt=0x166d80,skin=0xd78b5c,hair=0x301d25,seed=0,scarf=0xe63c2e}={}){
-  const root=new THREE.Group(), kit=sculpt(root), {bone,box}=kit
-  const {rider,chest,face,ribbon,tassel,arms,legs}=buildPerson(kit,root,{hat,shirt,skin,hair,hero:!seed,seed,scarf,onFoot:true})
+function handGear({bone,box},arms,enabled){
   // Oversized, candy-colored arcade pickups with the rider's sunburst crest.
   const star=bone(arms[1].lower,0,-.36,-.145)
   const pop=bone(arms[1].lower,0,-.356,-.135)
-  if(!seed) {
+  if(enabled) {
     box(star,0x294362,0,-.068,0,.17,.433,.173,0,0,0,.036)
     box(star,0xffb437,0,-.283,0,.195,.088,.19,0,0,0,.032)
     box(star,0xff6132,0,-.32,0,.119,.038,.123)
@@ -389,6 +398,13 @@ export function createFighter({hat=0xffc269,shirt=0x166d80,skin=0xd78b5c,hair=0x
     box(pop,brass,0,-.227,0,.152,.044,.152,0,0,0,.024)
     box(pop,brass,0,-.301,0,.106,.106,.106,.65,.55,.35)
   }
+  return {star,pop}
+}
+
+export function createFighter({hat=0xffc269,shirt=0x166d80,skin=0xd78b5c,hair=0x301d25,seed=0,scarf=0xe63c2e}={}){
+  const root=new THREE.Group(), kit=sculpt(root), {bone,box}=kit
+  const {rider,chest,face,ribbon,tassel,arms,legs}=buildPerson(kit,root,{hat,shirt,skin,hair,hero:!seed,seed,scarf,onFoot:true})
+  const {star,pop}=handGear(kit,arms,!seed)
   const mesh=kit.finish()
   let phase=0
   function update(dt,{speed=0,time=0,slot=1,move='',motion=0,guard=false,charge=0,hurt=0,down=0,seat=0}={}){

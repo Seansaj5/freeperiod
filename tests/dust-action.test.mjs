@@ -6,9 +6,10 @@ import {createRider} from '../games/dust-run/rider.js';
 import {Scene} from '../lib/three.module.min.js';
 
 const dt=1/90;
-function encounter(s=64,lane=0,scene=null,player=null){
+function encounter(s=102,lane=0,scene=null,player=null){
   const p={s,lane,heading:stage.sample(s).yaw};
-  const {step,state,dispose}=createAction(scene,stage,{p},player);
+  const race={p,broken:0,riders:[p,{s:s+2,lane,hp:100,speed:22}]};
+  const {step,state,dispose,breakTarget}=createAction(scene,stage,race,player);
   const events=[];
   function run(ticks,input={}){
     for(let i=0;i<ticks;i++){
@@ -21,7 +22,7 @@ function encounter(s=64,lane=0,scene=null,player=null){
     run(35);
   }
   const count=name=>events.filter(e=>e===name).length;
-  return {run,toggle,p,state,events,count,dispose};
+  return {run,toggle,p,state,events,count,dispose,race,breakTarget};
 }
 
 test('Dismount and remount are continuous, grounded and stay inside the trail',()=>{
@@ -185,4 +186,57 @@ test('Crossing the chase camera fades only the loose horse and never leaves dupl
   assert.equal(scene.children.length,0);
   horse.dispose();
   peer.dispose();
+});
+
+test('Both gear slots break nearby scenery from the saddle and on foot, with no racer damage',()=>{
+  for(const foot of [true,false])for(const slot of [2,3]){
+    const {run,toggle,state,race,count,breakTarget}=encounter(20);
+    if(foot)toggle();
+    run(1,{slot,shot:slot===2,toss:slot===3});
+    if(slot===3){
+      assert.equal(race.broken,0);
+      run(48,{slot});
+    }
+    assert.equal(state.brokenId,0);
+    assert.equal(race.broken,1);
+    assert.equal(state.onFoot,foot);
+    assert.equal(state.ammo,slot===2?17:18);
+    assert.equal(state.sticks,slot===3?2:3);
+    assert.equal(count('ko'),0);
+    assert.ok(stage.terrain(85,0,race.broken)<1);
+    assert.deepEqual(race.riders[1],{s:22,lane:0,hp:100,speed:22});
+    run(1);
+    breakTarget(0,true);
+    breakTarget(32,true);
+    assert.equal(state.brokenId,null);
+    assert.equal(race.broken,1);
+  }
+});
+
+test('Racers cannot be selected as targets even when there is no bullseye',()=>{
+  const {run,race,count}=encounter(110);
+  run(1,{shot:true,slot:2});
+  run(1,{toss:true,slot:3});
+  run(90,{slot:3});
+  assert.equal(count('pop'),1);
+  assert.equal(count('shot'),1);
+  assert.equal(count('hit'),0);
+  assert.equal(race.broken,0);
+  assert.deepEqual(race.riders[1],{s:112,lane:0,hp:100,speed:22});
+});
+
+test('The dedicated kick and a timed guard counter work separately from the jab chain',()=>{
+  const {run,toggle,state}=encounter();
+  toggle();
+  run(1,{kick:true});
+  assert.equal(state.move,'kick');
+  assert.equal(state.combo,0);
+  for(let i=0;i<360&&!state.counter;i++){
+    run(1,{guard:state.opponents.some(a=>a.warning>0&&a.warning<.1)});
+  }
+  assert.ok(state.counter>0);
+  run(1,{attack:true});
+  assert.equal(state.counter,0);
+  run(10);
+  assert.equal(state.kos,1);
 });

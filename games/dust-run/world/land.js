@@ -1,4 +1,4 @@
-import {sample,smooth,roadWidth,bridgeStart,bridgeEnd,split} from './course.js';
+import {sample,smooth,edgeWidth,bridgeStart,bridgeEnd,split} from './course.js';
 
 const {sin,cos,abs}=Math;
 const roadColors=[0xe8ae69,0xd48a4a,0xd06b3f,0xbb753f,0xdc924e];
@@ -9,13 +9,18 @@ export function biome(s){
   if(s<1470)return 1;
   if(s<2650)return 2;
   if(s<bridgeStart)return 3;
+  if(s<4540)return 4;
+  if(s<5770)return 2;
+  if(s<6420)return 3;
+  if(s<6780)return 1;
+  if(s<7840)return 2;
   return 4;
 }
 
 function ridge(s,lane){
-  const r=Math.max(0,abs(lane)-roadWidth(s)-3.5);
+  const r=Math.max(0,abs(lane)-edgeWidth(s,lane)-3.5);
   let y=r*Math.max(.05,.25+.22*sin(.045*s+lane*.08)+.12*cos(.074*s-lane*.16));
-  if(lane<0) y=y*smooth(378,475,s)-smooth(0,6,-lane-roadWidth(s)-3.5)*(1-smooth(378,475,s))*2;
+  if(lane<0) y=y*smooth(378,475,s)-smooth(0,6,-lane-edgeWidth(s,lane)-3.5)*(1-smooth(378,475,s))*2;
   return y;
 }
 function point(s,x,y,l=1){
@@ -31,7 +36,7 @@ export function ground(batch,s,x){
 }
 
 function row(s,side){
-  const w=roadWidth(s), coast=side<0 && s<405;
+  const w=edgeWidth(s,side), coast=side<0 && s<405;
   const salt=sin(s*.42)*.24+sin(s*.12)*.21;
   const rim=w+salt;
   const dapple=.5+.25*sin(s*.43)+.25*cos(s*.19);
@@ -110,9 +115,9 @@ export function landscape(batch,s,rnd){
     // Broken striations in the sand and paired wagon ruts.
     for(let n=0;n<8;n++){
       const z=s+rnd()*1.84;
-      const x=side*(n<2?(n===0?2.8:6.6)+.41*sin(.077*s):rnd()*(roadWidth(s)+2.6));
+      const x=side*(n<2?(n===0?2.8:6.6)+.41*sin(.077*s):rnd()*(edgeWidth(s,side)+2.6));
       const w=.032+rnd()*.22,d=n<2?2.25:.07+rnd()*.65;
-      const paint=abs(x)>roadWidth(s)+.5?grass:road;
+      const paint=abs(x)>edgeWidth(s,side)+.5?grass:road;
       const sun=.62+.38*smooth(4,8,Math.min(abs(z-1724),abs(z-2412)));
       batch.face([point(z,x,.012),point(z+.04,x+w,.012),point(z+d,x+w*.37,.012),
         point(z+d*.83,x-.06,.012)],paint,sun*(n<2?.87:(rnd()>.45?1.24:.78)),true);
@@ -124,24 +129,24 @@ export function landscape(batch,s,rnd){
     const shadow=.62+.38*smooth(4,8,abs(s-2412));
     const quad=(u,v,w,x,col)=>batch.face([point(s,u,.028),point(s,v,.028),
       point(s+2,x,.028),point(s+2,w,.028)],col,shadow,true);
-    quad(a.center-5,a.center+5,b.center-5,b.center+5,0xf4a341);
-    for(const i of [-1,1])quad(a.center+i*5,a.center+i*4.72,b.center+i*5,b.center+i*4.72,0xffecad);
-    if(a.depth>.1&&b.depth>.1){
-      const u=a.side*5;
-      quad(u,a.center-u,u,b.center-u,grass);
-      // Loose grass and gravel break up the median. The rider is free to
-      // cross this rough strip and change routes at any point.
-      for(let i=0;i<4;i++){
-        const x=u+(a.center-2*u)*rnd(),z=s+rnd()*1.95;
+    const paint=a.secret?road:0xf4a341;
+    quad(a.center-6,a.center+6,b.center-6,b.center+6,paint);
+    for(const i of [-1,1])quad(a.center+i*6,a.center+i*5.64,b.center+i*6,b.center+i*5.64,a.secret?0x905235:0xffecad);
+    if(a.depth>.3&&b.depth>.3){
+      const u=a.side*9,v=a.side*6;
+      quad(u,a.center-v,u,b.center-v,grass);
+      const r=(a.center-v-u);
+      for(let i=0;i<2;i++){
+        const x=u+r*rnd(),z=s+rnd()*1.95;
         batch.at(z,x);
         batch.rock(0,.016,0,.36,.13+rnd()*.25,.28,k===1?0x989d45:0xd37643,4,rnd(),[[0,1],[1,.47]]);
         for(let j=-1;j<=1;j++)batch.face([[-.11,0,0],[.14,0,.1],[j*.56,.4+rnd()*.46,.21]],k===1?0x93ac43:0xebba51);
       }
     }
-    if(s%12===0)for(const dz of [0,.9]){
+    if((!a.secret||a.depth>.75)&&s%12===0)for(const dz of [0,.9]){
       const z=s+dz;
       for(const x of [-3,3])batch.face([[x,0],[0,1],[0,1.49],[x,.49]].map(([u,d])=>
-        point(z+d,(split(z+d)?.center??a.center)+u,.052)),0xffef9b,1,true);
+        point(z+d,(split(z+d)?.center??a.center)+u,.052)),a.secret?0x51e6c4:0xffef9b,1,true);
     }
   }
 }

@@ -9,14 +9,21 @@ and open [Games](http://127.0.0.1:8000/). There is no build step. Run `node --te
 with Node 24 to check the hub and game integrations. For a browser smoke test, open
 [What’s new](http://127.0.0.1:8000/#whats-new) or choose it in the Games footer. Try these features as a guest or sign in to test Messages.
 
-- [**Dust Run**](http://127.0.0.1:8000/play.html?g=dust-run) is a solo 3D horse race in `games/dust-run/`.
-  Choose Copper for balance, Ghost for speed or Domino for stamina. Race seven rivals from San Diego
-  Beach to the hilltop chapel on a 30 km course. Steer through bends with A/D or the arrow keys.
-  Hold W or Shift to sprint, press S to ease off, Space to jump and F to boost.
-  Press E to dismount or ride again. On foot, use WASD to move, 1–3 to change gear, J or click
-  to attack, K to dodge and L to guard. Defeat outlaws for extra boost time. The race keeps going
-  while you fight. On touchscreens, use the on-screen controls. Win to earn the Blue Ribbon trophy.
-  Records stay in this browser, separately for guests and each account.
+- [**Dust Run**](http://127.0.0.1:8000/play.html?g=dust-run) is a 3D horse race in `games/dust-run/`.
+  Walk to the gold circle at the Race Desk with WASD or press Enter. Pick Copper for balance,
+  Ghost for speed or Domino for stamina. Choose **Race bots** to race seven rivals offline,
+  or **Multiplayer** to host or join a room for up to four riders. Guests can play. Rooms use
+  the existing Free Period Supabase Realtime service and a four-letter code. Race state is
+  temporary and needs no database tables.
+  The 60 km route from San Diego Beach to the hilltop chapel has eight branches. Look for
+  turquoise feathers to find hidden trails. All routes rejoin before the finish.
+  Steer with A/D or the arrow keys. Hold W or Shift to sprint, press S to ease off,
+  Space to jump and F to boost. Use E to dismount or ride again. Press C to choose gear
+  and J or click to use it. Hit red targets to drop rocks or close a shortcut for the race.
+  Gear works on horseback and on foot. Racers take no damage from one another.
+  Fight outlaws on foot with J for strikes, U to kick, K to dodge and L to guard.
+  Defeat outlaws for extra boost time. On touchscreens, use the on-screen controls.
+  Win to earn the Blue Ribbon trophy. Records stay in this browser for each account or guest.
 - [**Paper Flight**](http://127.0.0.1:8000/play.html?g=paper-flight) opens in the game player.
   In **Endless**, steer through gates and see how far you can fly. Hold Space or press the screen
   to climb, release to dive and press P to pause. Catch six stars in a row to earn a shield.
@@ -28,7 +35,7 @@ with Node 24 to check the hub and game integrations. For a browser smoke test, o
   Choose **Race best** in the flight log to race a saved ghost from your seven most recent courses.
   Bests, streaks, colors, saved ghosts and trophy progress stay in this browser, with separate
   records for guests and each account.
-- **Play together** works with Close Call, Nova Party and Brawl Period. Choose **Host a room**, follow the
+- **Play together** works with Close Call, Nova Party, Brawl Period and Dust Run. Choose **Host a room**, follow the
   game’s steps, then choose **Invite** in the player. Test the invitation in a second browser window.
   The recipient confirms before entering the game. An invitation includes a room code anyone with the
   link can use while the room is open. The launcher clears the fragment and passes confirmed codes

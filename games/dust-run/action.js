@@ -41,7 +41,7 @@ export function createAction(scene,stage,race,playerRig){
   const state={
     onFoot:false,hp:100,ammo:18,clips:6,recharge:0,sticks:3,knock:0,guard:false,
     hits:0,kos:0,combo:0,foes:0,dodgeCD:0,nearest:Infinity,horseDistance:0,
-    cue:'',cueTime:0,events:[],opponents:[],slot:1,seat:0,time:0,
+    cue:'',cueTime:0,events:[],opponents:[],slot:1,seat:0,time:0,target:null,brokenId:null,counter:0,
   };
   const view=scene?actionView(scene,stage,playerRig):null;
   const camps=stage.checkpoints.map(s=>({s,crew:[]}));
@@ -56,7 +56,7 @@ export function createAction(scene,stage,race,playerRig){
   function bounds(a){
     a.s=clamp(a.s,0,stage.LENGTH-.15);
     const edge=stage.sample(a.s).width-.88;
-    a.lane=clamp(a.lane,-edge,edge);
+    a.lane=stage.routeLane(a.s,clamp(a.lane,-edge,edge),race.broken);
   }
   function move(a,ds,dx,dt){
     const d=Math.hypot(ds,dx);
@@ -207,7 +207,8 @@ export function createAction(scene,stage,race,playerRig){
     if(hero.guard){
       const perfect=parry>0;
       event('guard');
-      cue(perfect?'Parry!':'Guard');
+      if(perfect)state.counter=.92;
+      cue(perfect?'Parry · Strike now!':'Guard');
       a.stun=perfect?1.16:.36;
       a.hurt=1;
       shove(a,hero,perfect?11:4);
@@ -280,15 +281,37 @@ export function createAction(scene,stage,race,playerRig){
     move(a,z*factor,x*factor,dt);
   }
 
+  // Racers never enter either target list. A mounted rider can only hit scenery.
+  function bullseye(){
+    return stage.targets.find(t=>!(race.broken & (1<<t.id)) &&
+      t.s>p.s-2 && t.s<p.s+82 && distance(p,t)<83) || null;
+  }
+  function breakTarget(id,remote=false){
+    const t=stage.targets.find(t=>t.id===id);
+    if(!t || race.broken & (1<<id))return;
+    race.broken|=1<<id;
+    if(!remote) state.brokenId=id;
+    if(Math.abs(t.s-p.s)<130){
+      view?.burst(t,'pop');
+      cue(t.fork?'Shortcut closed!':'Rubble on the trail!',1.45);
+      if(!remote)event('hit');
+    }
+  }
   function startAttack(command){
-    const a=closest(command==='attack'?2.46:22,command!=='attack');
-    if(command==='attack'){
-      state.combo=state.combo%3+1;
+    const melee=command==='attack'||command==='kick';
+    const mark=!melee && bullseye();
+    const a=mark || (state.onFoot && closest(melee?2.9:22,!melee));
+    if(melee){
+      const kick=command==='kick';
+      state.combo=kick?0:state.combo%3+1;
       chain=1;
-      const index=state.combo-1;
-      wait=index===2?.48:.296;
+      const index=kick?2:state.combo-1;
+      const counter=state.counter>0;
+      state.counter=0;
+      wait=kick?.62:index===2?.48:.296;
       animate(hero,strikes[index],wait);
-      attack={delay:wait*.29,index};
+      attack={delay:wait*.29,index,counter};
+      cue(counter?'Counter!':['Jab','Hook','Kick'][index],wait);
       event('punch');
     } else if(command==='shot'){
       if(!state.ammo){cue('Empty');event('empty');wait=.51;return}
@@ -299,17 +322,18 @@ export function createAction(scene,stage,race,playerRig){
       wait=.28;
       animate(hero,'shot',wait);
       event('shot');
-      view?.trail(hero,a||{s:hero.s+16,lane:hero.lane});
-      if(a)damage(a,25,hero,'star');
+      view?.trail(hero,a||{s:hero.s+32,lane:hero.lane},state.onFoot);
+      if(mark)breakTarget(mark.id);
+      else if(a)damage(a,25,hero,'star');
     } else {
       if(!state.sticks){cue('No tosses left');event('empty');wait=.5;return}
       state.sticks--;
       wait=.68;
       animate(hero,'toss',wait);
       event('toss');
-      const end=a?copy(a):{s:hero.s+6,lane:hero.lane};
-      bounds(end);
-      pop={...end,start:copy(hero),time:0};
+      const end=a?copy(a):{s:hero.s+(state.onFoot?6:26),lane:hero.lane};
+      if(!mark)bounds(end);
+      pop={...end,start:copy(hero),time:0,mark,foot:state.onFoot};
     }
     if(a)face(hero,a,.04);
   }
@@ -317,7 +341,7 @@ export function createAction(scene,stage,race,playerRig){
     const slot=input.slot||1;
     if(slot!==state.slot)queued='';
     state.slot=slot;
-    const command=input.toss?'toss':input.shot?'shot':input.attack?'attack':'';
+    const command=input.kick?'kick':input.toss?'toss':input.shot?'shot':input.attack?'attack':'';
     if(!command)return;
     queued=command;
     buffer=seat ? .49 : command==='toss' ? .36 : .11;
@@ -325,8 +349,9 @@ export function createAction(scene,stage,race,playerRig){
   // Resolve a pending pop before the player's bounty is cashed on remount.
   function finishPop(){
     event('pop');
-    view?.burst(pop,'pop');
-    for(const a of state.opponents)if(distance(a,pop)<5.85)damage(a,70,pop,'pop');
+    if(pop.mark)breakTarget(pop.mark.id);
+    else view?.burst(pop,'pop');
+    if(pop.foot)for(const a of state.opponents)if(distance(a,pop)<5.85)damage(a,70,pop,'pop');
     pop=null;
   }
   function footInput(dt,input) {
@@ -352,8 +377,8 @@ export function createAction(scene,stage,race,playerRig){
     if(attack){
       attack.delay-=dt;
       if(attack.delay<=0){
-        const a=closest(2.46);
-        if(a)damage(a,powers[attack.index],hero,strikes[attack.index]);
+        const a=closest(attack.counter?3.7:attack.index===2?2.9:2.46);
+        if(a)damage(a,attack.counter?60:powers[attack.index],hero,strikes[attack.index]);
         attack=null;
       }
     }
@@ -389,6 +414,8 @@ export function createAction(scene,stage,race,playerRig){
   }
   function step(dt,input={}){
     state.events.length=0;
+    state.brokenId=null;
+    state.counter=tick(state.counter,dt);
     state.time+=dt;
     state.cueTime=tick(state.cueTime,dt);
     if(state.recharge){
@@ -426,7 +453,23 @@ export function createAction(scene,stage,race,playerRig){
       p.lane=hero.lane;
       p.heading=stage.sample(p.s).yaw+(state.onFoot?hero.angle:0);
       state.horseDistance=distance(hero,horse);
+    }else{
+      Object.assign(hero,copy(p));
+      updateActor(hero,dt);
+      queue(input);
+      wait=tick(wait,dt);
+      buffer=tick(buffer,dt);
+      if(!wait && buffer && (queued==='shot' || queued==='toss')){
+        startAttack(queued);
+        queued='';
+      }
+      if(input.attack || input.kick)cue('Dismount to fight');
     }
+    state.speed=hero.speed;
+    state.angle=hero.angle;
+    state.move=hero.move;
+    state.motion=hero.motion;
+    state.target=bullseye();
     if(pop){
       pop.time+=dt;
       if(pop.time>=.54)finishPop();
@@ -441,5 +484,5 @@ export function createAction(scene,stage,race,playerRig){
     for(const a of state.opponents)if(a.hp)state.foes++;
     view?.update(dt,state,hero,horse,pop);
   }
-  return {state,step,dispose(){view?.dispose()}};
+  return {state,step,breakTarget,dispose(){view?.dispose()}};
 }

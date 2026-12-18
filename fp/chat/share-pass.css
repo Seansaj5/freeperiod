@@ -40,6 +40,8 @@
 .sp-ticket[data-art=close-call] .sp-art { background-image: url('../../assets/close-call-hero.jpg'); background-position: 73% center; }
 .sp-ticket[data-art=brawl-period] .sp-art { background-image: url('../../assets/brawl-period-hero.jpg'); background-position: 58% center; }
 .sp-ticket[data-art=nova-party] .sp-art { background: url('../../games/nova-party/icon.svg') center / auto 75% no-repeat, radial-gradient(circle 1px at 14px 9px, #accaff 60%, transparent) 0 0/23px 31px, #080a20; }
+.sp-ticket[data-art=dust-run] { --ink: #ffca83; }
+.sp-ticket[data-art=dust-run] .sp-art { background-image: url('../../assets/dust-run-hero.jpg'); background-position: 73% center; }
 .sp-ticket[data-art=flight] .sp-art { background: url('../launcher/plane.svg') center / 65% auto no-repeat, url('../launcher/sunset.svg') 75% center / cover; }
 .sp-game, .sp-stub { display: grid; align-content: center; gap: 4px; padding: 16px 14px; line-height: 1.15; }
 .sp-ticket small { color: var(--ink); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }

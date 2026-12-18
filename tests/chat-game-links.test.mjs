@@ -8,6 +8,7 @@ const home = 'https://example.org/playground/';
 const games = ['close-call', 'brawl-period', 'nova-party'].map(id => ({
   id, title: id, joins: true, url: 'games/' + id + '/',
 }));
+games.push({ id: 'dust-run', title: 'Dust Run', url: 'games/dust-run/?v=dust3', joins: true });
 const card = (body, extra = {}) => gameLink({ body, ...extra }, home, games);
 
 test('plain standalone home links can become tickets, with no presence check or automatic join', () => {
@@ -49,4 +50,14 @@ test('race tickets use the decoded day and replay score, ignoring invalid checks
   assert.deepEqual(card(link), { href: link, title: 'Paper Flight', art: 'flight',
     action: 'Race ghost', label: 'Nov 9', value: run.score + '/' + STAR_COUNT });
   assert.equal(card(link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A')), null);
+});
+
+test('standalone Dust Run copies open a local confirmation ticket, never the game directly', () => {
+  const url = home + 'games/dust-run/?v=dust3&dust=MESA';
+  assert.deepEqual(card(url), card(home + '#room=dust-run.MESA'));
+  assert.equal(card(url).href, home + '#room=dust-run.MESA');
+  for (const bad of [url + '&x=1', url + '#extra', url.replace('dust3', 'dust2'),
+    url.replace('MESA', 'ME5A'), url.replace('example.org', 'other.example.org')]) {
+    assert.equal(card(bad), null);
+  }
 });

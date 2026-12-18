@@ -1,12 +1,12 @@
 import * as T from '../../../lib/three.module.min.js';
-import {sample,checkpoints,split,forks,bridgeStart,bridgeEnd,LENGTH} from './course.js';
+import {sample,checkpoints,split,forks,edgeWidth,bridgeStart,bridgeEnd,LENGTH} from './course.js';
 import {ground} from './land.js';
 
 const cream=0xffe9b3, ink=0x382036, gold=0xffc547, red=0xe33721, blue=0x188b96;
 const colors=[red,cream,blue,gold,0xe65538,0x294a65,0xa64152,0x339764];
 const {cos,sin,PI}=Math;
 
-function sign(group,b,y,w,h,words,base){
+export function sign(group,b,y,w,h,words,base){
   const canvas=document.createElement('canvas');
   canvas.width=1024; canvas.height=176;
   const c=canvas.getContext('2d');
@@ -36,9 +36,10 @@ function sign(group,b,y,w,h,words,base){
   plaque.position.fromArray(b.point(0,y,-.37));
   plaque.rotation.y=Math.atan2(b.sn,b.cs);
   group.add(plaque);
+  return plaque;
 }
 
-function flag(b,x,y,z,side,color){
+export function flag(b,x,y,z,side,color){
   const tip=x+side*1.54;
   b.box(x,y-.86,z,.074,2.58,.074,ink);
   b.box(x,y+.48,z,.15,.17,.16,gold);
@@ -47,7 +48,7 @@ function flag(b,x,y,z,side,color){
   b.face([[x,y+.074,z-.01],[x+side*.82,y-.13,z+.07],[x,y-.35,z-.01]],cream);
 }
 
-function bunting(b,w,y,z,n){
+export function bunting(b,w,y,z,n){
   for(let j=0;j<n;j++){
     const u=2*j/n-1,v=u+2/n;
     const a=y+1.5*u*u,d=y+1.5*v*v;
@@ -124,7 +125,7 @@ function fence(b,s,side,col){
 
 // Each camp has a distinct balloon, visible above the rim of the clearing.
 // Leave the full width of the clearing free for riders and people on foot.
-function balloon(b,x,y,col){
+export function balloon(b,x,y,col){
   const rings=[[0,1.6],[2,2.4],[5.7,5.5],[9.8,6.75],[13.4,5.93],[16.1,3.35],[16.9,.57]];
   for(let i=0;i<16;i++){
     const point=(n,j)=>{
@@ -144,7 +145,7 @@ function balloon(b,x,y,col){
 
 const shadeBrown=0x74382e;
 function outpost(group,b,s,n){
-  const col=[blue,red,0x6f527c][n];
+  const col=[blue,red,0x6f527c][n%3];
   b.at(s);
   balloon(b,n===1?33:-33,n===2?20:16,col);
   for(const side of [-1,1]){
@@ -165,7 +166,7 @@ function outpost(group,b,s,n){
   }
   bunting(b,30.8,9.33,0,48);
   b.box(0,9.15,0,14.25,2.55,.56,ink);
-  sign(group,b,9.15,14.08,2.36,'CAMP 0'+(n+1),['#086474','#bb3620','#654375'][n]);
+  sign(group,b,9.15,14.08,2.36,'CAMP 0'+(n+1),['#086474','#bb3620','#654375'][n%3]);
   for(const z of [-.26,.26])b.box(0,.023,z,60,.02,.17,cream);
   // Painted concentric bands pick out the meeting ground from any angle.
   for(const radius of [16,16.65,22]){
@@ -178,7 +179,7 @@ function outpost(group,b,s,n){
 }
 
 function bend(b,s,direction){
-  const width=sample(s).width;
+  const width=edgeWidth(s,-direction);
   b.at(s,-direction*(width+1.24),0,direction*.31);
   const wood=0x754638;
   for(const x of [-1.06,1.06])b.box(x,1.25,0,.16,2.72,.17,wood);
@@ -193,12 +194,12 @@ function bend(b,s,direction){
 export function fairground(group,b,s,rnd){
   const camp=checkpoints.indexOf(s);
   if(camp!==-1)outpost(group,b,s,camp);
-  if(s%22===0&&s>=126&&s<4300){
+  if(s%22===0&&s>=126&&s<LENGTH-100){
     const change=sample(s+12).yaw-sample(s-18).yaw;
     if(Math.abs(change)>(s<185?.11:.22))bend(b,s,-Math.sign(change));
   }
   if(s===16||s===LENGTH)gate(group,b,s,s===LENGTH);
-  if(forks.some(f=>f.start===s)){
+  if(forks.some(f=>f.start===s&&!f.secret)){
     const {side,center}=split(s);
     b.at(s,center);
     b.box(side*6.6,3.45,0,.26,7,.27,0x793323);
@@ -207,10 +208,20 @@ export function fairground(group,b,s,rnd){
     b.box(0,6.31,0,7.1,1.39,.55,ink);
     sign(group,b,6.31,6.98,1.24,'SHORTCUT','#b9341a');
   }
-  const festival=(s>=0&&s<=68)||(s>=4120&&s<=LENGTH+36);
+  // A pair of feather trail markers hints at the unadvertised passages.
+  for(const f of forks)if(f.secret&&(s===f.start-38||s===f.start)){
+    b.at(s,14.8*f.side);
+    b.box(0,1.32,0,.21,2.68,.21,shadeBrown);
+    const p=(x,y,z=0)=>[x*f.side,y,z];
+    b.face([p(0,2),p(-1.02,3.65),p(-.95,4.7),p(0,4.1),p(.36,3.22)],0x04b7b2);
+    b.face([p(0,2,-.03),p(-.95,4.7,-.03),p(0,4.1,-.03),p(.36,3.22,-.03)],0x046978);
+    b.box(-.4*f.side,3.15,-.08,.08,3,.08,cream,.32*f.side);
+    for(const y of [1,1.61])b.box(0,y,0,.3,.24,.32,gold);
+  }
+  const festival=(s>=0&&s<=68)||(s>=LENGTH-280&&s<=LENGTH+36);
   for(const side of [-1,1]){
     if(side<0&&s<16)continue;
-    const x=side*(sample(s).width+.77);
+    const x=side*(edgeWidth(s,side)+.77);
     if(s%4===0&&(festival || (s>=432&&s<=695) || (s>=3700&&s<=3990)))fence(b,s,side,festival?0xba4e28:0x965030);
     if(festival&&(s<55||s>=LENGTH-50||s%8===0)){
       fan(b,s+rnd()*.15,x+side*1.14,side,rnd);
@@ -223,7 +234,7 @@ export function fairground(group,b,s,rnd){
       flag(b,0,3.29,0,side,side===1?blue:red);
     }
   }
-  if([46,4140,4200,4280,4366,4428].includes(s)){
+  if([46,8940,9000,9080,9166,9228].includes(s)){
     b.at(s);
     const w=sample(s).width+.85;
     for(const side of [-1,1])b.box(side*w,4.5,0,.19,9,.18,0x653c34);

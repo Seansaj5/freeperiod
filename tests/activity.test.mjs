@@ -373,3 +373,13 @@ test('data: myShowActivity reads the own setting (missing row = off); updateProf
   prof = null;
   assert.equal(await data.myShowActivity(), false, 'no profile row: off');
 });
+
+test('Dust Run friend links keep the game build and only offer four-letter rooms', () => {
+  const game = { id: 'dust-run', title: 'Dust Run', joins: true, url: 'games/dust-run/?v=dust3' };
+  const rows = ['west', 'ABC1', 'OTHER'].map((room, user_id) => ({ room, user_id, game: game.id, profile: {} }));
+  const links = friendsNowItems(rows, [game]);
+  assert.deepEqual(links.map(item => item.room), ['WEST', null, null]);
+  assert.equal(links[0].href, 'play.html?g=dust-run&room=WEST');
+  assert.equal(links[1].href, 'play.html?g=dust-run');
+  assert.equal(withJoin(game.url, links[0].room), game.url + '&join=WEST');
+});

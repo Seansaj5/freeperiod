@@ -74,8 +74,11 @@ export function actionView(scene,stage,playerRig){
     const length=kind==='pop'?.64:kind==='win'?.57:.3;
     effects.push({...pos,kind,length,time:0});
   }
-  function trail(a,b){
-    effects.push({...ground(a),end:ground(b),kind:'trail',length:.17,time:0});
+  function trail(a,b,foot){
+    const start=ground(a),end=ground(b);
+    start.y+=foot?1.37:2.65;
+    end.y+=b.y??1.37;
+    effects.push({...start,end,kind:'trail',length:.17,time:0});
   }
   function particles(dt){
     for(let i=effects.length-1;i>=0;i--){
@@ -85,10 +88,10 @@ export function actionView(scene,stage,playerRig){
       const {x,y,z,kind}=e;
       if(kind==='trail'){
         const dest=e.end;
-        for(let j=0;j<12;j++){
-          const f=(j+1)/12;
+        for(let j=0;j<28;j++){
+          const f=(j+1)/28;
           const size=(1-t)*(.063+.046*(j%3));
-          boxes.add(x+(dest.x-x)*f,y+(dest.y-y)*f+1.37,z+(dest.z-z)*f,
+          boxes.add(x+(dest.x-x)*f,y+(dest.y-y)*f,z+(dest.z-z)*f,
             size,size*1.27,size,j%3===2?0xfff9a2:0xffa323,0,t*3,.785);
         }
         continue;
@@ -190,7 +193,7 @@ export function actionView(scene,stage,playerRig){
     if(pop){
       const t=pop.time/.54;
       const start=ground(pop.start),end=ground(pop);
-      const x=start.x+(end.x-start.x)*t,y=start.y+(end.y-start.y)*t+1.3*(1-t)+sin(PI*t)*2.68,z=start.z+(end.z-start.z)*t;
+      const x=start.x+(end.x-start.x)*t,y=start.y+(end.y-start.y)*t+(pop.foot?1.3:2.65)*(1-t)+sin(PI*t)*(pop.mark?4.8:2.68),z=start.z+(end.z-start.z)*t;
       boxes.add(x,y,z,.264,.585,.264,0xff3821,t*9,0,t*5);
       boxes.add(x,y,z,.28,.155,.28,0xfff5b0,t*9,0,t*5);
       rings.add(end.x,end.y+.092,end.z,1.1+t,1,1.1+t,0xff6227,end.pitch,end.yaw);

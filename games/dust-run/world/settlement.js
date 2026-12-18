@@ -1,5 +1,5 @@
 import {ground} from './land.js';
-import {roadWidth,LENGTH,bridgeStart,bridgeEnd} from './course.js';
+import {edgeWidth,LENGTH,bridgeStart,bridgeEnd} from './course.js';
 
 const {sin,cos,PI}=Math;
 const adobe=0xffdf9c,terra=0xda5128,shade=0x66333b,gold=0xffb635,dark=0x482338;
@@ -60,7 +60,7 @@ function mission(b){
 }
 
 function village(b,s,side,rnd){
-  const h=5.4+rnd()*5, x=side*(roadWidth(s)+7+rnd()*3);
+  const h=5.4+rnd()*5, x=side*(edgeWidth(s,side)+7+rnd()*3);
   const facade=[0xffcf86,0xe99254,0xffefad,0x6aa49a,0xe76c44][Math.floor(rnd()*5)];
   b.at(s,x,-1,-side*PI/2);
   b.box(0,h*.5,0,11.8,h,7.3,facade);
@@ -80,7 +80,7 @@ function village(b,s,side,rnd){
 }
 
 function ranch(b,s,side){
-  const x=side*(roadWidth(s)+18);
+  const x=side*(edgeWidth(s,side)+18);
   b.at(s,x,-2,-side*1.06);
   b.box(0,4,0,13,12,17,0xcf3e2a);
   b.box(0,10,-8.55,13.2,.44,.29,adobe);
@@ -100,7 +100,7 @@ function ranch(b,s,side){
 }
 
 function mill(b,s,side){
-  ground(b,s,side*(roadWidth(s)+10));
+  ground(b,s,side*(edgeWidth(s,side)+10));
   for(const sign of [-1,1])b.box(sign*1.46,6,0,.37,15,.46,shade,sign*.16);
   for(let j=0;j<5;j++){
     b.box(0,1.4+j*2.32,0,4.75-j*.66,.24,.32,shade);
@@ -143,14 +143,29 @@ function beacon(b){
 export function settlement(b,s,rnd){
   if(s===302)beacon(b);
   if(s===LENGTH+56)mission(b);
-  if(s>=4090&&s<=LENGTH+20&&s%14===0){
+  if(s>=LENGTH-310&&s<=LENGTH+20&&s%14===0){
     village(b,s,1,rnd);
     village(b,s+4,-1,rnd);
   }
-  if(s===536||s===3780)ranch(b,s,1);
-  if(s===748||s===3980)ranch(b,s,-1);
-  if(s===470||s===1148||s===3712)mill(b,s,-1);
-  if(s===684||s===1260||s===4012)mill(b,s,1);
+  if(s===536||s===3780||s===4652||s===6470||s===7876)ranch(b,s,1);
+  if(s===748||s===3980||s===5630||s===7982)ranch(b,s,-1);
+  if(s===470||s===1148||s===3712||s===6462||s===8240)mill(b,s,-1);
+  if(s===684||s===1260||s===4012||s===4982||s===7350)mill(b,s,1);
+  if(s>=7410&&s<7840&&s%22===0){
+    const side=s%44===0?1:-1,h=4.8+3*rnd();
+    b.at(s,side*(edgeWidth(s,side)+6),-.3,-side*PI/2);
+    const paint=[0x975037,0xbf7542,0x9b5733][Math.floor(rnd()*3)];
+    b.box(0,h/2,0,12,h,6,paint);
+    b.box(0,h-1,-3,12.6,3,.43,paint);
+    for(const y of [h+.56,h-1.65])b.box(0,y,-3.03,12.95,.26,.72,shade);
+    b.box(0,2.97,-4,12.2,.18,2.86,shade);
+    for(const d of [-1,1]){
+      b.box(d*3.8,1.8,-3.1,2.1,1.75,.22,dark);
+      b.box(d*3.8,1.8,-3.3,2.69,.38,.16,0xdd9051,d*.33);
+      b.box(d*5.7,1.52,-5.28,.18,3.08,.18,shade);
+    }
+    b.box(0,1.22,-3.07,2.16,2.55,.19,dark);
+  }
   if(s===bridgeStart){
     b.at((bridgeStart+bridgeEnd)/2,0,-23);
     b.box(0,0,0,360,1,240,0x37bbbe);

@@ -23,7 +23,7 @@ html:has(.fp-rooms[open]) { overflow: hidden; }
 .rm-head button:hover { color: var(--text); background: var(--panel-2); }
 .rm-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; padding: 0 var(--rm-pad) var(--rm-pad); }
 .fp-rooms p { margin: 0; color: var(--soft); font-size: 15px; line-height: 1.45; }
-.rm-games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px,1.8vw,12px); }
+.rm-games { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(6px,1.8vw,12px); }
 .fp-rooms .rm-card { text-align: left; min-width: 0; line-height: 1.2; border-radius: 12px; }
 .rm-art { position: relative; aspect-ratio: 1.8; overflow: hidden; border-radius: 11px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--line-2); }
 .rm-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -87,6 +87,10 @@ html:has(.fp-rooms[open]) { overflow: hidden; }
 .rm-stub strong { font: 800 clamp(22px,5vw,32px)/1.1 ui-monospace,monospace; color: var(--rm-light); letter-spacing: .08em; user-select: all; }
 .rm-stub i { height: 22px; width: 100%; margin-top: 12px; opacity: .7; background: repeating-linear-gradient(90deg,white 0 1px, transparent 1px 4px, white 4px 7px, transparent 7px 8px, white 8px 10px, transparent 10px 14px,white 14px 15px, transparent 15px 17px); }
 html[data-theme=minimal] .fp-rooms { background: var(--panel); }
+@media (max-width: 510px) {
+  .rm-games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rm-card .rm-art { aspect-ratio: 2.65; }
+}
 @media (max-width: 480px) {
   .rm-head { padding-top: 10px; padding-bottom: 10px; gap: 7px; }
   .rm-body { gap: 14px; }

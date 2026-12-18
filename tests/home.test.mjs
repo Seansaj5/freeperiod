@@ -69,17 +69,19 @@ test('Paper Flight is a solo shelf game that can be found by its joined name, st
   assert.equal(games.find(game => game.featured).id, 'close-call');
 });
 
-test('Dust Run is a searchable local solo race and can open as the preferred game', async () => {
+test('Dust Run is a searchable race with optional multiplayer and can open as the preferred game', async () => {
   const { openingGame } = await import('../fp/launcher/preferences.js');
   const window = {};
   Function('window', readFileSync(new URL('../games.js', import.meta.url), 'utf8'))(window);
   const games = window.GAMES;
   const race = games.find(game => game.id === 'dust-run');
-  assert.equal(race.url, 'games/dust-run/?v=dust2');
-  assert.ok(!race.joins && !race.saveKey && !race.status && !race.orientation);
+  assert.equal(race.url, 'games/dust-run/?v=dust3');
+  assert.equal(race.joins, true);
+  assert.ok(race.tags.includes('Multiplayer') && race.tags.includes('Solo'));
+  assert.ok(!race.saveKey && !race.status && !race.orientation);
   const meta = { favs: [race.id], recent: { [race.id]: 250 } };
   for (const scope of ['All games', 'Favorites', 'Recent']) {
-    for (const query of ['DustRun', 'dust-run', 'solo racing', 'horse race', 'western', 'San Diego', 'revolver', 'dynamite', 'outlaws']) {
+    for (const query of ['DustRun', 'dust-run', 'solo racing', 'horse race', 'western', 'San Diego', 'multiplayer horse', 'secret trails', 'revolver', 'dynamite', 'outlaws']) {
       assert.deepEqual(libraryGames(games, meta, scope, query), [race]);
     }
   }

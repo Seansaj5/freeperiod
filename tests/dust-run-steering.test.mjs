@@ -37,7 +37,7 @@ test('No steering stops the horse at the first bend. Countersteering restores fo
   assert.ok(!b.blocked && b.s>stopped+26 && b.speed>12);
 });
 
-test('The two fast trails are separated from the main path by rough ground',()=>{
+test('The fast trails are separated from the main path by rough ground',()=>{
   for(const {start,end,side} of stage.forks){
     const mid=(start+end)/2, {center,half}=stage.split(mid);
     assert.equal(Math.sign(center),side);
@@ -66,7 +66,7 @@ test('Camp clearings are flat, wide, straight, and clear of hurdles',()=>{
 test('Following the course cues handles a full-speed stage on a keyboard',()=>{
   const r=newRace(stage);
   let stopped=0,left=false,right=false;
-  for(let i=0;i<150/dt && r.p.s<stage.LENGTH;i++){
+  for(let i=0;i<270/dt && r.p.s<stage.LENGTH;i++){
     const steer=rein(turnHint(r));
     left||=steer<0;
     right||=steer>0;
@@ -77,4 +77,53 @@ test('Following the course cues handles a full-speed stage on a keyboard',()=>{
   assert.ok(left && right);
   assert.equal(stopped,0);
   assert.ok(r.p.s>=stage.LENGTH);
+});
+
+test('Every branch can be entered, followed on horseback and exited at its own merge',()=>{
+  assert.ok(stage.LENGTH>=9000);
+  assert.equal(stage.forks.length,8);
+  assert.equal(stage.forks.filter(f=>f.secret).length,3);
+  for(const f of stage.forks){
+    const r=newRace(stage),b=r.p;
+    b.s=f.start;
+    b.lane=stage.split(b.s).center;
+    b.heading=stage.sample(b.s).yaw;
+    let reached=false;
+    for(let i=0;i<42/dt&&b.s<f.end+50;i++){
+      b.speed=29;
+      ride(r,b,{steer:rein(turnHint(r))},dt);
+      if(b.s>f.start+120&&b.s<f.end-120){
+        reached=true;
+        assert.ok(Math.abs(b.lane-stage.split(b.s).center)<7,f.name);
+      }
+    }
+    assert.ok(reached&&b.s>=f.end+50&&Math.abs(b.lane)<15,f.name);
+  }
+});
+
+test('Each sabotage target changes just its own race and never removes the escape route',()=>{
+  assert.deepEqual(stage.targets.map(t=>t.id).sort((a,b)=>a-b),Array.from({length:16},(_,i)=>i));
+  for(const t of stage.targets){
+    const broken=1<<t.id;
+    if(t.fork){
+      const gate=stage.split(t.s,broken);
+      assert.ok(gate.closed&&!stage.split(t.s).closed);
+      assert.ok(Math.abs(stage.routeLane(t.s,gate.center,broken))<6);
+      assert.equal(stage.routeLane(t.s,0,broken),0);
+      const through=stage.split(t.s+6).center;
+      assert.equal(stage.routeLane(t.s+6,through,broken),through);
+      let lane=14*gate.side;
+      for(let s=gate.start;s<gate.start+120;s+=.5){
+        lane=stage.routeLane(s,lane+gate.side*.5,broken);
+      }
+      assert.ok(Math.abs(lane)<=9);
+      const mid=(gate.start+gate.end)/2,inside=stage.split(mid).center;
+      assert.equal(stage.routeLane(mid,inside,broken),inside);
+      assert.equal(stage.routeLane(gate.end+1,0,broken),0);
+    }else{
+      assert.ok(stage.terrain(t.s+7,0,broken)<1);
+      assert.equal(stage.terrain(t.s+7,-8*Math.sign(t.lane),broken),1);
+      assert.equal(stage.terrain(t.s+7,0),1);
+    }
+  }
 });

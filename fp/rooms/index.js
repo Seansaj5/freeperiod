@@ -2,12 +2,12 @@ import { h } from '../ui.js';
 import { icon } from '../icons.js';
 import * as session from '../session.js';
 import { trackKeyboard } from '../viewport.js';
-import { roomInfo, roomCode, readInvite, pastedInvite, inviteLink, playPath, rememberJoin } from './model.js';
+import { roomInfo, roomCode, readInvite, pastedInvite, inviteLink, playPath, rememberJoin } from './model.js?v=dust3';
 
 let styles, current, generation = 0;
 function loadStyles() {
   return styles ||= new Promise((resolve, reject) => {
-    const link = h('link', { rel: 'stylesheet', href: new URL('./rooms.css?v=pass1', import.meta.url).href });
+    const link = h('link', { rel: 'stylesheet', href: new URL('./rooms.css?v=dust3', import.meta.url).href });
     link.onload = resolve;
     link.onerror = () => { styles = null; link.remove(); reject(new Error('Room styles did not load')); };
     document.head.append(link);
@@ -222,7 +222,7 @@ function friendAction(href, note, dialog, signal) {
     message.setAttribute('aria-busy', 'true');
     label.textContent = 'Opening…';
     try {
-      const { openPass } = await import('../chat/share-pass.js?v=pf2');
+      const { openPass } = await import('../chat/share-pass.js?v=dust3');
       if (active()) await openPass({ href, returnFocus: message, signal });
     } catch {
       if (active()) note.textContent = 'Couldn’t open Messages. Try Copy invite.';

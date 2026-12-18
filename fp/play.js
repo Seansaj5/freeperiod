@@ -7,9 +7,9 @@ import { syncGame, watch } from './saves.js';
 import { touchRecent, addPlay, flush as flushMeta } from './meta.js';
 import { resolveGame } from './status.js';
 import { dailyCheckin } from './streak.js';
-import { startActivity, cleanRoom, withJoin, friendInRoom } from './chat/activity.js';
+import { startActivity, activityRoom, withJoin, friendInRoom } from './chat/activity.js';
 import { h } from './ui.js';
-import { roomCode, roomInfo, consumeJoin, inviteLink } from './rooms/model.js';
+import { roomCode, roomInfo, consumeJoin, inviteLink } from './rooms/model.js?v=dust3';
 import { hasFullscreenApi } from './viewport.js';
 import { armSfx, wireSfx } from './sfx.js';
 
@@ -21,7 +21,7 @@ const id = params.get('g');
 // ?join=<CODE> on their own URL and go straight into that room, but only when an accepted chat friend is in it right
 // now (friendInRoom); any other room link opens the game normally. Only the first load joins: Reload, F5 (the room
 // leaves the address once the game has loaded) and New tab open the game's menu.
-const joinRoom = cleanRoom(params.get('room'));
+const joinRoom = activityRoom(id, params.get('room'));
 const found = (window.GAMES || []).find((g) => g.id === id);
 const stage = $('stage');
 // Consume immediately, before save sync. A reload, another game, or *any*
@@ -87,7 +87,7 @@ async function run(rawGame) {
     const request = ++roomRequest;
     let panel;
     try {
-      rooms = await import('./rooms/index.js?v=pf2');
+      rooms = await import('./rooms/index.js?v=dust3');
       if (request !== roomRequest) return;
       panel = await (manual ? rooms.manualJoin(game, code) : rooms.shareRoom(game, code));
     } catch {
@@ -206,7 +206,7 @@ async function run(rawGame) {
       }
     } else if (d.type === 'fp:room') {
       reportRoom(d.room);
-      activity.setRoom(cleanRoom(d.room)); // the room code the game is in now (null = none)
+      activity.setRoom(activityRoom(id, d.room)); // the room code the game is in now (null = none)
     }
   });
   session.onChange(() => { if (helloSeen) postToken(); });

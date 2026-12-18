@@ -8,7 +8,7 @@ const dt=1/90;
 function ride(mount,delay) {
   const r=newRace(stage,mount);
   let sprint=true,steer=0;
-  for(let i=0;!r.p.finished && r.elapsed<210;i++){
+  for(let i=0;!r.p.finished && r.elapsed<420;i++){
     const {p,stamina}=r;
     if(stamina<=10) sprint=false;
     if(stamina>75 || p.s>stage.LENGTH-100) sprint=true;
@@ -21,7 +21,7 @@ function ride(mount,delay) {
     advance(r,{sprint,steer,jump,boost:p.speed>=20 && r.charge===1},dt);
   }
   assert.equal(r.p.s,stage.LENGTH);
-  assert.ok(r.p.finished>100 && r.p.finished<210);
+  assert.ok(r.p.finished>200 && r.p.finished<420);
   const time=r.p.finished;
   advance(r,{sprint:true,jump:true},dt);
   assert.equal(r.p.finished,time);
@@ -29,7 +29,7 @@ function ride(mount,delay) {
 }
 
 test('Dust Run course is continuous and every hurdle has a valid landing',()=>{
-  assert.equal(STAGE_KM,30);
+  assert.equal(STAGE_KM,60);
   let previous=stage.sample(-4);
   for(let s=-3;s<=stage.LENGTH+7;s++){
     const point=stage.sample(s);
@@ -92,4 +92,33 @@ test('The field races on during a fight. Banked time transfers once on remount',
   for(let i=0;i<90;i++) advance(r,{},dt);
   assert.ok(r.p.s>21 && r.burst<16);
   assert.equal(newRace(stage).bounties,0);
+});
+
+test('An online racer is neither steered by the bots nor pushed in a shoulder collision',()=>{
+  const r=newRace(stage);
+  const peer={...r.p,id:1,lane:.4,remote:true};
+  const initial={...peer};
+  r.riders=[r.p,peer];
+  for(let i=0;i<60;i++)advance(r,{},dt);
+  assert.deepEqual(peer,initial);
+  assert.equal(r.p.lane,0);
+  assert.ok(r.p.s>peer.s);
+});
+
+test('Bots can take a branch and avoid its closed entrance on the next run',()=>{
+  const first=stage.forks[0];
+  for(const closed of [false,true]){
+    const r=newRace(stage);
+    if(closed)r.broken|=1<<first.id;
+    const bot=r.riders[3];
+    let visited=false;
+    while(bot.s<first.end+35 && r.elapsed<40){
+      advance(r,{},dt);
+      const path=stage.split(bot.s,r.broken);
+      if(path && path.depth>.9 && Math.abs(path.center-bot.lane)<path.half)visited=true;
+    }
+    assert.ok(bot.s>first.end);
+    assert.equal(visited,!closed);
+    assert.equal(newRace(stage).broken,0);
+  }
 });
