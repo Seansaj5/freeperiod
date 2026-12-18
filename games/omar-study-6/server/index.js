@@ -17,14 +17,20 @@ getCity();   // build the city once at startup
 
 const rooms = new Map();
 let nextId = 1;
+// Signed-in players are checked with the accounts service (remembered for ten minutes); anyone else plays as a guest.
+const verified = new Map();
 async function verifyToken(token) {
   if (typeof token !== 'string' || token.length < 8 || token.length > 400) return null;
+  const hit = verified.get(token);
+  if (hit && Date.now() - hit.at < 600e3) return hit.user;
   try {
-    const r = await fetch(ACCOUNTS_API + '/api/fp/archive/identity', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(75000) });
+    const r = await fetch(ACCOUNTS_API + '/api/me', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(75000) });
     if (!r.ok) return null;
     const d = await r.json(), u = d && d.user;
     if (!u || typeof u.username !== 'string') return null;
     const user = { username: u.username.slice(0, 24), role: typeof u.role === 'string' ? u.role : 'player' };
+    if (verified.size > 2000) verified.clear();
+    verified.set(token, { user, at: Date.now() });
     return user;
   } catch { return null; }
 }
@@ -93,9 +99,8 @@ wss.on('connection', (ws) => {
     if (m.t === 'hello' && !me) {
       me = { pending: true };
       const user = m.token ? await verifyToken(m.token) : null;
-      if (!user || !['owner', 'admin'].includes(user.role)) return ws.close(1008, 'Archive access required');
       if (ws.readyState !== 1) return;
-      const own = user.role === 'owner';
+      const own = !!user && user.role === 'owner';      // owner tools go with the account's role, never with a name
       me = { id: nextId++, ws, name: user ? cleanName(user.username) : guestName(m.name), acct: user ? user.username : null, own };
       if (m.mode === 'join') {
         room = rooms.get(String(m.code || '').toUpperCase().slice(0, 4));

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Omar Study 6: people test</title>
+  <style>html, body { margin: 0; height: 100%; overflow: hidden; background: #8fa3b4; } canvas { display: block; width: 100%; height: 100%; } #i { position: fixed; left: 8px; top: 6px; font: 12px system-ui; color: #0d1420; }</style>
+  <script type="importmap">{ "imports": { "three": "../../../lib/three.module.min.js", "three/addons/": "../../../lib/addons/" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas><div id="i"></div>
+<script type="module">
+// A bench for looking at the people up close. Everything is set from the address:
+//   who=o0,o3,c5,r1n2 (o = player outfit, c = street person, r<role>n<n>)   st=idle|walk|jog|run|aim|cower|flee|fight|dead|swing|air
+//   w=weapon  t=seconds to play before the picture  live=1 keeps moving  yaw, pit, dist, ty = camera  p = aim pitch  mx, mz = move direction
+import * as THREE from 'three';
+import { makePerson, pose, setGun, lookFor, outfitLook, bodyStats, muzzleWorld } from '../js/people.js';
+import { PS } from '../../omar-study-6/shared/rules.js';
+const Q = new URLSearchParams(location.search), num = (k, d) => (Q.has(k) ? +Q.get(k) : d);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.setPixelRatio(num('dpr', 1)); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.02; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(Q.get('bg') ? +('0x' + Q.get('bg')) : 0x9fb6c9);
+scene.add(new THREE.HemisphereLight(0xbfd9ff, 0x8a8f80, 1.1));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.position.set(num('sx', -6), 12, num('sz', 8)); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: 0x8d9299 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(60, 60, 0x70757c, 0x80858c); grid.position.y = 0.002; scene.add(grid);
+const cam = new THREE.PerspectiveCamera(num('fov', 30), 1, 0.05, 200);
+const who = (Q.get('who') || 'o0,o1,o2,o3,o4,o5,o6,o7').split(','), gap = num('gap', 1.0), st = Q.get('st') || 'idle', w = num('w', 0);
+const lookOf = (id) => (id[0] === 'o' ? outfitLook(+id.slice(1)) : id[0] === 'c' ? lookFor(0, +id.slice(1)) : lookFor(+id.slice(1).split('n')[0], +id.split('n')[1]));
+const t0 = performance.now();
+const people = who.map((id, i) => { const A = lookOf(id), m = makePerson(A); m.g.position.set(-(i - (who.length - 1) / 2) * gap, 0, 0); m.g.rotation.y = num('ry', 0); m.seed = num('seed', 0.3 + i * 0.11) % 1; m.s.ph = num('ph', i * 0.13) % 1; m.t = i * 1.7; scene.add(m.g); return m; });
+const built = performance.now() - t0, stat = bodyStats(lookOf(who[0]));
+const ST = { idle: [PS.IDLE, 0], walk: [PS.WALK, 1.5], jog: [PS.WALK, 4.5], run: [PS.RUN, 5.4], sprint: [PS.WALK, 7.2], aim: [PS.AIM, 0], aimwalk: [PS.AIM, 2.7], cower: [PS.COWER, 0], flee: [PS.FLEE, 5.4], fight: [PS.FIGHT, 2], dead: [PS.DEAD, 0], swing: [PS.WALK, 0], air: [PS.WALK, 3], carry: [PS.WALK, 0] }[st] || [PS.IDLE, 0];
+const o = { air: st === 'air', vy: num('vy', 2), mx: num('mx', 0), mz: num('mz', 1) }, swT = num('sw', 0);
+let time = 0;
+const pre = num('pre', 0), stag = num('stag', 0), swn = Q.has('swstrip');
+function one(m, i, dt) { setGun(m, w); m.clock = (m.clock || 0) + dt; const on = m.clock >= pre; pose(m, on ? ST[0] : PS.WALK, dt, on ? ST[1] : 0, num('p', 0), st === 'swing' ? (swn ? (i + 0.5) / people.length : swT || (time * 2.2) % 1.3) : 0, o); }
+function step(dt) { time += dt; people.forEach((m, i) => one(m, i, dt)); }
+const T = num('t', 1); for (let k = 0; k < Math.round(T * 60); k++) step(1 / 60);
+if (stag) people.forEach((m, i) => { for (let k = 0; k < Math.round(i * stag * 60); k++) one(m, i, 1 / 60); });
+if (Q.has('strip')) { people.forEach((m, i) => { m.s.ph = (num('strip', 0) + i / people.length) % 1; }); step(1e-5); }
+function frame() {
+  const W = innerWidth, H = innerHeight; r.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
+  const yaw = (num('yaw', 0) * Math.PI) / 180, pit = (num('pit', 8) * Math.PI) / 180, d = num('dist', 6.5), ty = num('ty', 0.95), tx = num('tx', 0), tz = num('tz', 0);
+  cam.position.set(tx + Math.sin(yaw) * Math.cos(pit) * d, ty + Math.sin(pit) * d, tz + Math.cos(yaw) * Math.cos(pit) * d); cam.lookAt(tx, ty, tz);
+  r.render(scene, cam);
+}
+let last = performance.now();
+function loop(now) { if (Q.get('live')) { step(Math.min(0.05, (now - last) / 1000)); } last = now; frame(); requestAnimationFrame(loop); }
+frame(); requestAnimationFrame(loop);
+document.getElementById('i').textContent = Q.get('quiet') ? '' : `${st} · ${stat.tris} triangles · built ${who.length} in ${built.toFixed(0)} ms`;
+window.__dev = { people, scene, cam, r, step, muzzleWorld, THREE, info: () => ({ tris: stat.tris, verts: stat.verts, built, calls: r.info.render.calls }) };
+window.__ready = true;
+</script>
+</body>
+</html>

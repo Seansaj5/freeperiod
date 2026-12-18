@@ -84,4 +84,22 @@ window.GAMES = [
     accent: '#ffbd51', secondary: '#e8512c',
     added: '2026-12-15',
   },
+  {
+    id: 'omar-study-6',
+    title: 'Omar Study 6',
+    tagline: 'Port Omar is yours: take any car, outrun the cops, rob registers and pull four heists alone or with a crew of friends.',
+    url: 'games/omar-study-6/',
+    thumb: 'assets/omar-study-6.jpg',
+    hero: 'assets/omar-study-6-hero.jpg',
+    preview: 'assets/omar-study-6.webm',
+    previewMp4: 'assets/omar-study-6.mp4',
+    tags: ['3D', 'Multiplayer', 'Open World'],
+    keywords: 'open world city sandbox cars driving cops heists shops outfits crew port omar',
+    controls: 'WASD move or drive · F get in a car · click shoot · right-click aim · E use · Tab phone · M map',
+    accent: '#ffb53d', secondary: '#25a0e0',
+    orientation: 'landscape',      // third-person driving and shooting need the width
+    beta: true,
+    joins: true,
+    added: '2026-12-17',
+  },
 ];

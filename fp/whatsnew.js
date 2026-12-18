@@ -7,6 +7,9 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'os6-return', date: '2026-12-17', game: 'omar-study-6', title: 'Omar Study 6 is back',
+    text: 'Port Omar returns with new people, cars and city graphics. Play solo or online with a crew.',
+    href: 'play.html?g=omar-study-6' },
   { id: 'dust-run-posse', date: '2026-12-17', game: 'dust-run', title: 'Dust Run',
     text: 'Meet at the Race Desk for a 60 km race with friends or bots. Find hidden trails and hit red targets to close them.',
     href: 'play.html?g=dust-run' },

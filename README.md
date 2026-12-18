@@ -35,7 +35,7 @@ with Node 24 to check the hub and game integrations. For a browser smoke test, o
   Choose **Race best** in the flight log to race a saved ghost from your seven most recent courses.
   Bests, streaks, colors, saved ghosts and trophy progress stay in this browser, with separate
   records for guests and each account.
-- **Play together** works with Close Call, Nova Party, Brawl Period and Dust Run. Choose **Host a room**, follow the
+- **Play together** works with Close Call, Nova Party, Brawl Period, Dust Run and Omar Study 6. Choose **Host a room**, follow the
   game’s steps, then choose **Invite** in the player. Test the invitation in a second browser window.
   The recipient confirms before entering the game. An invitation includes a room code anyone with the
   link can use while the room is open. The launcher clears the fragment and passes confirmed codes
@@ -128,6 +128,17 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   `brawl-period` at https://brawl-period.seansaj.workers.dev): seat 0 hosts and runs the match, guests send their
   controller and draw the host's frames (`js/net.js`). Test against another server with `?server=<url>`.
   Headless checks: `window.__bp` (the app: `match`, `renderer`, `startMatch`).
+
+- **Omar Study 6** lives in `games/omar-study-6/`: an open city (Port Omar) with cars, cops, shops and four heists, solo or
+  online in cities of up to 12. The rules, city and heists are in `shared/` and run in the browser for solo games and on
+  the server (`server/`, Render service `freeperiod-omar`) for online ones; anyone can join, signed in or as a guest.
+  Everything on screen is built in code, with no model or texture files: people are one skinned mesh each (`js/body.js`
+  builds the body, face, hair and clothes; `js/people.js` poses them with leg and arm IK), cars are lofted bodies
+  (`js/carmodels.js`), street furniture is in `js/props.js`, and `js/scene.js` draws the city with shader-made surfaces
+  (building fronts, roads, sea, sky). Quality (Low / Medium / High) drops by itself if the frame rate stays low.
+  Test locally: `node games/omar-study-6/server/index.js` (port 8798) and open `games/omar-study-6/?server=ws://localhost:8798`.
+  Rule tests: `node --test games/omar-study-6/test/`. Headless checks: `?nolock` and `window.__os`.
+  `games/omar-study-6/dev/people.html` is a test bench for the people (`?who=o0,cop,swat&st=run&live=1`).
 
 Shared libraries for games go in `lib/` (Three.js r170 is there, plus the post-processing addons it needs for bloom in `lib/addons/`, mapped as `three/addons/`).
 

@@ -10,6 +10,8 @@ const rules = new Map([
     menu: '', tip: 'Set the fuse and lives in the lobby, then start the round.' }],
   ['brawl-period', { pattern: /^[A-Za-z0-9]{4,6}$/, format: '4–6 letters or digits', size: 'Up to 4 players',
     menu: 'Online', tip: 'Wait for everyone to join before starting the match.' }],
+  ['omar-study-6', { pattern: /^[A-Za-z]{4}$/, format: '4 letters', size: 'Up to 12 players',
+    menu: 'Play online', tip: 'Choose Private city. Your city code is on the phone (Tab).' }],
 ]);
 
 export function roomInfo(game) {

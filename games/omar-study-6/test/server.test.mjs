@@ -12,9 +12,9 @@ const users = new Map([
   ['Bearer player-token', { username: 'Taylor', role: 'player' }],
 ]);
 
-test('only archive staff can enter a room and only the owner receives owner tools', { timeout: 10000 }, async (t) => {
+test('anyone can enter a room, signed in or as a guest, and only the owner receives owner tools', { timeout: 10000 }, async (t) => {
   const api = http.createServer((req, res) => {
-    if (req.url !== '/api/fp/archive/identity') return res.writeHead(404).end();
+    if (req.url !== '/api/me') return res.writeHead(404).end();
     const user = users.get(req.headers.authorization);
     res.writeHead(user ? 200 : 401, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ user }));
@@ -50,8 +50,17 @@ test('only archive staff can enter a room and only the owner receives owner tool
   assert.ok(owner.code);
   assert.equal(owner.name, 'Morgan');
   assert.equal(owner.own, true);
-  for (const token of [undefined, 'invalid-token', 'player-token']) {
-    assert.deepEqual(await enter(token, owner.code), { status: 1008, reason: 'Archive access required' });
+  const player = await enter('player-token', owner.code);
+  assert.equal(player.t, 'welcome');
+  assert.equal(player.code, owner.code);
+  assert.equal(player.name, 'Taylor');
+  assert.equal(player.own, false);
+  // no sign-in, or one the accounts service rejects: a guest. A guest can't take an owner's name.
+  for (const token of [undefined, 'invalid-token']) {
+    const guest = await enter(token, owner.code);
+    assert.equal(guest.t, 'welcome');
+    assert.equal(guest.name, 'Player');
+    assert.equal(guest.own, false);
   }
   const admin = await enter('admin-token', owner.code);
   assert.equal(admin.t, 'welcome');
