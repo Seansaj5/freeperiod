@@ -292,7 +292,7 @@
 .tp-all .tp-short { display: none; }
 .tp-all:hover { background: var(--lime); color: #0a0f05; }
 .tp-all:hover .ic { transform: translateX(3px); }
-.tp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.tp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .tp-card {
   --accent: var(--lime);
   position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px 14px 12px; border-radius: 20px; overflow: hidden;

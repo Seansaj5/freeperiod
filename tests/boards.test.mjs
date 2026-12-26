@@ -18,12 +18,12 @@ async function load({ fetch = async () => json(200, {}) } = {}) {
 }
 const row = (pos, name, v, extra = {}) => ({ pos, name, role: 'player', v, ...extra });
 
-test('catalog: two tabs, every board once, weekly only on counters', async () => {
+test('catalog: three tabs, every board once, weekly only on counters', async () => {
   const B = await load();
-  assert.deepEqual(B.TABS.map((t) => t.id), ['close-call', 'free-period']);
-  assert.deepEqual(B.BOARDS.map((b) => b.id), ['cc-combo', 'cc-points', 'cc-cars', 'fp-best-streak', 'fp-streak', 'fp-play']);
+  assert.deepEqual(B.TABS.map((t) => t.id), ['close-call', 'paper-flight', 'free-period']);
+  assert.deepEqual(B.BOARDS.map((b) => b.id), ['cc-combo', 'cc-points', 'cc-cars', 'pf-distance', 'fp-best-streak', 'fp-streak', 'fp-play']);
   assert.deepEqual(B.BOARDS.filter((b) => b.weekly).map((b) => b.id), ['cc-points', 'fp-play']);
-  assert.deepEqual(B.HOME_BOARDS, ['cc-combo', 'fp-best-streak']);
+  assert.deepEqual(B.HOME_BOARDS, ['cc-combo', 'pf-distance', 'fp-best-streak']);
   for (const b of B.BOARDS) { assert.equal(B.tabById(b.tab).boards.includes(b), true); assert.ok(b.label && b.short && b.empty); }
 });
 

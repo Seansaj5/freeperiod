@@ -1,5 +1,5 @@
 // Free Period leaderboards: what the hub shows (tabs, boards, labels, number formats) and the pure helpers shared by the full page
-// (fp/leaderboards.js) and the home page's Top players card (fp/top-players.js). The Bing Ball server works out every board
+// (fp/leaderboards.js) and the home page's Top players card (fp/top-players.js). Paper Flight uses its own Worker. The other boards use Bing Ball
 // (its server/fpboards.js: GET /api/fp/leaderboard?board=<id>, GET /api/fp/leaderboards); nothing here decides a rank.
 // No DOM in this file: it is unit-tested in node (tests/boards.test.mjs).
 import { call } from './api.js';
@@ -17,6 +17,9 @@ export const TABS = Object.freeze([
     { id: 'cc-combo', label: 'Best combo', short: 'Combo', kind: 'points', unit: 'pts', empty: 'Bank a combo to take the first spot.' },
     { id: 'cc-points', label: 'Career points', short: 'Points', kind: 'points', unit: 'pts', weekly: true, empty: 'Bank a combo to get on the board.' },
     { id: 'cc-cars', label: 'Garage', short: 'Cars', kind: 'count', unit: 'cars', one: 'car', empty: 'Save your garage to get on the board.' },
+  ] },
+  { id: 'paper-flight', title: 'Paper Flight', game: 'paper-flight', accent: '#ffcf52', boards: [
+    { id: 'pf-distance', label: 'Longest flight', short: 'Distance', kind: 'count', unit: 'm', empty: 'Sign in and finish an Endless flight to take the first spot.' },
   ] },
   { id: 'free-period', title: 'Free Period', game: null, accent: '#3de0ff', boards: [
     { id: 'fp-best-streak', label: 'Best streak', short: 'Best streak', kind: 'count', unit: 'days', one: 'day', empty: 'Visit two days in a row to start a streak.' },
@@ -176,7 +179,9 @@ export async function fetchBoard(boardId, { window = 'all', names = null, force 
   let path = '/api/fp/leaderboard?board=' + encodeURIComponent(boardId);
   if (window === 'week') path += '&window=week';
   if (names && names.length) path += '&names=' + encodeURIComponent(names.slice(0, 100).join(','));
-  const d = cleanBoard(await call(path, { auth: true, timeout }));
+  const d = cleanBoard(boardId === 'pf-distance'
+    ? await (await import('./flight/board.js')).flightBoard(names, timeout)
+    : await call(path, { auth: true, timeout }));
   cache.set(key, { t: Date.now(), d });
   return d;
 }

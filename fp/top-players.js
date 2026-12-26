@@ -3,7 +3,8 @@
 // with skeletons and says so, then tries again; it never shows an error.
 import * as session from './session.js';
 import { h } from './ui.js';
-import { TABS, HOME_BOARDS, boardById, formatValue, fetchSummary, boardLink } from './boards.js';
+import { cleanBoard, TABS, HOME_BOARDS, boardById, formatValue, fetchSummary, boardLink } from './boards.js?v=flight1';
+import { flightBoard } from './flight/board.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function svg(paths, cls, vb = '0 0 24 24') {
@@ -87,7 +88,8 @@ export function mountTopPlayers(root, { games = [] } = {}) {
     if (!last) skeleton(false);
     slow = setTimeout(() => { if (my === seq && !last) skeleton(true); }, 6000);
     try {
-      const sum = await fetchSummary();
+      const [sum, flight] = await Promise.all([fetchSummary(), flightBoard(null, 5000).catch(() => null)]);
+      if (flight) sum['pf-distance'] = cleanBoard(flight);
       clearTimeout(slow);
       if (my !== seq) return;
       last = sum; lastAt = Date.now(); draw(sum);

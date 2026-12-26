@@ -5,7 +5,9 @@ import { getEffects, getSounds, onPrefs } from '../theme.js';
 import { flightDay, flightLog, flightStatus, flightProgress, flightPaint, savePaint, saveFlight, saveEndless, endlessBest, STAR_COUNT } from './status.js';
 import { HZ, TICKS, course, newFlight, advance, readChallenge, bestChallenge, challengeHash } from './engine.js';
 import { renderer, liveries, planeSprite } from './art.js?v=pf2';
-import { newEndless, soar, distance, SHIELD_CHAIN } from './endless.js';
+import { seededFlight } from './replay.js';
+import { flightRequest } from './board.js';
+import { soar, distance, SHIELD_CHAIN } from './endless.js';
 
 const home = new URL('../../', import.meta.url).href;
 let dispose;
@@ -96,6 +98,7 @@ function mount(hash, personal) {
     else if (picker && picker.session !== getToken()) dismissPicker();
   });
   const unprefs = onPrefs(preferences);
+  let seed, inputs, syncNote;
   let mode = 'ready', run, ghost, result, pointer = null, space = false;
   let art, bounds, frame, last = 0, elapsed = 0, drift = 0;
   let soundOn = false, audio, fx = false;
@@ -181,7 +184,11 @@ function mount(hash, personal) {
       elapsed += dt * HZ / 1000;
       while (elapsed >= 1 && (endless ? !run.crashed : run.tick < TICKS)) {
         const before = run.score;
-        if (endless) soar(run, space || pointer !== null);
+        if (endless) {
+          const held = space || pointer !== null;
+          if (owner && inputs.length <= 216000) inputs += held ? '1' : '0';
+          soar(run, held);
+        }
         else advance(run, space || pointer !== null);
         if (ghost) advance(ghost, ghostInput[ghost.tick]);
         if (run.score > before) note(run.combo - 1);
@@ -193,6 +200,10 @@ function mount(hash, personal) {
       if ((run.crashed || (!endless && run.tick === TICKS)) && owner !== userKey()) return openRoute(hash);
       if (run.crashed) {
         result = saveEndless(distance(run), run.score);
+        const status = syncNote = h('p', { role: 'status' }, owner ? 'Updating leaderboard…' : 'Sign in to rank your next flight.');
+        if (owner) flightRequest('score', { seed, inputs }).then(() => {
+          status.textContent = 'Flight submitted · Longest flight counts';
+        }).catch(() => { status.textContent = 'Couldn’t submit this flight to the leaderboard.'; });
         route.replaceChildren(icon('trophy'), 'Best ' + result.best + ' m');
         note(0);
         if (!fx) return finish();
@@ -290,7 +301,12 @@ function mount(hash, personal) {
 
   function startFlight() {
     syncDay();
-    run = endless ? newEndless() : newFlight(course(day));
+    if (endless) {
+      seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      inputs = '';
+      syncNote = null;
+    }
+    run = endless ? seededFlight(seed) : newFlight(course(day));
     ghost = challenge ? newFlight(run.stars) : null;
     elapsed = 0;
     resume();
@@ -412,7 +428,7 @@ function mount(hash, personal) {
           h('b', {}, run.passed + (run.passed === 1 ? ' gate' : ' gates')), h('b', {}, 'Best ' + result.best + ' m')),
         h('p', {}, run.passed === 0 ? 'Stay between the striped barriers.' :
           run.longest < SHIELD_CHAIN ? 'Catch 6 stars in a row for a shield.' : 'Best chain · ' + run.longest + ' stars'),
-        h('div', { class: 'pf-flight-actions' }, retry, menu()), unavailable);
+        h('div', { class: 'pf-flight-actions' }, retry, menu()), syncNote, unavailable);
       show('finished', card, retry);
       announce.textContent = heading + '. ' + distance(run) + ' metres. ' + run.score + ' stars.';
       return;

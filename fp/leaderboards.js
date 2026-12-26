@@ -1,6 +1,6 @@
 // Leaderboards page (leaderboards.html): a tab per game, a chip per board, the podium, searchable standings, my own row
 // highlighted (and pinned under the list when I am further down), This week for the counters, a Friends filter from chat, and the
-// owner's hide switch. The Bing Ball server sorts every board (fp/boards.js has the catalog and the checks).
+// owner's hide switch. Each game server sorts its boards (fp/boards.js has the catalog and the checks).
 // Built with DOM calls (ui.js h()), never innerHTML: names come from other players.
 import * as session from './session.js';
 import { h, toast, openSheet, errText } from './ui.js';
@@ -10,7 +10,8 @@ import { CHAT } from './chat/config.js';
 import {
   TABS, TIERS, tabById, boardById, formatValue, record, boardView, readState, stateQuery, weekLabel, nameHue,
   fetchBoard, dropCache, setHidden,
-} from './boards.js';
+} from './boards.js?v=flight1';
+import { flightRequest } from './flight/board.js';
 
 const $ = (id) => document.getElementById(id);
 const GAMES = Array.isArray(window.GAMES) ? window.GAMES : [];
@@ -48,6 +49,7 @@ const board = () => boardById(state.board) || tab().boards[0];
 const isOwner = () => { const u = session.getUser(); return !!(u && u.role === 'owner'); };
 
 function go(next, { push = false } = {}) {
+  if (next.tab && next.tab !== state.tab) hiddenNames = null;
   Object.assign(state, next);
   const t = tabById(state.tab) || TABS[0];
   if (!t.boards.some((b) => b.id === state.board)) state.board = t.boards[0].id;
@@ -166,7 +168,7 @@ function value(b, e, cls, unit = true) {
 }
 function hideBtn(e) {
   if (!isOwner()) return null;
-  return h('button', { type: 'button', class: 'lb-hide', title: 'Take ' + e.name + ' off every board', 'aria-label': 'Hide ' + e.name + ' from the leaderboards',
+  return h('button', { type: 'button', class: 'lb-hide', title: 'Take ' + e.name + ' off this leaderboard', 'aria-label': 'Hide ' + e.name + ' from the leaderboards',
     onclick: (ev) => { ev.stopPropagation(); hide(e.name, true); } }, icon('eyeoff'));
 }
 const meKey = () => { const u = session.getUser(); return u ? u.username.toLowerCase() : ''; };
@@ -382,7 +384,10 @@ async function load({ force = false } = {}) {
 // ---------- the owner's hide switch ----------
 async function hide(name, hidden) {
   try {
-    hiddenNames = await setHidden(name, hidden);
+    if (state.tab === 'paper-flight') {
+      hiddenNames = (await flightRequest('hide', { username: name, hidden })).hidden;
+      dropCache();
+    } else hiddenNames = await setHidden(name, hidden);
     toast(hidden ? `${name} is off the leaderboards` : `${name} is back on the leaderboards`);
     paintTools();
     load({ force: true });
@@ -390,7 +395,7 @@ async function hide(name, hidden) {
   } catch (e) { toast(errText(e), 'err'); return false; }
 }
 function openHidden() {
-  const sheet = openSheet({ title: 'Hidden from the boards' });
+  const sheet = openSheet({ title: 'Hidden players' });
   const list = h('ul', { class: 'lb-hidden-list' });
   const drawList = () => {
     const names = hiddenNames || [];
@@ -398,7 +403,7 @@ function openHidden() {
       h('button', { type: 'button', class: 'fp-mini', onclick: async () => { if (await hide(n, false)) drawList(); } }, icon('eye'), 'Show'))) : [h('li', { class: 'lb-hidden-none', text: 'Nobody is hidden.' })]));
   };
   drawList();
-  sheet.body.append(h('p', { class: 'fp-note', text: 'Hidden accounts are left off every Free Period board (their saves are untouched). Use it for scores that are plainly faked.' }), list);
+  sheet.body.append(h('p', { class: 'fp-note', text: state.tab === 'paper-flight' ? 'These accounts are hidden from Paper Flight only.' : 'Hidden accounts are left off the other Free Period boards (their saves are untouched). Use it for scores that are plainly faked.' }), list);
 }
 
 // ---------- the Friends filter (chat friends; only when chat is set up and signed in) ----------
