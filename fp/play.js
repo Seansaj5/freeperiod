@@ -59,7 +59,8 @@ async function run(rawGame) {
   poster.addEventListener('error', () => poster.classList.add('broken'), { once: true });
   if (game.thumb) poster.src = game.thumb; else poster.remove();
   // Only Paper Flight accepts a launcher fragment. Never forward auth or room data.
-  const gameUrl = game.url + (game.id === 'paper-flight' ? flightFragment(location.hash) : '');
+  if (game.id === 'paper-flight') $('game-board').href = 'leaderboards.html?tab=paper-flight&v=flight2';
+  const gameUrl = game.url + (game.id === 'paper-flight' ? '?v=flight2' + flightFragment(location.hash) : '');
   let joinUrl = '';   // set when the Join link's room checks out; used by the first load only
   let gameOrigin = '';
   try { gameOrigin = new URL(gameUrl, location.href).origin; } catch { /* leave empty: no hand-off */ }

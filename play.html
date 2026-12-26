@@ -167,6 +167,7 @@
       .bar .tools { gap: 2px; }
       .bar .now-poster { display: none; }
     }
+    @media (max-width: 360px) { .bar .tool { min-width: 36px; padding-inline: 6px; } .bar .now { display:none; } }
     @media (max-width: 390px) {
       .bar:has(#room-invite:not([hidden])) .now { display: none; }
     }
@@ -186,6 +187,7 @@
       <img class="now-poster" id="now-poster" alt="" decoding="async" />
       <div class="now"><strong id="title">Loading</strong><small id="controls"></small></div>
       <div class="tools">
+        <a id="game-board" class="tool" target="_blank" rel="noopener" href="leaderboards.html?v=flight2" aria-label="Leaderboards" title="Leaderboards"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20.5v-7h5v7M9.5 20.5v-12h5v12M14.5 20.5v-5h5v5M3 20.5h18"/></svg></a>
         <button class="tool" id="room-invite" type="button" hidden title="Invite friends" aria-label="Invite friends" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M19 8v6m-3-3h6"/></svg>
           <span class="label">Invite</span>
@@ -244,6 +246,6 @@
       }
     }
   </script>
-  <script type="module" src="fp/play.js?v=dust3"></script>
+  <script type="module" src="fp/play.js?v=flight2"></script>
 </body>
 </html>

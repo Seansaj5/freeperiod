@@ -10,8 +10,8 @@ import { CHAT } from './chat/config.js';
 import {
   TABS, TIERS, tabById, boardById, formatValue, record, boardView, readState, stateQuery, weekLabel, nameHue,
   fetchBoard, dropCache, setHidden,
-} from './boards.js?v=flight1';
-import { flightRequest } from './flight/board.js';
+} from './boards.js?v=flight2';
+import { flightRequest } from './flight/board.js?v=flight2';
 
 const $ = (id) => document.getElementById(id);
 const GAMES = Array.isArray(window.GAMES) ? window.GAMES : [];
@@ -350,7 +350,7 @@ function foot(d, view) {
     line = h('p', { class: 'lb-me' }, `You are not on ${b.label}${d.window === 'week' ? ' this week' : ''} yet. ${b.empty || ''}`);
   }
   return h('div', { class: 'lb-foot', id: 'foot' },
-    h('div', { class: 'lb-foot-text' }, line, h('p', { class: 'lb-count', text: (state.friends ? counts + ' · ' : '') + (since ? 'Since ' + since + ' · ' : '') + 'Updates every minute' })), view.count ? play : null);
+    h('div', { class: 'lb-foot-text' }, line, h('p', { class: 'lb-count', text: (state.friends ? counts + ' · ' : '') + (since ? 'Since ' + since + ' · ' : '') + (b.id === 'pf-distance' ? 'Updates every 15 seconds' : 'Updates every minute') })), view.count ? play : null);
 }
 
 async function load({ force = false } = {}) {
@@ -369,7 +369,7 @@ async function load({ force = false } = {}) {
     clearTimeout(slow);
     if (e && (e.waking || !e.status || e.status >= 500)) {      // asleep or still booting: keep waiting, never an error
       skeleton(true);
-      retry = setTimeout(() => load({ force: true }), 15000);
+      retry = setTimeout(() => load({ force: true }), b.id === 'pf-distance' ? 3000 : 15000);
     } else if (e && e.status === 429) {
       $('body').removeAttribute('aria-busy');
       $('body').replaceChildren(h('div', { class: 'lb-empty' }, h('h3', { text: 'One moment' }), h('p', { text: 'That was a lot of boards in a minute. Trying again shortly.' })));
@@ -394,7 +394,15 @@ async function hide(name, hidden) {
     return true;
   } catch (e) { toast(errText(e), 'err'); return false; }
 }
-function openHidden() {
+async function openHidden() {
+  if (state.tab === 'paper-flight') {
+    const request = seq;
+    try {
+      const d = await flightRequest('board');
+      if (request !== seq || !isOwner()) return;
+      hiddenNames = d.hidden;
+    } catch (e) { toast(errText(e), 'err'); return; }
+  }
   const sheet = openSheet({ title: 'Hidden players' });
   const list = h('ul', { class: 'lb-hidden-list' });
   const drawList = () => {
@@ -439,7 +447,27 @@ session.onChange(() => {
   paint();
   load();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && current && Date.now() - (current.at || 0) > 120000) load({ force: true }); });
+// Keep the last good standings visible while refreshing. Never interrupt a search.
+let refreshing = false;
+async function refreshFlight() {
+  if (document.hidden || refreshing || board().id !== 'pf-distance' || current?.board !== 'pf-distance') return;
+  const request = seq;
+  refreshing = true;
+  try {
+    const names = state.friends && friendsBox.status === 'ready' ? friendsBox.names : null;
+    const next = await fetchBoard('pf-distance', { names, force: true });
+    if (request !== seq || document.hidden || $('body').querySelector('input')?.value || $('body').contains(document.activeElement)) return;
+    if (JSON.stringify({ ...next, at: 0 }) !== JSON.stringify({ ...current, at: 0 })) draw(next);
+  } catch { /* retry on the next tick */ }
+  finally { refreshing = false; }
+}
+setInterval(refreshFlight, 15000);
+addEventListener('storage', e => { if (e.key === 'fp.flight.updated') refreshFlight(); });
+addEventListener('pageshow', e => { if (e.persisted) refreshFlight(); });
+document.addEventListener('visibilitychange', () => {
+  if (board().id === 'pf-distance') refreshFlight();
+  else if (!document.hidden && current && Date.now() - (current.at || 0) > 120000) load({ force: true });
+});
 
 $('share').addEventListener('click', share);
 mountShell(); // the shared header: accent, account chip, Messages, clock, search (opens the home page filtered), ambient background

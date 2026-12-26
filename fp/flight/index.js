@@ -6,7 +6,7 @@ import { flightDay, flightLog, flightStatus, flightProgress, flightPaint, savePa
 import { HZ, TICKS, course, newFlight, advance, readChallenge, bestChallenge, challengeHash } from './engine.js';
 import { renderer, liveries, planeSprite } from './art.js?v=pf2';
 import { seededFlight } from './replay.js';
-import { flightRequest } from './board.js';
+import { flightRequest } from './board.js?v=flight2';
 import { soar, distance, SHIELD_CHAIN } from './endless.js';
 
 const home = new URL('../../', import.meta.url).href;
@@ -203,6 +203,7 @@ function mount(hash, personal) {
         const status = syncNote = h('p', { role: 'status' }, owner ? 'Updating leaderboard…' : 'Sign in to rank your next flight.');
         if (owner) flightRequest('score', { seed, inputs }).then(() => {
           status.textContent = 'Flight submitted · Longest flight counts';
+          try { localStorage.setItem('fp.flight.updated', String(Date.now())); } catch { /* storage blocked */ }
         }).catch(() => { status.textContent = 'Couldn’t submit this flight to the leaderboard.'; });
         route.replaceChildren(icon('trophy'), 'Best ' + result.best + ' m');
         note(0);

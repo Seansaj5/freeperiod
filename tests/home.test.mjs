@@ -48,7 +48,7 @@ test('arrows return from the background at either end of the current results, th
 test('home leaves Leaderboards in navigation only', () => {
   const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
   const html = read('index.html');
-  assert.equal(html.match(/href="leaderboards\.html"/g)?.length, 1);
+  assert.equal(html.match(/href="leaderboards\.html\?v=flight2"/g)?.length, 1);
   assert.match(html, /href="chad\.html" aria-label="Chads"/);
   assert.doesNotMatch(html.replace(/<nav\b[^]*?<\/nav>/, '') + read('fp/home.js'), /leaderboards?|top[- ]?players|rankings?|mountStreakCard/i);
 });

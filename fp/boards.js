@@ -175,14 +175,14 @@ const cache = new Map();
 export async function fetchBoard(boardId, { window = 'all', names = null, force = false, timeout = 75000 } = {}) {
   const key = [boardId, window, names ? names.join(',') : ''].join('|');
   const hit = cache.get(key);
-  if (hit && !force && Date.now() - hit.t < CACHE_MS) return hit.d;
+  if (boardId !== 'pf-distance' && hit && !force && Date.now() - hit.t < CACHE_MS) return hit.d;
   let path = '/api/fp/leaderboard?board=' + encodeURIComponent(boardId);
   if (window === 'week') path += '&window=week';
   if (names && names.length) path += '&names=' + encodeURIComponent(names.slice(0, 100).join(','));
   const d = cleanBoard(boardId === 'pf-distance'
-    ? await (await import('./flight/board.js')).flightBoard(names, timeout)
+    ? await (await import('./flight/board.js?v=flight2')).flightBoard(names, Math.min(timeout, 10000))
     : await call(path, { auth: true, timeout }));
-  cache.set(key, { t: Date.now(), d });
+  if (boardId !== 'pf-distance') cache.set(key, { t: Date.now(), d });
   return d;
 }
 export function dropCache() { cache.clear(); }
