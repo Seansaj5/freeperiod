@@ -17,9 +17,9 @@ const REPEAT_DELAY = 15;
 
 // Match the dashed separators in pavement.js as the right lane tapers.
 // Neither solid edge line counts. The single-lane bridge still pays for passes.
-export function onDivider(half, d) {
-  const offset = d + half, stripe = Math.round(offset / LANE_W) * LANE_W;
-  return stripe > 0 && stripe < 2 * half - 1.2 && Math.abs(offset - stripe) <= 0.55;
+export function onDivider(left, right, d) {
+  const offset = d + left, stripe = Math.round(offset / LANE_W) * LANE_W;
+  return stripe > 0 && stripe < left + right - 1.2 && Math.abs(offset - stripe) <= 0.55;
 }
 
 // A close, fast cut builds much more combo than several slow, wide ones.
@@ -59,8 +59,8 @@ export class Scorer {
     this.time += dt;
     const kmh = car.v * 3.6;
     // The previous cached main module calls update without the road.
-    const half = road?.halfAt(car.s) ?? Infinity;
-    const inBounds = Math.abs(car.d) <= half;
+    const left = road?.edgeAt(car.s, -1) ?? Infinity, right = road?.edgeAt(car.s, 1) ?? Infinity;
+    const inBounds = car.d >= -left && car.d <= right;
     if (this.timer > 0) {
       // Only a real pass starts speed scoring. Cones and traps cannot farm it.
       if (this.chain && kmh > 170 && inBounds && car.ghost <= 0)
@@ -104,7 +104,7 @@ export class Scorer {
         r.center = Math.abs(rel);
         r.kmh = kmh;
         r.side = Math.sign(c.d - car.d);
-        r.line = onDivider(half, car.d);
+        r.line = onDivider(left, right, car.d);
         r.tandem = tandem;
       }
     }

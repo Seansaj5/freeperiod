@@ -127,3 +127,12 @@ body.seat #h-dial { display:none; }
   #banner { top:32%; width:86vw; white-space:normal; }
   #h-notice { font-size:min(.78em,2.7vw); }
 }
+
+/* The part of town you just drove into. */
+#h-zone { position:fixed; left:max(30px,env(safe-area-inset-left)); bottom:64px; opacity:0; pointer-events:none; color:#ff7ac2; text-shadow:0 2px 0 #3b0b45,0 0 18px #ff3aa877; }
+#h-zone b { display:block; font:400 clamp(26px,3.6vw,46px)/1 Pacifico,"Brush Script MT","Snell Roundhand",cursive; transform:rotate(-3deg); transform-origin:left; }
+#h-zone small { display:block; margin-top:9px; color:#8ff4ff; font-size:clamp(10px,1vw,13px); font-weight:800; letter-spacing:.22em; }
+#h-zone.on { animation:zone 4.2s ease both; }
+@keyframes zone { 0% { opacity:0; transform:translateX(-26px); } 9%,72% { opacity:1; transform:none; } 100% { opacity:0; transform:none; } }
+@media (max-height:480px) { #h-zone { bottom:30px; } #h-zone b { font-size:24px; } }
+@media (prefers-reduced-motion:reduce) { #h-zone.on { animation-name:zone-still; } @keyframes zone-still { 0%,100% { opacity:0; } 9%,72% { opacity:1; } } }

@@ -7,6 +7,12 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'cc-open-city', date: '2026-12-27', game: 'close-call', title: 'Close Call: the whole city',
+    text: 'Drive 71 km of Miami, from Ocean Drive to the Everglades and the Keys. Take any exit: get close and it pulls you in.',
+    href: 'play.html?g=close-call' },
+  { id: 'cc-vorsa', date: '2026-12-27', game: 'close-call', title: 'Close Call: four new cars',
+    text: 'Drive the Vorsa RS3, RS5, RS7 and the R8, the new best car in the game. Each has its own detailed interior.',
+    href: 'play.html?g=close-call' },
   { id: 'os6-return', date: '2026-12-17', game: 'omar-study-6', title: 'Omar Study 6 is back',
     text: 'Port Omar returns with new people, cars and city graphics. Play solo or online with a crew.',
     href: 'play.html?g=omar-study-6' },

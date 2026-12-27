@@ -222,6 +222,13 @@ export class Sound {
     const name = ['pass_c', 'pass_b', 'pass_a'][tier] || 'pass_a';
     this.play(name, { gain: [0.95, 0.8, 0.6][tier] ?? 0.6, rate: 0.95 + Math.min(0.35, Math.max(0, (kmh - 120) / 600)) + Math.random() * 0.05, pan: side * 0.75 });
   }
+  /** A driver nearby: 'honk' or 'screech'. near 0..1 = how close, pan -1 left .. 1 right, long: they lean on the horn. */
+  driver(type, near, pan, long = false) {
+    if (type === 'screech') return this.play('squeal', { gain: 0.34 * near, rate: 1.05 + Math.random() * 0.2, pan });
+    const o = { gain: 0.5 * near, rate: 0.88 + Math.random() * 0.24, pan }, name = ['horn_a', 'horn_b', 'horn_c'][Math.floor(Math.random() * 3)];
+    this.play(name, o);
+    if (long) this.play(name, { ...o, delay: 0.34 + Math.random() * 0.12 });
+  }
   near(tier) { this.play('tick', { gain: 0.35, rate: [1.5, 1.25, 1][tier] ?? 1 }); }
   split() { this.play('swish', { gain: 0.8, rate: 1.1 }); this.play('whoosh', { gain: 0.7, rate: 0.85, delay: 0.05 }); }
   bank() { this.play('chaching', { gain: 0.7 }); }

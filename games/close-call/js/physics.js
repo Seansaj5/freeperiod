@@ -1,8 +1,7 @@
 // Arcade car handling in road space, plus collisions with walls and traffic.
 // yaw = the car's heading relative to the road (0 = straight down the lane, + = pointing left).
-import { SKY, skyDistance, CIRCUIT, SLIP, SLIP_WIDTH, upcomingExit } from './miami.js';
-import { LANE_W } from './road.js';
-import { clamp, damp } from './util.js';
+import { LANE_W, AUX } from './city.js';
+import { clamp, damp, smooth } from './util.js';
 
 export const GEAR_TOPS = [0.22, 0.38, 0.53, 0.68, 0.84, 1.0];
 export const REDLINE = 7400;
@@ -39,6 +38,10 @@ export function boxGap(sa, da, hla, hwa, ya, sb, db, hlb, hwb, yb, out) {
   return best;
 }
 const AX = { as: 1, ad: 0 };
+const PA = {}, PB = {};
+/** Flat and straight: the garage times the cars on it. Everything step() asks a road for. */
+export const TEST_TRACK = { grade: () => 0, kappa: () => 0, midAt: () => 0, wallAt: () => 10 };
+export const PULL = 1.25; // an exit lane draws in a car whose middle is this close to it (metres)
 
 export class CarSim {
   constructor(spec) {
@@ -52,11 +55,11 @@ export class CarSim {
     this.hw = spec.body.W / 2;
   }
 
-  reset(s, d, v) {
+  /** Put the car on a road (the current one unless another is given). */
+  reset(s, d, v, road = this.road) {
     this.s = s; this.d = d; this.v = v;
-    this.link = null;
-    this.skyway = null;
-    this.merging = false;
+    this.road = road || null;
+    this.pull = 0; // how strongly an exit lane is drawing us in, 0..1 (the HUD shows it)
     this.yaw = 0; this.steer = 0;
     this.ghost = 0; this.nitro = 0.35; this.boosting = false;
     this.gear = 0; this.rpm = 1000; this.load = 0;
@@ -68,79 +71,48 @@ export class CarSim {
     this.draft = false; // in another car's slipstream (set by the game each frame)
   }
 
-  // Ramp coordinates are local to the portal. At its far end we swap
-  // districts inside the covered section and keep the sub-frame overshoot.
-  rampD(delta = 0) {
-    const { portal, incoming, lane, offset } = this.link;
-    const u = Math.max(0, 1 + (incoming ? -1 : 1) * (this.s + delta - portal) / SLIP);
-    return lane + SLIP_WIDTH*u*u + offset;
+  /** Carry on along another road from exactly where we are now: same place, same direction. */
+  change(road, near, ev) {
+    const p = this.road.toWorld(this.s, this.d, PA), h = p.h + this.yaw, from = this.road, s = this.s, d = this.d;
+    road.project(p.x, p.z, near, PB);
+    this.road = road; this.s = PB.s; this.d = PB.d;
+    this.yaw = h - PB.h; this.yaw -= 2 * Math.PI * Math.round(this.yaw / (2 * Math.PI));
+    ev.push({ type: 'road', from, to: road, skip: this.s - s, d }); // d: where we were across the old road
   }
 
-  driveRamp(dt, input, road, ev) {
-    if (!this.link && road.station) {
-      const exit = upcomingExit(road.station(this.s), 0);
-      // Holding a lane or coasting along the shoulder must never select an exit.
-      if (exit && input.steer > 0.12 && this.v > 1 && this.d >= road.halfAt(this.s) - 1.06) {
-        const portal = this.s + exit.a - road.station(this.s);
-        const lane = road.halfAt(this.s) - LANE_W / 2;
-        this.link = { exit, portal, lane, incoming: false, offset: 0 };
-        this.link.offset = this.d - this.rampD();
+  /**
+   * An exit lane draws the car in when it is in the lane or overlapping it; steering left says no.
+   * No key to hold: drive at the exit and it takes you.
+   */
+  guide(dt, steer) {
+    this.pull = 0;
+    const r = this.road;
+    if (!r.loop) return;
+    const x = r.exitAhead(this.s, AUX.exit - 30);
+    if (!x) return;
+    const line = r.lanes * LANE_W - r.L, middle = line + LANE_W / 2;
+    if (this.d < line - PULL || steer < -0.12 || this.v < 3) return;
+    this.pull = smooth(AUX.exit - 30, 110, x.distance);
+    const want = -Math.atan(clamp((middle - this.d) * 1.1, -3.4, 3.4) / Math.max(this.v, 9));
+    this.yaw = damp(this.yaw, want, 3.4 * this.pull * (Math.abs(steer) > 0.12 ? 0.35 : 1), dt);
+  }
+
+  /** Where roads part or meet, belong to the one we are nearer. */
+  follow(ev) {
+    const r = this.road;
+    if (r.loop) {
+      const x = r.station(this.s), line = r.lanes * LANE_W - r.L;
+      for (const j of r.junctions) {
+        if (j.kind !== 'exit') continue;
+        const u = r.near(x - j.at);
+        if (u >= 0 && u < j.nose && this.d > line + j.gap(u) / 2 - 0.7 * (1 - u / j.nose)) return this.change(j.ramp, u, ev);
       }
+      return;
     }
-    const link = this.link;
-    if (!link) return false;
-    const ds = this.v * Math.cos(this.yaw) * dt;
-    this.s += ds;
-    // Guide the turn like the main road bends. The player still controls
-    // speed and can move across the lane without snagging a tunnel pillar.
-    const before = link.offset;
-    link.offset = damp(before, this.steer * 1.05, 0.095, ds);
-    if (!link.incoming && this.s >= link.portal) {
-      const skip = (link.exit.dest - link.exit.a + CIRCUIT) % CIRCUIT;
-      this.s += skip;
-      link.portal += skip;
-      link.incoming = true;
-      link.lane = road.halfAt(link.portal) - LANE_W/2;
-      ev.push({type:'exit', skip, name:link.exit.name});
-    }
-    const slope = (this.rampD(0.5) - this.rampD(-0.5)) + (ds > 0 ? (link.offset-before)/ds : 0);
-    this.d = this.rampD();
-    this.yaw = -Math.atan(slope);
-    if (link.incoming && this.s >= link.portal + SLIP) {
-      this.link = null;
-      this.merging = true;
-      this.yaw = 0;
-      this.steer = 0;
-    }
-    return true;
-  }
-
-  // Only steer onto the fork when the player actively crosses the outside
-  // lane. Keep world position continuous while swapping road coordinates.
-  followFork(dt,input,road,events) {
-    const x=road.station(this.s);
-    if (!this.skyway && x>=SKY.a && x<=SKY.a+44 && input.steer>0.12 &&
-        this.v>1 && this.d>=road.halfAt(this.s)-1.06) {
-      this.skyway=road.skyway;
-      this.d-=this.skyway.offset(this.s);
-      events.push({type:'deck',upper:true});
-      this.merging=true;
-    }
-    if (!this.skyway || skyDistance(x)>=SKY.fork) return false;
-    // The short shared apron guides the split. The climb, upper lanes and
-    // descent use the same steering, brakes and collisions as the highway.
-    const ds=this.v*dt;
-    this.s+=ds;
-    this.d=damp(this.d,0,0.16,ds);
-    this.steer=0;
-    this.yaw=0;
-    if (this.skyway.station(this.s)>=SKY.b) {
-      this.d+=this.skyway.offset(this.s);
-      this.skyway=null;
-      this.merging=true;
-      events.push({type:'deck',upper:false});
-    }
-    return true;
+    const j = this.s < r.len / 2 ? r.exitJ : r.mergeJ, u = j === r.exitJ ? this.s : r.len - this.s;
+    if (u >= j.rampNose) return;
+    if (u <= 0 && j === r.mergeJ || this.d < -(r.L + j.gap(Math.max(0, u)) / 2 + (j === r.exitJ ? 0.9 : 0.1)))
+      this.change(j.main, j.at + (j === r.exitJ ? u : -u), ev);
   }
 
   /** Manual gearbox: one gear up. False when there is nothing to change (top gear, or an electric car). */
@@ -167,7 +139,7 @@ export class CarSim {
    */
   step(dt, input, road, traffic, nTraffic) {
     const ev = [];
-    road=this.skyway || road;
+    road = this.road || road;
     const sp = this.spec;
     const boost = input.nitro && this.nitro > 0.02 && this.v > 5;
     this.boosting = boost;
@@ -222,27 +194,26 @@ export class CarSim {
     this.ghost = Math.max(0, this.ghost - dt);
     this.wallCool = Math.max(0, this.wallCool - dt);
     this.scrape = 0;
-    if ((this.skyway || road.skyway) && this.followFork(dt,input,road,ev)) return ev;
-    if (!this.skyway && this.driveRamp(dt, input, road, ev)) return ev;
     const rate = -this.steer * 1.75 * sp.grip * (this.gripK ?? 1) / (1 + v / 34) * Math.min(1, v / 5); // gripK: rain and snow
     const kap = road.kappa(this.s);
     // the car mostly follows the road's bends by itself (arcade assist); the rest pushes you wide
     this.yaw += (rate - kap * v * Math.cos(this.yaw) * 0.08) * dt;
     if (Math.abs(target) < 0.05) this.yaw = damp(this.yaw, 0, 3.2, dt);
     else this.yaw = damp(this.yaw, 0, 0.6, dt);
+    if (this.road) this.guide(dt, target);
     const maxYaw = 0.22 + 0.6 / (1 + v / 14);
     this.yaw = clamp(this.yaw, -maxYaw, maxYaw);
 
     // --- move ---
     this.s += v * Math.cos(this.yaw) * dt;
     this.d += -v * Math.sin(this.yaw) * dt;
+    if (this.road) { this.follow(ev); road = this.road; }
 
-    // --- walls ---
-    const lim = road.wallAt(this.s) - this.hwEff;
-    if (Math.abs(this.d) > lim - 0.01) {
-      const side = Math.sign(this.d);
+    // --- walls (the left and right ones are not the same distance away) ---
+    const side = this.d > road.midAt(this.s) ? 1 : -1, lim = road.wallAt(this.s, side) - this.hwEff;
+    if (this.d * side > lim - 0.01) {
       const lat = -v * Math.sin(this.yaw) * side; // speed into the wall
-      this.d = side * Math.min(Math.abs(this.d), lim);
+      this.d = side * Math.min(this.d * side, lim);
       this.scrape = side;
       if (lat > 0) {
         this.yaw = -this.yaw * 0.25;
@@ -250,19 +221,6 @@ export class CarSim {
         // drag by the actual lateral impact, preserving full hits at 1.5 m/s.
         this.v = Math.max(0, this.v - lat * 0.9 - this.v * 0.03 * Math.min(1, lat / 1.5));
         if (lat > 1.5 && this.wallCool <= 0) { ev.push({ type: 'wall', impact: lat }); this.wallCool = 0.4; }
-      }
-    }
-
-    // Don't restore contact inside a vehicle already occupying the merge.
-    if (this.merging) {
-      this.merging = false;
-      for (let i=0; i<nTraffic; i++) {
-        const c = traffic[i];
-        if (Math.abs(c.s-this.s) < this.hl+c.hl+3 && Math.abs(c.d-this.d) < this.hw+c.hw+0.35) {
-          this.merging = true;
-          this.ghost = Math.max(this.ghost, 0.45);
-          break;
-        }
       }
     }
 

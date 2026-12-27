@@ -272,11 +272,12 @@ function lower(B,lit,E,C,exhausts){
 
 // Original stamped type for the rear script and the contrasting enamel plate.
 // Each stroke shares the existing trim/metal buffers with the rest of the car.
-const glyphs = {
+export const glyphs = {
   A:['004880','2464'], B:['00087887857404','7483817000'], C:['881807011080'], D:['00086887816000'],
   E:['80000888','0464'], I:['4048'], K:['0008','800488'], L:['080080'],
   M:['0008448880'], N:['00088088'], R:['00087887857404','4480'], S:['88180705147483817000'],
-  U:['080110708188'], Y:['084488','4440'],
+  U:['080110708188'], Y:['084488','4440'], V:['084088'], ' ':[],
+  0:['107081877818070110'], 1:['264840'], 3:['088845658381701001'], 5:['880805658481701001'], 7:['088830'], 8:['147483817010010314','1405071878878574'],
 };
 export function label(B,word,x,y,z,w,h,weight,slot,hex,space) {
   const cells=word.length+(word.length-1)*space;

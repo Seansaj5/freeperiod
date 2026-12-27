@@ -7,7 +7,7 @@ export const CL_W = 512, CL_H = 232;
 
 // Instrument faces, bezels and switches share the same inclined mounting plane.
 // In this frame x moves to the driver's right and z points back into the cabin.
-function mount(G, group, hi, x,y,z,yaw,rake,fn) {
+export function mount(G, group, hi, x,y,z,yaw,rake,fn) {
   const panel=new THREE.Group();
   panel.rotation.set(-rake, PI+yaw,0,'YXZ');
   panel.position.set(x,y,z);

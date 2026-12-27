@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scorer, MAX_MULT, COMBO_TIME, onDivider, rateCut } from '../js/score.js';
 import { Net } from '../js/net.js';
-import { Road, LANE_W } from '../js/road.js';
+import { City, LANE_W } from '../js/city.js';
 import { MAPS } from '../js/maps.js';
 
-const road = new Road(1, MAPS.keys, 2);
-const car = { s: 300, d: 0, v: 45, hw: 0.94, hl: 2.1, yaw: 0, nitro: 0, ghost: 0 };
+const city = new City(1, MAPS.keys), road = city.byId.beach;
+const car = { road, s: 300, d: 0, v: 45, hw: 0.94, hl: 2.1, yaw: 0, nitro: 0, ghost: 0 };
 function pass({ scorer = new Scorer(), gap = 0.2, d = 0.8, kmh = 180, cockpit = false,
   tandem = false, side = -1, id = 1, ghostAt = -1, path = [-5,-2,0,3,5,7], exit, trafficSpeed = 25 } = {}) {
   const ev = [], player = { ...car, v: kmh / 3.6 };
@@ -48,12 +48,12 @@ test('only complete, clean, forward passes count, with no duplicate points', () 
 test('white lines follow the painted lane boundaries, including tapers', () => {
   for (const lanes of [1,1.2,1.6,2,2.5,3,3.8,4]) {
     const half = lanes * LANE_W / 2;
-    assert.equal(onDivider(half, half), false);
-    assert.equal(onDivider(half, -half), false);
+    assert.equal(onDivider(half, half, half), false);
+    assert.equal(onDivider(half, half, -half), false);
     for (let j=1; j < lanes; j++) {
       const x = j*LANE_W - half;
-      assert.equal(onDivider(half, x), half - x > 1.2);
-      assert.equal(onDivider(half, x - 0.7), false);
+      assert.equal(onDivider(half, half, x), half - x > 1.2);
+      assert.equal(onDivider(half, half, x - 0.7), false);
     }
   }
   const line = pass({d:0.1}), late = pass({d:0.8,exit:0.1});
@@ -128,17 +128,18 @@ test('speed accrues only with an active pass and valid road position', () => {
 
 test('tandem requires an active scoring peer at speed, on the road and nearby', () => {
   const net = new Net(''), p = {id:2};
+  net.city = city;
   net.serverNow = () => 1000;
   net.addPlayer(p);
   const eligible = ({ts=900,s=309,d=1.8,v=39,pd=130,m=1.5}={}) => {
     net.players.get(p.id).snaps.length=0;
     net.handle({t:'snap',p:[[p.id,ts,s,d,0,v,0,0,pd,m]]});
-    return net.inTandem(car, road);
+    return net.inTandem(car);
   };
   assert.equal(eligible(), true);
   for (const bad of [{pd:0},{m:1},{ts:300},{s:330},{d:4},{v:15}]) assert.equal(eligible(bad), false);
   eligible();
-  assert.equal(net.inTandem({...car,v:20}, road), false);
+  assert.equal(net.inTandem({...car,v:20}), false);
 });
 
 test('bank timing and fast driving points agree across frame rates', () => {

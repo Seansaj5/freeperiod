@@ -1,6 +1,8 @@
 import { CARS, PAINT_SWATCHES } from './cars.js';
+import { ENTRY } from './city.js';
 
-const paintNames = ['Mango', 'Hibiscus', 'Lagoon', 'Cherry', 'Pearl', 'Cobalt', 'Tangerine', 'Lime',
+// In fleet order, then the extra colours.
+const paintNames = ['Mango', 'Hibiscus', 'Lagoon', 'Cherry', 'Kiln Green', 'Pearl', 'Turbo Blue', 'Cobalt', 'Tangerine', 'Merlot', 'Lime', 'Suzuka Silver',
   'Obsidian', 'Graphite', 'Silver', 'Mulberry', 'Citron', 'Everglade', 'Ultramarine', 'Violet', 'Bubblegum'];
 const hex = h => '#' + h.toString(16).padStart(6, '0');
 const paintName = h => paintNames[PAINT_SWATCHES.indexOf(h)] || hex(h);
@@ -78,12 +80,8 @@ export function setupShowroom(strip, paints, preview) {
 }
 
 export function routePreview(lanes) {
-  const [title,description]={
-    2:['Ocean Drive','Start along South Beach. Watch for the turn onto 5th Street.'],
-    3:['MacArthur Causeway','Steer right at the mint arrows to climb the Biscayne Skyway.'],
-    4:['Downtown Miami','Four lanes through the towers. Follow the signs to the islands.'],
-  }[lanes];
+  const { title, text }=ENTRY[lanes];
   document.getElementById('r-preview').dataset.start=lanes;
   document.getElementById('r-start').textContent=title;
-  document.getElementById('r-detail').textContent=description;
+  document.getElementById('r-detail').textContent=text;
 }

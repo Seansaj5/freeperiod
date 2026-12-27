@@ -1,116 +1,95 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Road } from '../js/road.js';
-import { EXITS, CIRCUIT, SLIP, feeder, slipOffset } from '../js/miami.js';
+import { City, LANE_W, AUX } from '../js/city.js';
 import { CarSim } from '../js/physics.js';
 import { CARS } from '../js/cars.js';
-import { MAPS, LANE_MODES } from '../js/maps.js';
-import { KINDS, trafficNear } from '../js/traffic.js';
+import { MAPS } from '../js/maps.js';
+import { Net } from '../js/net.js';
 
-test('each signed turn joins a real receiving lane at speed for every car and start',()=>{
-  assert.equal(EXITS.length,4);
-  for (const lanes of LANE_MODES) for (const exit of EXITS) {
-    const road=new Road(929,MAPS.keys,lanes);
-    const begin=exit.a-SLIP-road.offset+CIRCUIT;
-    const entry=feeder(exit.dest+1);
-    assert.ok(entry.to>entry.from && entry.b===exit.dest);
-    for (const spec of CARS) for (const hz of [20,60,120]) {
-      const sim=new CarSim(spec);
-      sim.reset(begin,road.laneCenter(exit.from-1,begin),hz===20?64:26);
-      const events=[];
-      let total=0,skip=0;
-      for (let frame=0;frame<12*hz;frame++) {
-        const s=sim.s, onRamp=!!sim.link;
-        const result=sim.step(1/hz,{gas:true,steer:onRamp?0:1},road,[],0);
-        events.push(...result);
-        const gap=result.find(e=>e.type==='exit')?.skip || 0;
-        total+=sim.s-s-gap;
-        skip+=gap;
-        assert.ok(sim.s>s && sim.v>20);
-        assert.ok(Math.abs(sim.yaw)<0.55);
-        if (onRamp && !sim.link) break;
-        if (!sim.link) continue;
-        const x=road.station(sim.s), ramp=feeder(x);
-        assert.ok(ramp);
-        const center=road.laneCenter(road.lanesAt(sim.s)-1,sim.s)+slipOffset(x,ramp);
-        assert.ok(Math.abs(sim.d-center)<2.6);
-      }
-      assert.deepEqual(events.map(e=>e.type),['exit']);
-      assert.equal(events[0].name,exit.name);
-      assert.equal(sim.link,null);
-      assert.ok(Math.abs(road.station(sim.s)-exit.dest-SLIP)<6);
-      assert.ok(Math.abs(sim.d-road.laneCenter(entry.to-1,sim.s))<0.05);
-      assert.ok(Math.abs(sim.s-begin-skip-total)<1e-6 && total>=2*SLIP && total<2*SLIP+6);
-    }
+const city = new City(929, MAPS.keys), exits = city.roads.filter((r) => r.loop).flatMap((r) => r.junctions.filter((j) => j.kind === 'exit'));
+/** Drive from (road, s, d) at v until stop(sim). Checks that the car never jumps in the world. */
+function drive(spec, road, s, d, v, steer, hz, stop) {
+  const sim = new CarSim(spec), events = [], p = {};
+  sim.reset(s, d, v, road);
+  let at = road.toWorld(s, d, {}), x = at.x, z = at.z, h = at.h;
+  for (let i = 0; i < 40 * hz && !stop(sim); i++) {
+    for (const e of sim.step(1 / hz, { gas: sim.v < v, steer: typeof steer === 'function' ? steer(sim) : steer }, null, [], 0)) events.push(e);
+    sim.road.toWorld(sim.s, sim.d, p);
+    const turn = Math.abs(Math.sin(p.h + sim.yaw - h));
+    assert.ok(Math.abs(Math.hypot(p.x - x, p.z - z) - sim.v / hz) < 0.12 + sim.v / hz * 0.06, `${sim.road.id}@${Math.round(sim.s)} jumped`);
+    assert.ok(turn < 0.15, `${sim.road.id}@${Math.round(sim.s)} spun ${turn}`);
+    x = p.x; z = p.z; h = p.h + sim.yaw;
+  }
+  return { sim, events, roads: events.filter((e) => e.type === 'road').map((e) => e.to.id), walls: events.filter((e) => e.type === 'wall').length };
+}
+const line = (r) => r.lanes * LANE_W - r.L; // left edge of the exit lane
+
+test('drive into an exit lane with no other input and it takes you, in every car, at any speed and frame rate', () => {
+  assert.equal(exits.length, 10);
+  for (const [i, spec] of CARS.entries()) for (const { main, ramp, at } of exits) for (const [hz, v] of [[20, 24], [60, 55], [120, Math.min(105, spec.top / 3.6)]]) {
+    if (i % 3 !== hz % 7 % 3 && hz !== 60) continue; // every car at 60 Hz, a third of them at the other two
+    const { roads, walls } = drive(spec, main, at - AUX.exit + AUX.open + 6, line(main) + LANE_W / 2, v, 0, hz, (c) => c.road === ramp && c.s > 110);
+    assert.deepEqual(roads, [ramp.id], `${spec.id} ${main.id} to ${ramp.id} at ${v}`);
+    assert.equal(walls, 0);
   }
 });
 
-test('no accidental turn when coasting through the fork or steering in the left lane',()=>{
-  const road=new Road(3,MAPS.keys,2);
-  for (const exit of EXITS) {
-    const sim=new CarSim(CARS[0]);
-    sim.reset(exit.a-SLIP,road.wallAt(exit.a-SLIP)-sim.hw-0.01,45);
-    for (let i=0;i<150;i++) {
-      const events=sim.step(1/60,{gas:true,steer:0},road,[],0);
-      assert.ok(!sim.link && events.every(e=>e.type!=='exit'));
-    }
-    assert.ok(sim.s>exit.a);
-    sim.reset(exit.a-80,road.laneCenter(0,exit.a-80),55);
-    sim.step(1/30,{gas:true,steer:1},road,[],0);
-    assert.equal(sim.link,null);
+test('close is enough: a car touching the exit lane is drawn in, one in its own lane is left alone', () => {
+  for (const { main, ramp, at } of exits) for (const v of [30, 60, 90]) {
+    const past = (c) => c.road === ramp ? c.s > 60 : main.near(main.station(c.s) - at) > 60;
+    assert.deepEqual(drive(CARS[0], main, at - 190, line(main) - 1.0, v, 0, 60, past).roads, [ramp.id], `${ramp.id} ${v}`);
+    assert.deepEqual(drive(CARS[0], main, at - 190, line(main) - LANE_W / 2, v, 0, 60, past).roads, [], `${ramp.id} ${v} stays`);
   }
 });
 
-test('merging into an occupied lane is safe and collision protection ends once clear',()=>{
-  const road=new Road(3,MAPS.keys,2), sim=new CarSim(CARS[0]);
-  sim.reset(546,3.6,50);
-  for (let i=0; i<360 && !sim.merging; i++) sim.step(1/60,{gas:true,steer:1},road,[],0);
-  assert.ok(sim.merging);
-  const c={s:sim.s+1,d:sim.d,v:24,hl:4.6,hw:1.25};
-  assert.deepEqual(sim.step(1/60,{steer:0},road,[c],1),[]);
-  assert.ok(sim.ghost>0);
-  for (let i=0;i<40;i++) sim.step(1/60,{steer:0},road,[],0);
-  assert.ok(!sim.merging && !sim.ghost);
-  sim.reset(546,3.6,50);
-  sim.step(1/60,{steer:1},road,[],0);
-  assert.ok(sim.link);
-  sim.reset(300,0,0);
-  assert.equal(sim.link,null);
+test('steering left out of the exit lane always wins', () => {
+  for (const { main, at } of exits) assert.deepEqual(drive(CARS[0], main, at - 190, line(main) + LANE_W / 2, 45, (c) => (c.d > line(main) - LANE_W / 2 ? -0.45 : 0), 60, (c) => main.near(main.station(c.s) - at) > 60 || c.road !== main).roads, []);
 });
 
-test('traffic speeds match motion, braking varies and dense slots retain a gap',()=>{
-  const road=new Road(119,MAPS.keys,2), first=[], next=[];
-  const n=trafficNear(road,2.4,57,0,CIRCUIT,first);
-  const m=trafficNear(road,2.4,57.001,0,CIRCUIT,next);
-  const lookup=new Map(next.slice(0,m).map(c=>[c.id,c]));
-  const last=new Map(), phases=new Set();
-  for (const car of first.slice(0,n)) {
-    const other=lookup.get(car.id), prev=last.get(car.lane);
-    if (other) assert.ok(Math.abs((other.s-car.s)*1000-car.v)<0.002);
-    if (prev) assert.ok(car.s-prev.s>car.hl+prev.hl);
-    last.set(car.lane,car);
-    phases.add(car.braking);
-    assert.ok(Number.isFinite(car.roll) && Math.abs(car.roll)<=0.29);
-    assert.ok(KINDS[car.kind]);
+test('every link brings you onto the next loop, on the ground, without a wall in the way', () => {
+  for (const { main, ramp, at } of exits) {
+    // a driver who keeps to the lane
+    const keep = (c) => Math.max(-1, Math.min(1, (c.road === ramp ? c.d : 0) * -0.35 + c.yaw * 2.2));
+    const { roads, walls, sim } = drive(CARS[0], main, at - 100, line(main) + LANE_W / 2, 42, (c) => (c.road === main ? 0 : keep(c)), 60, (c) => c.road === ramp.into && c.road.near(c.road.station(c.s) - ramp.intoAt) > 120);
+    if (ramp.len < 40 * 40) { assert.deepEqual(roads, [ramp.id, ramp.into.id], ramp.id); assert.ok(sim.road === ramp.into); }
+    assert.equal(walls, 0, ramp.id);
   }
-  assert.equal(phases.size,2);
+  for (const { ramp } of exits) { // the arrival itself, for the long links too
+    const { roads, walls } = drive(CARS[0], ramp, ramp.len - 260, 0, 45, (c) => (c.road === ramp ? Math.max(-1, Math.min(1, c.d * -0.35 + c.yaw * 2.2)) : 0), 60, (c) => c.road !== ramp && c.road.near(c.road.station(c.s) - ramp.intoAt) > 60);
+    assert.deepEqual(roads, [ramp.into.id], ramp.id); assert.equal(walls, 0);
+  }
 });
 
-test('the relay preserves ramp positions and peers do not interpolate across districts',async()=>{
-  const {Net}=await import('../js/net.js');
-  const net=new Net(''), peer=new Net('');
-  peer.addPlayer({id:'driver'});
-  const other=peer.players.get('driver');
-  let ts=1;
-  net.send=m=>{
-    assert.ok(m.d<=20 && m.d>=-20);
-    peer.handle({t:'snap',p:[['driver',ts++,m.s,m.d,m.y,m.v,m.b,m.sc,m.pd,m.m]]});
-  };
-  for (const [s,d] of [[3170,-7.226],[3230,7.25],[3358,29.06],[5345,26.15]]) {
-    net.sentAt=-1000;
-    net.sendState({s,d,yaw:0,v:40},{run:0,pending:0,mult:1});
-    assert.ok(Math.abs(other.snaps.at(-1).d-d)<0.002);
+test('distance keeps counting across a change of road', () => {
+  const { main, ramp, at } = exits[0], sim = new CarSim(CARS[0]);
+  sim.reset(at - 60 + 5 * main.len, line(main) + LANE_W / 2, 50, main); // on the sixth lap
+  let start = sim.s, travelled = 0;
+  for (let i = 0; i < 150; i++) { travelled += sim.v / 60; for (const e of sim.step(1 / 60, { gas: true, steer: 0 }, null, [], 0)) if (e.type === 'road') start += e.skip; }
+  assert.equal(sim.road, ramp);
+  assert.ok(Math.abs(sim.s - start - travelled) < 1.5);
+});
+
+test('online: the relay carries every road, and other drivers glide through exits', () => {
+  const net = new Net(''), peer = new Net('');
+  net.city = peer.city = city;
+  peer.addPlayer({ id: 'driver' });
+  const other = peer.players.get('driver'), out = {};
+  let ts = 1000;
+  net.send = (m) => { assert.ok(m.d <= 20 && m.d >= -20 && m.s >= 0 && m.s < 1e8); peer.handle({ t: 'snap', p: [['driver', ts, m.s, m.d, m.y, m.v, m.b, m.sc, m.pd, m.m]] }); };
+  const say = (road, s, d, v = 40) => { net.sentAt = -1000; ts += 100; net.sendState({ road, s, d, yaw: 0, v }, { run: 0, pending: 0, mult: 1 }); };
+  for (const r of city.roads) for (const s of [4, r.len / 2, r.len - 4]) {
+    other.snaps.length = 0; say(r, r.loop ? s + 2 * r.len : s, 1.5);
+    const got = peer.sample(other, ts, out), want = r.toWorld(s, 1.5, {});
+    assert.equal(got.road, r); assert.ok(Math.hypot(got.x - want.x, got.z - want.z) < 0.02, r.id);
   }
-  assert.equal(other.snaps.length,1);
-  assert.equal(peer.sample(other,2,{}).s,5345);
+  const { main, ramp, at } = exits[2];
+  other.snaps.length = 0;
+  say(main, at - 2, line(main) + LANE_W / 2); say(ramp, 2, 0);
+  peer.sample(other, ts - 50, out);
+  const mid = ramp.toWorld(0, 0, {});
+  assert.ok(Math.hypot(out.x - mid.x, out.z - mid.z) < 0.2);
+  say(city.byId.keys, 100, 0); // started again across the map
+  assert.equal(other.snaps.length, 1);
+  peer.handle({ t: 'snap', p: [['driver', ts + 100, 9e7, 0, 0, 30, 0, 0, 0, 1]] }); // nonsense is ignored
+  assert.equal(other.snaps.length, 1);
 });

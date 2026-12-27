@@ -1,13 +1,13 @@
 // node --test games/close-call/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CarSim, GEAR_TOPS, REDLINE, brakeOf } from '../js/physics.js';
+import { readFileSync } from 'node:fs';
+import { CarSim, GEAR_TOPS, REDLINE, TEST_TRACK as road, brakeOf } from '../js/physics.js';
 import { loadGarage, fleet } from '../js/garage.js';
 import { CARS, carById } from '../js/cars.js';
 import { TUNE_PARTS, MAX_STAGE, tuneOf, sportOf, setTune, stageCost, sportCost, tunedSpec } from '../js/tuning.js';
 import { interiorOf, INTERIOR_IDS } from '../js/interiors.js';
 
-const road = { grade: () => 0, kappa: () => 0, wallAt: () => 9 };
 const run = (sim, secs, input) => { for (let t = 0; t < secs; t += 1 / 60) sim.step(1 / 60, { gas: false, brake: false, steer: 0, nitro: false, ...input }, road, [], 0); };
 
 test('automatic still reaches top speed and shifts up through the gears', () => {
@@ -15,6 +15,15 @@ test('automatic still reaches top speed and shifts up through the gears', () => 
   run(sim, 60, { gas: true });
   assert.ok(sim.v * 3.6 > 290, `top ${sim.v * 3.6}`);
   assert.equal(sim.gear, GEAR_TOPS.length - 1);
+});
+test('the garage can time every car on the test track', () => {
+  for (const spec of CARS) {
+    const car = new CarSim(spec); let t = 0;
+    for (; car.v < 100 / 3.6 && t < 10; t += 1 / 120) car.step(1 / 120, { gas: true, steer: 0 }, road, [], 0);
+    assert.ok(t > 1 && t < 10, `${spec.id} 0-100 in ${t}`);
+  }
+  // a second hand-made road would miss the next thing step() asks for, and the garage would break again
+  assert.doesNotMatch(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8'), /kappa: ?\(\) ?=>/);
 });
 test('manual: first gear stops at the limiter until you shift', () => {
   const spec = carById('marlin'), sim = new CarSim(spec); sim.reset(0, 0, 0); sim.manual = true;
@@ -67,12 +76,23 @@ test('tuning: seven parts, seven stages, dearer each time, sport mode uses the t
   assert.ok(full.top > part.top && part.top > c.top && full.accel > part.accel && part.accel > c.accel && full.brake > brakeOf(c) && full.grip > c.grip);
   assert.equal(tunedSpec(c, [0, 0, 0, 0, 0, 0, 0], false), c);
 });
-test('the eight Neon Keys cars have distinct body designs and their own interiors', () => {
-  assert.deepEqual(fleet, ['mango','cove','marlin','barracuda','current','atlas','solstice','vela']);
-  assert.equal(new Set(CARS.map(c => c.body.design)).size, 8);
+test('the twelve Neon Keys cars have distinct body designs and their own interiors', () => {
+  assert.deepEqual(fleet, ['mango','cove','marlin','barracuda','rs3','current','rs5','atlas','solstice','rs7','vela','r8']);
+  assert.equal(new Set(CARS.map(c => c.body.design)).size, 12);
   for (let i = 1; i < CARS.length; i++) assert.ok(CARS[i].price >= CARS[i - 1].price);
   assert.equal(new Set(CARS.map((c) => c.id)).size, CARS.length);
   for (const c of CARS) { assert.ok(INTERIOR_IDS.includes(c.id), `no interior for ${c.id}`); const r = interiorOf(c.id); assert.ok(r.wheel.r > 0.15 && r.cluster.kind && r.console.type, c.id); assert.ok(c.id.length <= 9, c.id); }
+});
+
+test('the R8 is the best car in the game: nothing else beats it on any number', () => {
+  const r8 = carById('r8');
+  for (const c of CARS) if (c !== r8) for (const k of ['top', 'accel', 'grip', 'price']) assert.ok(r8[k] > c[k], `${c.id} ${k}`);
+  for (const c of CARS) if (c !== r8) assert.ok(brakeOf(r8) > brakeOf(c), `${c.id} brakes`);
+});
+test('the room server knows every car, so nobody online is shown in the wrong one', () => {
+  const server = readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');
+  const ids = /const fleet = new Set\(\[([^\]]*)\]\)/.exec(server)[1].split(',').map((s) => s.trim().replace(/'/g, ''));
+  assert.deepEqual([...ids].sort(), [...fleet].sort());
 });
 
 test('Neon Keys grants the whole fleet and migrates parts, paint and routes only once', () => {

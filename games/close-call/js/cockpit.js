@@ -4,12 +4,13 @@
 // drawn. The world camera is placed at the driver's head (place); the cabin camera copies it every frame (update).
 // Each car's cabin is built from its body shape (models.js) and its interior recipe (interiors.js).
 import * as THREE from 'three';
-import { feeder } from './miami.js';
+import { lampAt, LAMP_GAP } from './roadway.js';
 import { bodyShape } from './models.js';
 import { Geo, cabinMaterials, disposeMaterials, shade } from './cabin-kit.js';
 import { interiorOf } from './interiors.js';
 import { drawCluster } from './gauges.js';
-import { buildDashboard, CL_W, CL_H } from './dashboard.js';
+import { buildDashboard } from './dashboard.js';
+import { vorsaConsole, vorsaDashboard, vorsaDoor, vorsaSeat, vorsaWheel } from './vorsa-cabin.js';
 import { Driver, POSE, blendPose, handQuat } from './driver.js';
 import { clamp, damp, smooth } from './util.js';
 import { GEAR_TOPS, REDLINE, singleSpeed } from './physics.js';
@@ -221,7 +222,7 @@ export class Cockpit {
         speed: sim.v * k, unit: mph ? 'MPH' : 'KM/H', max: sp.top * (mph ? 0.6214 : 1) * 1.06, nitro: sim.nitro, boost: sim.boosting, manual: sim.manual && !ev1, limiter: sim.limiter,
         t: now, sport: !!sp.tuned?.sport, gx: this.gx || 0, gz: this.gz || 0, load: sim.load,
       };
-      drawCluster(cab.cluster.g,CL_W,CL_H,R.cluster,state);
+      drawCluster(cab.cluster.g,cab.cluster.canvas.width,cab.cluster.canvas.height,R.cluster,state);
       if (cab.telemetry && (!cab.initialized || this.frame%6===0)) cab.telemetry(state);
       cab.initialized=true;
       cab.cluster.tex.needsUpdate = true;
@@ -229,17 +230,16 @@ export class Cockpit {
 
     // --- light: the sky and sun (or moon) as the world has them, street lamps sweeping over, the dials' own glow
     const m = world.map, wh = world.hemi, wd = world.dirLight;
-    this.hemi.color.copy(wh.color); this.hemi.groundColor.copy(wh.groundColor); this.hemi.intensity = wh.intensity * 0.55 + 0.12;
+    this.hemi.color.copy(wh.color); this.hemi.groundColor.copy(wh.groundColor); this.hemi.intensity = wh.intensity * 0.55 + (st.demo ? 0.62 : 0.12); // the garage turns the cabin light on
     this.dir.color.copy(wd.color); this.dir.intensity = wd.intensity * 0.31;
     Q2.copy(car.quaternion).invert();
     this.dir.position.copy(world.lightDirection).applyQuaternion(Q2).multiplyScalar(8);
 
     for (let i = 0; i < 2; i++) {
       const L = this.lamps[i];
-      const gap = m.lamps.gap, k = Math.ceil((sim.s - 1.5) / gap) + i, dz = k * gap - sim.s;
-      const side = k % 2 === 0 ? -1 : 1;
-      if (side > 0 && feeder(world.road.station(k * gap))) { L.intensity = 0; continue; }
-      L.position.set(sim.d - side * (world.road.wallAt(k * gap) - 2.6), 11, dz);
+      const road = sim.road || world.road, k = Math.ceil((sim.s - 1.5) / LAMP_GAP) + i, at = k * LAMP_GAP, dz = at - sim.s, side = lampAt(road, k);
+      if (!side) { L.intensity = 0; continue; }
+      L.position.set(sim.d - side * (road.wallAt(at, side) - 2.6), 11, dz);
       // a lamp lights the cabin through the windscreen as it comes, and the roof cuts it off as it passes overhead
       L.intensity = (this.hi ? 46 : 70) * world.lampStrength * smooth(-0.6, 3.5, dz) * (1 - smooth(24, 44, dz));
       L.color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
@@ -295,6 +295,7 @@ function buildCabin(spec, paint, hi) {
     }
     const cols = [R.dash, R.dash, R.door, R.seat, R.seat, R.door, shade(R.door, -0.3)];
     G.loft(st, (i, j) => cols[j], 'soft', { loop: false, ctr: [sx * (hw + 2), belt, ez] });
+    if (R.vorsa) { vorsaDoor({ G, R, hi, sx, xin, beltAt, ez, zb }); continue; }
     // handle, speaker, light strip
     const zh = ez + 0.3, xh = xin(zh), yh = beltAt(zh);
     if (R.extras.straps) G.rbox(sx * (xh - 0.045), yh - 0.12, zh, 0.012, 0.03, 0.16, 0.005, R.accent, 'soft');
@@ -390,7 +391,7 @@ function buildCabin(spec, paint, hi) {
   }
 
 
-  const { cluster, clusterAt, telemetry } = buildDashboard({G,group,R,hi,X,yd,zd,zb,yb,ex,floorY});
+  const { cluster, clusterAt, telemetry } = (R.vorsa ? vorsaDashboard : buildDashboard)({G,group,R,hi,X,yd,zd,zb,yb,ex,floorY});
 
   // ---- steering: the column and stalks stay still, the wheel turns
   const rake = R.fam === 'superc' || R.fam === 'track' ? 0.3 : R.fam === 'suv' ? 0.46 : 0.38;
@@ -402,12 +403,15 @@ function buildCabin(spec, paint, hi) {
     G.at(0,-0.02,0,0,0,0,()=>G.lathe([[0.032,-0.03],[0.037,-0.105],[0.04,-0.32],[0,-0.32]],28,dark,'soft'));
     for (const s of [1, -1]) { G.tube([[s * 0.045, 0.004, -0.085], [s * 0.15, 0.012, -0.07]], 0.0075, 6, dark, 'trim'); G.rbox(s * 0.16, 0.013, -0.068, 0.03, 0.02, 0.02, 0.006, dark, 'trim'); }
   });
-  const wheel = buildWheel(R, mats, trimSlot, trimCol, dark, hi);
+  const wheel = R.vorsa ? vorsaWheel(R, mats, hi) : buildWheel(R, mats, trimSlot, trimCol, dark, hi);
   pivot.add(wheel.spin);
   for (const p of wheel.fixed) pivot.add(p);
   group.add(pivot);
 
   // ---- centre console, shifter, switches
+  let lever = null, leverLen = 0;
+  if (R.vorsa) vorsaConsole({ G, group, R, hi, ex, ey, ez, yd, zd, zRear, floorY });
+  else {
   const c = R.console, cw = c.type === 'spine' ? 0.07 : 0.13;
   const ch = ey - (c.type === 'flat' ? 0.64 : c.high || c.type === 'bridge' || c.type === 'spine' ? 0.5 : 0.56);
   const zs = Math.min(ez + 0.4, zd - 0.14); // where the shifter stands
@@ -439,7 +443,6 @@ function buildCabin(spec, paint, hi) {
   if (R.extras.cline) { const p = []; for (let i = 0; i <= 12; i++) { const a = -0.5 + (i / 12) * 2.6; p.push([-cw - 0.03, ch + 0.2 + Math.sin(a) * 0.26, ez - 0.1 + Math.cos(a) * 0.3]); } G.tube(p, 0.006, 6, R.glow, 'glow'); }
 
   // the shifter: a lever that moves, or (paddle cars) a little row of drive buttons
-  let lever = null, leverLen = 0;
   const pv = [0.005, topY(zs) + 0.004, zs];
   if (R.shift === 'stick' || R.shift === 'tip') {
     const sft = buildShifter(R, mats);
@@ -452,9 +455,11 @@ function buildCabin(spec, paint, hi) {
   } else if (R.shift === 'paddle') {
     for (let i = 0; i < 3; i++) { G.rbox(pv[0] + (i - 1) * 0.036, pv[1] + 0.004, pv[2], 0.028, 0.01, 0.028, 0.006, PIANO, 'trim'); G.box(pv[0] + (i - 1) * 0.036, pv[1] + 0.01, pv[2], 0.012, 0.002, 0.012, i === 2 ? R.glow : 0xf1f1ee, 'glow'); }
   }
+  }
 
   // ---- the other seat
-  { const sx = -ex, sy = floorY + 0.16;
+  if (R.vorsa) vorsaSeat({ G, R, hi, x: -ex, y: floorY + 0.1, z: ez - 0.3 });
+  else { const sx = -ex, sy = floorY + 0.16;
     G.rbox(sx, sy, ez + 0.02, 0.46, 0.13, 0.5, 0.05, R.seat, 'leather');
     G.at(sx, sy + 0.37, ez - 0.27, -0.22, 0, 0, () => {
       // Sculpted bolsters, a perforated centre insert, and fine piping give the cabin seat a tailored shape.

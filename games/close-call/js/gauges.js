@@ -1,4 +1,5 @@
-// Five instrument clusters for the Neon Keys fleet. The centre display is separate.
+// Instrument clusters for the Neon Keys fleet (the four Vorsas have their own in vorsa-gauges.js). The centre display is separate.
+import { VORSA_DIALS } from './vorsa-gauges.js';
 const TAU = Math.PI * 2;
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 const rgba = (n, a) => `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
@@ -51,6 +52,7 @@ const speedTicks = (s) => { const step = s.max > 320 ? 50 : s.max > 200 ? 40 : 2
 function arcBand(g, x, y, r, w, a0, a1, col) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, a0, a1); g.stroke(); }
 
 const KINDS = {
+  ...VORSA_DIALS,
   twin(g, W, H, c, s, rf) {
     const r = H * 0.44, T = speedTicks(s);
     dial(g, W * 0.25, H * 0.52, r, c, rf * 0.925, { ticks: 8, label: (i) => i, red: 1 });

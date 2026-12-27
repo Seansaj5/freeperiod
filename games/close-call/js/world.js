@@ -1,20 +1,19 @@
-// Everything you see except the player cars: sky, road, barriers, speed traps,
-// street lights and traffic. Neon Keys scenery lives in scenery.js.
-// The road is built in 160 m chunks ahead of the player and recycled behind.
+// Everything you see except the player cars: sky, roads, barriers, speed traps, street lights and traffic.
+// The city never moves. Every road near the camera is built in 160 m chunks, nearest first, and recycled behind.
 import * as THREE from 'three';
 import { GRAPHICS } from './graphics.js';
-import { pavement } from './pavement.js';
-import { viaduct } from './viaduct.js';
-import { skyOpening, skyClearance, feeder } from './miami.js';
-import { Road } from './road.js';
-import { POLICE, trafficNear, splitTraffic, KINDS } from './traffic.js';
-import { distantGeometry, trafficGeometry, slotMaterials, lightMaterial, glowMaterial, setCarLook, PAINT } from './models.js';
-import { lerp, rng, smooth } from './util.js';
+import { City } from './city.js';
+import { Chunk } from './chunk.js';
+import { Roadway, lampAt, LAMP_GAP } from './roadway.js';
+import { Terrain } from './terrain.js';
+import * as TRAFFIC from './traffic.js';
+import { VARIANTS, paintTable, distantGeometry, midGeometry, trafficGeometry, farMaterial, slotMaterials, lightMaterial, glowMaterial, setCarLook, PAINT } from './models.js';
+import { hash, lerp, rng, smooth } from './util.js';
 import { mapById, solarAngle, sunlight } from './maps.js';
 import { Scenery } from './scenery.js';
-import { CHUNK, NCH, Pool, triMesh, mergeGeos, radialTexture } from './gfx.js';
+import { CHUNK, SLOTS, Pool, mergeGeos, radialTexture } from './gfx.js';
 
-const STEP = 4; // metres between road mesh rows
+const { POLICE, KINDS } = TRAFFIC;
 const LAMP_IN = 2.6; // how far a lamp head reaches in over the road from the barrier
 export const LAMP_Y = 11.6;
 
@@ -28,17 +27,15 @@ export class World {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(0x0d1226, 80, 700);
     this.scene.background = new THREE.Color(0x0b1224);
-    this.road = null;
-    this.chunks = new Map();
-    this.stream = [];
-    this.lowerTraffic = [];
-    this.upperTraffic = [];
-    this.traffic = this.lowerTraffic;
-    this.trafficCount = 0;
-    this.tunnelK = 0;
+    this.city = null;
+    this.road = null; // the road the player is on; main.js keeps it up to date
+    this.chunks = new Map(); // "road:index" -> chunk on screen
+    this.slots = Array.from({ length: SLOTS }, (_, i) => SLOTS - 1 - i); // free parts of the pools
+    this.views = []; // stretches of road on screen: { road, s0, s1 }
+    this.traffic = []; this.trafficCount = 0; // cars that matter to the player, in the player's road space
+    this.eye = { x: 0, z: 0, h: 0 };
     this._v = {}; this._p = {};
     this.envCache = {};
-    this.roadTexCache = {};
     this.skyColors = new Map();
     this.mapId = null; this.lanes = 0;
     this.buildLights();
@@ -48,18 +45,21 @@ export class World {
     this.buildTraffic();
   }
 
-  /** Start (or restart) on a route. Same seed + map + lanes = same road and traffic for everyone. */
+  /** Start (or restart). Same seed = same traffic, speed traps and road works for everyone; lanes picks where you begin. */
   setRoute({ map, lanes, seed, density = 1 }) {
-    const m = mapById(map);
-    const mapChanged = this.mapId !== m.id;
-    if (mapChanged) this.applyMap(m);
-    if (mapChanged || this.lanes !== lanes) { this.lanes = lanes; this.applyRoadLook(); }
+    const m = mapById(map), fresh = !this.city || this.seed !== seed;
+    if (fresh) {
+      for (const c of this.chunks.values()) this.freeChunk(c);
+      this.chunks.clear(); this.views.length = 0;
+      this.seed = seed;
+      this.city = new City(seed, m);
+    }
+    if (this.mapId !== m.id) { this.applyMap(m); }
+    this.lanes = lanes;
+    if ((fresh || this.density !== density || !this.cars) && TRAFFIC.Traffic) this.cars = new TRAFFIC.Traffic(this.city, density);
     this.density = density;
-    if (this.road && this.road.seed === seed && this.road.map === m && this.road.lanes === lanes) return;
-    for (const c of this.chunks.values()) this.freeChunk(c);
-    this.chunks.clear();
-    this.seed = seed;
-    this.road = new Road(seed, m, lanes);
+    this.road = this.city.start(lanes);
+    this.checkpointOffset = 0;
   }
 
   // ---------- one-time setup ----------
@@ -150,7 +150,7 @@ export class World {
     ]);
     const g = (this.common = new THREE.Group());
     this.scene.add(g);
-    const per = 10;
+    const per = 8;
     this.poles = new Pool(g, poleGeo, new THREE.MeshLambertMaterial({ color: 0x3a3f4a }), per);
     this.heads = new Pool(g, new THREE.BoxGeometry(0.95, 0.06, 0.4).translate(LAMP_IN, LAMP_Y - 0.01, 0), new THREE.MeshBasicMaterial({ color: this.hi ? new THREE.Color(3, 2.3, 1.4) : 0xffd28a }), per);
     this.pools = new Pool(g, new THREE.PlaneGeometry(13, 17).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,190,110,0.5)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), per);
@@ -163,69 +163,49 @@ export class World {
       new THREE.BoxGeometry(0.28,0.083,0.23).translate(0,1.21,0),
       new THREE.BoxGeometry(0.16,0.142,0.169).translate(0,1.017,0),
     ],[0x596073,0xcaced5,0xb6cbdf,0xffc160]);
-    this.posts = new Pool(g, post, new THREE.MeshLambertMaterial({vertexColors:true}),90);
+    this.posts = new Pool(g, post, new THREE.MeshLambertMaterial({vertexColors:true}),4);
   }
 
   buildTraffic() {
     this.tGroup = new THREE.Group();
     this.scene.add(this.tGroup);
     const mats = (this.tMats = slotMaterials(null, true));
-    Object.assign(mats[1],{transparent:true,opacity:0.72});
+    Object.assign(mats[1],{transparent:true,opacity:1}); // each pane carries its own opacity
     const wheelMaterial=new THREE.MeshPhongMaterial({vertexColors:true,shininess:38,specular:0x414654});
     const head = lightMaterial(this.hi ? 2.2 : 1), tail = lightMaterial(this.hi ? 1.5 : 0.9);
     const headGlow = glowMaterial(0.55), tailGlow = glowMaterial(this.hi ? 0.5 : 0.75);
-    this.tMeshes = KINDS.map((k) => {
-      const g = trafficGeometry(k.id,true);
-      const n = 60;
-      const list = [];
-      let paint = null, matrix = null;
-      const add = (geo, mat) => {
-        if (!geo) return null;
-        const m = new THREE.InstancedMesh(geo, mat, n);
-        if (matrix) m.instanceMatrix = matrix; else matrix = m.instanceMatrix; // one matrix buffer per kind, shared by every part
-        m.count = 0; m.frustumCulled = false;
-        this.tGroup.add(m); list.push(m);
-        return m;
-      };
-      g.parts.forEach((geo, i) => { const m = add(geo, mats[i]); if (i === PAINT) { paint = m; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); } });
-      paint.castShadow = this.dirLight.castShadow;
-      add(g.head, head);
-      const brakes=add(g.tail, tail);
-      brakes.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);
-      add(g.headGlow, headGlow); add(g.tailGlow, tailGlow);
-      const wheels=new THREE.InstancedMesh(g.wheel.geometry,wheelMaterial,n*g.wheel.at.length);
-      wheels.count=0;
-      wheels.frustumCulled=false;
-      this.tGroup.add(wheels);
-      return { list, paint, matrix, n, wheels, brakes, axles:g.wheel.at, radius:g.wheel.r };
-    });
-    // Only close traffic needs individual wheels, grilles, mirror housings and flares.
-    const farPaint = new THREE.MeshLambertMaterial({vertexColors:true});
-    const distant = profile => {
-      const geo = distantGeometry(profile), n=240;
-      const paint = new THREE.InstancedMesh(geo.body,farPaint,n);
-      const lamps = new THREE.InstancedMesh(geo.lights,tail,n);
-      const matrix = lamps.instanceMatrix = paint.instanceMatrix;
-      paint.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);
-      lamps.frustumCulled = paint.frustumCulled = false;
-      this.tGroup.add(paint,lamps);
-      lamps.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3);
-      return {list:[paint,lamps],matrix,paint,n,brakes:lamps};
+    const farPaint = farMaterial();
+    mats.push(farPaint); // so it gets each map's reflections with the rest
+    const tint = (m, n) => { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); return m; };
+    const batch = (n, parts) => { // several meshes drawn from one matrix buffer
+      const list = parts.filter(([geo]) => geo).map(([geo, mat]) => new THREE.InstancedMesh(geo, mat, n));
+      for (const m of list) { m.instanceMatrix = list[0].instanceMatrix; m.count = 0; m.visible = m.frustumCulled = false; this.tGroup.add(m); }
+      return { list, matrix: list[0].instanceMatrix, n, paint: tint(list[0], n) };
     };
-    const low = distant('low'), tall = distant('tall'), box = distant('box'), bike = distant('bike');
-    this.batches = [...this.tMeshes,low,tall,box,bike];
-    const heights={sedan:1.44,taxi:1.5,hatch:1.47,suv:1.78,van:2.08,pickup:1.86,sport:1.2,police:1.52,moto:1.61,semi:4.05,truck:3.52,bus:3.05};
-    this.tMeshes.forEach((mesh,i) => {
-      const id = KINDS[i].id;
-      mesh.height = heights[id] || 1.5;
-      mesh.far = mesh.height > 2.5 ? box : id === 'moto' ? bike : mesh.height>=1.7 ? tall : low;
-    });
+    // Close up: a body with a cabin, separate wheels and flares. Then one mesh and its lamps.
+    const near = (kind, v) => {
+      const g = trafficGeometry(kind, true, v), n = 40, at = g.wheel.at;
+      const b = batch(n, [[g.parts[PAINT], mats[PAINT]], ...[1, 2, 3].map((i) => [g.parts[i], mats[i]]), [g.head, head], [g.headGlow, headGlow], [g.tailGlow, tailGlow], [g.tail, tail]]);
+      const wheels = new THREE.InstancedMesh(g.wheel.geometry, wheelMaterial, n * at.length);
+      wheels.count = 0; wheels.visible = wheels.frustumCulled = false; this.tGroup.add(wheels);
+      return Object.assign(b, { wheels, axles: at, radius: g.wheel.r, brakes: tint(b.list[b.list.length - 1], n), signals: g.signals, paints: paintTable(kind, v) });
+    };
+    const plain = (g, n) => { const b = batch(n, [[g.body, farPaint], [g.lights, tail]]); return Object.assign(b, { brakes: tint(b.list[1], n), height: g.height }); };
+    this.tMeshes = KINDS.map((k) => VARIANTS[k.id].slice(0, this.hi ? 8 : 2).map((_, v) => Object.assign(near(k.id, v), { mid: plain(midGeometry(k.id, v), 100) })));
+    // far away the cars of a kind share one shape; lorries keep their own, their loads show from further
+    KINDS.forEach((k, i) => this.tMeshes[i].forEach((m, v, all) => { m.far = v && k.hl < 4 ? all[0].far : plain(distantGeometry(k.id, v), 240); }));
+    for (const m of this.tMeshes.flat()) m.paint.castShadow = m.mid.paint.castShadow = this.dirLight.castShadow;
+    this.batches = [...new Set(this.tMeshes.flat().flatMap((m) => [m, m.mid, m.far]))];
     this.tShadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(0,0,0,0.85)'), transparent: true, depthWrite: false }), 240);
     this.tShadow.count = 0; this.tShadow.frustumCulled = false;
     this.tGroup.add(this.tShadow);
     // indicator lights for cars changing lanes
     this.blinkers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.11, 0.07), new THREE.MeshBasicMaterial({ color: this.hi ? new THREE.Color(3.2, 1.5, 0.15) : 0xffa020 }), 80);
     this.blinkers.count = 0; this.blinkers.frustumCulled = false;
+    // headlight flashes: a driver who has had enough of you
+    this.flashes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,250,235,1)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 16);
+    this.flashes.count = 0; this.flashes.frustumCulled = false; this.flashing = new Map(); // car id -> when it started
+    this.tGroup.add(this.flashes);
     this.tGroup.add(this.blinkers);
     // police light bars: a red and a blue lamp on each patrol car, flashing in turn
     this.copLights = [0xff2030, 0x2050ff].map((c) => {
@@ -262,133 +242,98 @@ export class World {
     else if (this.hi) head.setRGB(3, 2.3, 1.4); else head.setHex(0xffd28a);
     for (const pl of [this.pools, this.halos]) pl.m.material.color.setRGB(1, tint ? tint[1] * 1.15 : 1, tint ? tint[2] * 2.2 : 1); // their glow is drawn warm
     if (this.scenery) this.scenery.dispose();
-    this.scenery = new Scenery(this, m);
-  }
-
-  applyRoadLook() {
-    const key = this.mapId;
-    let t = this.roadTexCache[key];
-    if (!t) {
-      t = this.roadTexCache[key] = roadTextures();
-      for (const x of [t.map, t.glow]) { x.wrapT = THREE.RepeatWrapping; x.anisotropy = this.aniso; x.colorSpace = THREE.SRGBColorSpace; }
-    }
-    if (!this.matRoad) {
-      this.matRoad = this.hi
-        ? new THREE.MeshStandardMaterial({ map: t.map, roughness: 0.62, metalness: 0, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 1.6 })
-        : new THREE.MeshLambertMaterial({ map: t.map, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 1.2 });
-    } else { this.matRoad.map = t.map; this.matRoad.emissiveMap = t.glow; this.matRoad.needsUpdate = true; }
-    this.matRoad.emissiveIntensity = this.map.roadGlow;
+    this.roadway ||= new Roadway(this);
+    this.terrain ||= new Terrain(this);
+    this.scenery = new Scenery(this);
   }
 
   // ---------- chunks ----------
 
-  /** Keep chunks around s. Call every frame with the camera target's s. */
-  updateChunks(s) {
-    const first = Math.floor(s / CHUNK) - 1;
-    for (const [i, c] of this.chunks) if (i < first || i >= first + NCH) { this.freeChunk(c); this.chunks.delete(i); }
-    for (let i = first; i < first + NCH; i++) if (i >= 0 && !this.chunks.has(i)) this.chunks.set(i, this.makeChunk(i));
+  /** Where every chunk of the map is: { road, i, x, z, key }. */
+  plan() {
+    const out = [], p = {};
+    for (const r of this.city.roads) for (let i = 0; i * CHUNK < r.len; i++) { r.toWorld(Math.min(r.len, (i + 0.5) * CHUNK), 0, p); out.push({ road: r.index, i, x: p.x, z: p.z, key: `${r.index}:${i}`, d: 0, want: false }); }
+    return out;
+  }
+
+  /**
+   * Keep the roads and ground around a point, looking along h. One new chunk a frame, nearest first, unless it is close enough
+   * to be missed. all: build everything in view now (at the start, or after a jump).
+   */
+  updateChunks(x, z, h, all = false) {
+    const P = (this._plan ||= this.plan()), far = this.scene.fog.far, sx = Math.sin(h), sz = Math.cos(h), eye = this.eye;
+    if (Math.hypot(x - eye.x, z - eye.z) > 600) all = true;
+    eye.x = x; eye.z = z; eye.h = h;
+    let changed = false, best = null;
+    for (const c of P) {
+      const dx = c.x - x, dz = c.z - z, dist = Math.hypot(dx, dz), f = (dx * sx + dz * sz) / (dist || 1);
+      c.d = dist - 80;
+      const reach = f > 0.25 ? far : f > -0.2 ? Math.min(far, 420) : 260; // the mirror sees a little way back
+      c.want = c.d < reach;
+      const live = this.chunks.get(c.key);
+      if (live && c.d > reach + 120) { this.freeChunk(live); this.chunks.delete(c.key); changed = true; }
+    }
+    for (let n = 0; ; n++) {
+      best = null;
+      for (const c of P) if (c.want && !this.chunks.has(c.key) && (!best || c.d < best.d)) best = c;
+      if (!best || (!all && n > 0 && best.d > 330)) break;
+      if (!this.slots.length) break;
+      this.chunks.set(best.key, this.makeChunk(best)); changed = true;
+      if (!all && best.d > 330) break;
+    }
+    if (changed) this.setViews();
+    // fine detail (mesh.userData.reach, metres) is only drawn on the blocks close by
+    for (const c of this.chunks.values()) {
+      const d = Math.hypot(c.middle.x - x, c.middle.z - z) - 80;
+      for (const m of c.meshes) if (m.userData.reach) m.visible = d < m.userData.reach * this.scenery.near;
+    }
+    this.terrain.update(x, z, h, all);
+    if (!best && !all && this.scenery.prepare()) return; // idle: get another district ready
+  }
+
+  /** Join neighbouring chunks into stretches, for traffic and road works. */
+  setViews() {
+    this.views.length = 0;
+    const by = new Map();
+    for (const c of this.chunks.values()) { if (!by.has(c.road)) by.set(c.road, []); by.get(c.road).push(c.i); }
+    for (const [road, list] of by) {
+      list.sort((a, b) => a - b);
+      for (let k = 0; k < list.length; k++) { let e = k; while (list[e + 1] === list[e] + 1) e++; this.views.push({ road, s0: list[k] * CHUNK, s1: Math.min(road.len, (list[e] + 1) * CHUNK) }); k = e; }
+    }
   }
 
   freeChunk(c) {
     for (const m of c.meshes) { m.parent?.remove(m); m.geometry.dispose(); }
     for (const p of [this.poles, this.heads, this.pools, this.halos, this.posts]) p.clear(c.slot);
-    this.scenery.clearSlot(c.slot);
+    this.scenery.clear(c.slot);
+    this.slots.push(c.slot);
   }
 
-  makeChunk(i) {
-    const road = this.road, m = this.map;
-    const s0 = i * CHUNK, s1 = s0 + CHUNK;
-    road.ensure(s1 + 2);
-    const base = road.center(s0, {});
-    const meshes = [];
-    const rows = CHUNK / STEP + 1;
-    const p = {};
-
-    const feats = road.featuresIn(s0 - 100, s1 + 100);
-    const local = (s, d, dy = 0) => { road.toWorld(s, d, p); return [p.x - base.x, p.y + dy, p.z - base.z]; };
-    // --- road surface ---
-    {
-      const pos = new Float32Array(rows * 2 * 3), uv = new Float32Array(rows * 2 * 2), idx = [];
-
-      for (let r = 0; r < rows; r++) {
-        const s = s0 + r * STEP, edge = road.wallAt(s) + 0.3;
-        for (let k = 0; k < 2; k++) {
-          const v = local(s, k ? edge : -edge);
-          const o = (r * 2 + k) * 3;
-          pos[o] = v[0]; pos[o + 1] = v[1]; pos[o + 2] = v[2];
-          uv[(r * 2 + k) * 2] = k; uv[(r * 2 + k) * 2 + 1] = s / 12;
-        }
-        if (r) { const a = (r - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      fixUp(g);
-      const asphalt = new THREE.Mesh(g, this.matRoad);
-      asphalt.receiveShadow = this.dirLight.castShadow;
-      meshes.push(asphalt);
-    }
-    viaduct(this,s0,s1,base,meshes);
-    meshes.push(pavement(road, s0, s1, STEP, local, this.matPaint));
-    // Only the bay crossings have guardrails. City blocks have a raised kerb.
-    if (feats.length) {
-      // steel guard rail on posts, both sides
-      const rail = [];
-      for (const side of [-1, 1]) {
-        let prev = null;
-        for (let r = 0; r < rows; r++) {
-          const s = s0 + r * STEP;
-          if (side>0 && skyOpening(road.station(s))) { prev=null; continue; }
-          if (!feats.some(f => s >= f.a - 40 && s <= f.b + 40)) { prev = null; continue; }
-          const W = road.wallAt(s);
-          const cur = [local(s, side * (W + 0.32), 0.48), local(s, side * (W + 0.37), 0.64), local(s, side * (W + 0.32), 0.8), local(s, side * (W + 0.4), 0.83)];
-          if (prev) for (let k = 0; k < 3; k++) rail.push(prev[k], cur[k], cur[k + 1], prev[k], cur[k + 1], prev[k + 1]);
-          prev = cur;
-        }
-      }
-      if (rail.length) meshes.push(triMesh(rail, this.matGuard));
-    }
-    // --- speed traps ---
-    for (const s of road.trapsIn(s0, s1)) this.buildTrap(s, base, meshes);
-    // --- map scenery (terrain, buildings, signs...) ---
-    const slot = ((i % NCH) + NCH) % NCH;
-    for (const pl of [this.poles, this.heads, this.pools, this.halos, this.posts]) pl.clear(slot);
-    this.scenery.clearSlot(slot);
-    this.scenery.fillChunk(i, slot, s0, s1, base, meshes, feats);
+  makeChunk({ road: index, i }) {
+    const road = this.city.roads[index], c = new Chunk(road, i, this.slots.pop()), p = {}, { slot, s0, s1, base, meshes } = c;
+    road.toWorld((s0 + s1) / 2, 0, (c.middle = {}));
+    this.roadway.fill(c);
+    for (const s of road.trapsIn(s0, s1)) this.buildTrap(road, s, base, meshes);
+    this.scenery.fill(c);
     for (const mesh of meshes) { mesh.position.set(base.x, 0, base.z); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); this.scene.add(mesh); }
-
-    // --- instanced: street lights and rail posts ---
-    if (m.lamps) {
-      const gap = m.lamps.gap;
-      for (let k = Math.ceil(s0 / gap); k * gap < s1; k++) {
-        const s = k * gap;
-        const side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
-        const W = road.wallAt(s);
-        if (side > 0 && (feeder(road.station(s)) || skyOpening(road.station(s)) || skyClearance(road.station(s)))) continue;
-        road.toWorld(s, side * (W + 0.45), p);
-        const rot = p.h + (side > 0 ? 0 : Math.PI);
-        for (const pl of [this.poles, this.heads, this.halos]) pl.add(slot, p.x, p.y, p.z, rot);
-        road.toWorld(s, side * (W + 0.45 - LAMP_IN), p);
-        this.pools.add(slot, p.x, p.y + 0.03, p.z, p.h);
-      }
+    for (let k = Math.ceil(s0 / LAMP_GAP); k * LAMP_GAP < s1; k++) {
+      const side = lampAt(road, k), s = k * LAMP_GAP;
+      if (!side) continue;
+      const W = road.wallAt(s, side) + 0.45;
+      road.toWorld(s, side * W, p);
+      const rot = p.h + (side > 0 ? 0 : Math.PI);
+      for (const pl of [this.poles, this.heads, this.halos]) pl.add(slot, p.x, p.y, p.z, rot);
+      road.toWorld(s, side * (W - LAMP_IN), p);
+      this.pools.add(slot, p.x, p.y + 0.03, p.z, p.h, 1, 1, 1, -Math.atan(road.grade(s))); // lies on the slope
     }
-    for (let s = s0; s < s1; s += 4) for (const side of [-1, 1]) {
-      if (side>0 && skyOpening(road.station(s))) continue;
-      if (!feats.some(f => s >= f.a - 40 && s <= f.b + 40)) continue;
-      road.toWorld(s, side * (road.wallAt(s) + 0.45), p);
-      this.posts.add(slot, p.x, p.y - 0.1, p.z, p.h);
-    }
-    return { meshes, slot };
+    return c;
   }
-
 
   /** Speed trap: a gantry with a camera and a sign over the road at s. */
-  buildTrap(s, base, meshes) {
-    const p = this.road.center(s, {});
+  buildTrap(road, s, base, meshes) {
+    const p = road.toWorld(s, road.midAt(s), {});
     const g = new THREE.Group();
-    const span = this.road.wallAt(s) * 2 + 1.4;
+    const span = road.wallAt(s, -1) + road.wallAt(s, 1) + 1.4;
     const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); };
     add(new THREE.BoxGeometry(span, 0.45, 0.45), this.matFrame, 0, 7.0, 0);
     for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.4, 7.4, 0.4), this.matFrame, sx * span / 2, 3.7, 0);
@@ -451,21 +396,24 @@ export class World {
   /** Cones (minus the ones knocked over), arrow boards, flying cones, checkpoint gates near s. */
   updateProps(s, t, dt) {
     if (!this.cones) this.buildProps();
-    const road = this.road, p = this._p, M = this._M || (this._M = new THREE.Matrix4()), Q = this._Q || (this._Q = new THREE.Quaternion()), E = this._E || (this._E = new THREE.Euler(0, 0, 0, 'YXZ')), V = this._V || (this._V = new THREE.Vector3()), S = this._S || (this._S = new THREE.Vector3(1, 1, 1));
+    const road = this.road, eye = this.eye, p = this._p, M = this._M || (this._M = new THREE.Matrix4()), Q = this._Q || (this._Q = new THREE.Quaternion()), E = this._E || (this._E = new THREE.Euler(0, 0, 0, 'YXZ')), V = this._V || (this._V = new THREE.Vector3()), S = this._S || (this._S = new THREE.Vector3(1, 1, 1));
     const o = road.center(s, this._v), ox = o.x, oy = o.y, oz = o.z;
     this.propGroup.position.set(ox, oy, oz);
     let nc = 0, nb = 0;
-    this.works = road.worksIn(s - 80, s + 420);
-    for (const z of this.works) {
-      const d = z.side * (road.halfAt(z.a) + 0.55), gap = road.coneGap;
+    const works = (this.works = []);
+    for (const v of this.views) if (v.road !== road) for (const w of v.road.worksIn(v.s0, v.s1)) works.push({ ...w, road: v.road });
+    for (const w of road.worksIn(s - 80, s + 420)) works.unshift({ ...w, road });
+    for (const z of works) {
+      const road = z.road, d = z.side * (road.edgeAt(z.a, z.side) + 0.55), gap = road.coneGap;
       for (let i = 0, cs = z.a; cs <= z.b && nc < 160; i++, cs += gap) {
-        if (cs < s - 80 || cs > s + 420 || this.knocked.has(`${z.j}:${i}`)) continue;
+        if (this.knocked.has(`${z.j}:${i}`)) continue;
         road.toWorld(cs, d, p);
+        if (Math.abs(p.x - eye.x) + Math.abs(p.z - eye.z) > 560) continue;
         M.compose(V.set(p.x - ox, p.y - oy, p.z - oz), Q.setFromEuler(E.set(0, p.h, 0)), S.set(1, 1, 1));
         this.cones.setMatrixAt(nc++, M);
       }
-      if (nb < 6 && z.a > s - 60) { // the arrow board a little before the cones, pointing traffic away from the shoulder
-        road.toWorld(z.a - 18, z.side * (road.halfAt(z.a - 18) + 0.6), p);
+      if (nb < 6) { // the arrow board a little before the cones, pointing traffic away from the shoulder
+        road.toWorld(z.a - 18, z.side * (road.edgeAt(z.a - 18, z.side) + 0.6), p);
         M.compose(V.set(p.x - ox, p.y - oy, p.z - oz), Q.setFromEuler(E.set(0, p.h + Math.PI, 0)), S.set(1, 1, 1));
         this.boardBacks.setMatrixAt(nb, M);
         M.compose(V, Q, S.set(z.side > 0 ? -1 : 1, 1, 1)); // the arrow points away from the closed shoulder
@@ -493,12 +441,11 @@ export class World {
       const E2 = this.checkpointEvery, travelled = s - this.checkpointOffset;
       for (let k = Math.max(1, Math.floor(travelled / E2)); k <= Math.floor((travelled + 500) / E2) && ng < 2; k++) {
         const cs = k * E2 + this.checkpointOffset; if (cs < s - 30) continue;
-        const cp = this.activeRoad===road.skyway && road.skyway.contains(cs,road.skyway.offset(cs)) ? road.skyway : road;
-        const W = cp.wallAt(cs) + 0.6;
-        cp.toWorld(cs, 0, p); const base = V.set(p.x - ox, p.y - oy, p.z - oz).clone();
+        const L = road.wallAt(cs, -1) + 0.6, R = road.wallAt(cs, 1) + 0.6, W = (L + R) / 2;
+        road.toWorld(cs, (R - L) / 2, p); const base = V.set(p.x - ox, p.y - oy, p.z - oz).clone();
         Q.setFromEuler(E.set(0, p.h + Math.PI, 0)); // facing the driver
         M.compose(V.copy(base).add(new THREE.Vector3(0, 6.6, 0)), Q, S.set(W * 2, 1.4, 1)); this.cpBanner.setMatrixAt(ng, M);
-        for (const sd of [-1, 1]) { if (sd > 0 && (feeder(road.station(cs)) || skyOpening(road.station(cs)))) continue; cp.toWorld(cs, sd * W, p); M.compose(V.set(p.x - ox, p.y - oy + 3.6, p.z - oz), Q, S.set(0.5, 7.2, 0.5)); this.cpFrame.setMatrixAt(nfr++, M); }
+        for (const d of [-L, R]) { road.toWorld(cs, d, p); M.compose(V.set(p.x - ox, p.y - oy + 3.6, p.z - oz), Q, S.set(0.5, 7.2, 0.5)); this.cpFrame.setMatrixAt(nfr++, M); }
         M.compose(V.copy(base).add(new THREE.Vector3(0, 7.45, 0)), Q, S.set(W * 2 + 0.6, 0.3, 0.5)); this.cpFrame.setMatrixAt(nfr++, M);
         ng++;
       }
@@ -512,7 +459,7 @@ export class World {
     if (this.knocked.has(key)) return false;
     this.knocked.add(key);
     if (this.knocked.size > 600) this.knocked.clear();
-    const p = this.road.toWorld(z.a + i * this.road.coneGap, z.side * (this.road.halfAt(z.a) + 0.55), {});
+    const p = z.road.toWorld(z.a + i * z.road.coneGap, z.side * (z.road.edgeAt(z.a, z.side) + 0.55), {});
     if (this.flying.length < 16) this.flying.push({ x: p.x, y: p.y + 0.3, z: p.z, floor: p.y, vx: vx * 0.75 + (Math.random() - 0.5) * 3, vy: 4 + Math.random() * 3, vz: vz * 0.75 + (Math.random() - 0.5) * 3, rx: 0, ry: Math.random() * 6, rz: 0, wx: (Math.random() - 0.5) * 16, wz: (Math.random() - 0.5) * 16, t: 0 });
     return true;
   }
@@ -520,13 +467,7 @@ export class World {
   /** Rain: the road goes dark and glossy and mirrors the lights (Medium and above). 0..1 */
   setWet(k) {
     this.wet = k;
-    if (!this.matRoad || !this.hi) return;
-    this.matRoad.roughness = 0.53 - k * 0.37;
-    this.matRoad.metalness = 0.065 + k * 0.12;
-    this.matRoad.envMap = this.envCache[this.mapId] || null;
-    this.matRoad.envMapIntensity = 0.29 + k * 0.54;
-    this.matRoad.color.setScalar(1 - k * 0.25);
-    this.matRoad.needsUpdate = true;
+    this.roadway?.setWet(k, this.envCache[this.mapId]);
   }
 
   /** Thicker fog (fog weather, snow). mult < 1 pulls the fog in. */
@@ -534,17 +475,14 @@ export class World {
 
   // ---------- traffic ----------
 
-  selectTraffic(upper) {
-    this.activeRoad = upper ? this.road.skyway : this.road;
-    this.traffic = upper ? this.upperTraffic : this.lowerTraffic;
-    this.trafficCount = this.traffic.length;
-    return this.traffic;
-  }
-
-  updateTraffic(t, s, skipMask = 0, rampCar = null, upper = false) {
-    const n = trafficNear(this.road, this.density, t, s - 120, s + 560, this.stream, skipMask);
-    splitTraffic(this.road,this.stream,n,this.lowerTraffic,this.upperTraffic);
-    this.selectTraffic(upper);
+  /**
+   * Move and draw the traffic. player: { road, s, d, v, yaw, hl, hw, braking } or null in menus; others: remote players in the
+   * same form. Returns the cars near the player in the player's road space (this.trafficCount of them).
+   */
+  updateTraffic(t, dt, s, player = null, others = [], skip = 0) {
+    const cars = this.cars;
+    if (cars) { cars.update({ t, dt, road: this.road, s, player, others, views: this.near560(), skip }); this.traffic = cars.near; this.trafficCount = cars.nearCount; }
+    const list = cars ? cars.all : [], n = cars ? cars.count : 0, eye = this.eye;
     // place instances relative to a local origin so far-away coordinates do not jitter
     const o = this.road.center(s, this._v);
     const ox = o.x, oy = o.y, oz = o.z;
@@ -556,33 +494,24 @@ export class World {
     const T = this._t || (this._t = { M: new THREE.Matrix4(), M2: new THREE.Matrix4(), Q: new THREE.Quaternion(), E: new THREE.Euler(0, 0, 0, 'YXZ'), V: new THREE.Vector3(), V2: new THREE.Vector3(), S1: new THREE.Vector3(1, 1, 1), S2: new THREE.Vector3(), C: new THREE.Color() });
     const { M, M2, Q, E, V, V2, S1, S2, C } = T;
     const p = this._p;
-    let sh = 0, bl = 0, cop = 0;
+    let sh = 0, bl = 0, cop = 0, fl = 0;
+    if (cars) for (const e of cars.events) if (e.type === 'flash') this.flashing.set(e.car.id, t);
+    for (const [id, at] of this.flashing) if (t - at > 1 || t < at) this.flashing.delete(id);
     for (let i = 0; i < n; i++) {
-      const c = this.stream[i];
-      // The destination stream is a different lane of traffic. During
-      // assisted travel, never draw another vehicle through the camera
-      // or the player's cabin. Keep its slot for the merge clearance test.
-      if (rampCar && c.s>s-c.hl-14 && c.s<s+c.hl+rampCar.hl+1) {
-        const lateral=c.d+(c.upper ? this.road.skyway.offset(c.s) : 0);
-        const playerD=rampCar.d+(rampCar.skyway ? rampCar.skyway.offset(s) : 0);
-        if(Math.abs(lateral-playerD)<rampCar.hw+c.hw+0.15) continue;
-      }
-      const model = this.tMeshes[c.kind];
-      const far = Math.abs(c.s - s) > this.graphics.trafficDistance;
-      const m = far ? model.far : model;
+      const c = list[i];
+      const all = this.tMeshes[c.kind], model = all[(c.variant || 0) % all.length], away = Math.hypot(c.x - eye.x, c.z - eye.z);
+      const far = away > this.graphics.trafficDistance, m = far ? model.far : away > 45 ? model.mid : model;
       if (m.used >= m.n) continue;
-      const deck=c.upper ? this.road.skyway : this.road;
-      deck.toWorld(c.s, c.d, p);
-      Q.setFromEuler(E.set(-Math.atan(deck.grade(c.s)), p.h + (c.yaw || 0), c.roll));
-      V.set(p.x - ox, p.y - oy, p.z - oz);
-      M.compose(V, Q, far ? S2.set(c.hw,model.height,c.hl) : S1);
+      Q.setFromEuler(E.set(-Math.atan(c.road.grade(c.s)) + (c.pitch || 0), c.h + (c.yaw || 0), c.roll || 0));
+      V.set(c.x - ox, c.y - oy, c.z - oz);
+      M.compose(V, Q, far ? S2.set(c.hw,m.height,c.hl) : S1);
       M.toArray(m.matrix.array, m.used * 16);
-      m.paint.setColorAt(m.used, C.setHex(c.color));
-      m.brakes.setColorAt(m.used,C.setScalar(c.braking ? 2.25 : 0.64));
+      m.paint.setColorAt(m.used, C.setHex(model.paints[Math.floor(hash(c.id, 57) * 256)]));
+      m.brakes.setColorAt(m.used,C.setScalar(0.64 + 1.61 * +c.braking));
       if (m.wheels) {
         const spin=(c.s/m.radius)%(Math.PI*2);
         for (const [x,y,z,front] of m.axles) {
-          const angle=(front?c.yaw*0.24:0)+(x<0 ? Math.PI : 0);
+          const angle=(front?c.steer || 0:0)+(x<0 ? Math.PI : 0);
           M2.makeRotationFromEuler(E.set(x<0?-spin:spin,angle,0,'YXZ'));
           M2.setPosition(x,y,z).premultiply(M);
           m.wheels.setMatrixAt(m.wheels.count++,M2);
@@ -596,13 +525,15 @@ export class World {
         for (const [j, x] of [[0, 0.25], [1, -0.25]]) { V2.set(x, roofY, zc).applyMatrix4(M); M2.copy(M).setPosition(V2); this.copLights[j].setMatrixAt(cop, M2); }
         cop++;
       }
+      const since = this.flashing.size ? t - (this.flashing.get(c.id) ?? -9) : 9;
+      if (since < 0.7 && since % 0.26 < 0.13 && fl < 15) for (const x of [0.32, -0.32]) { V2.set(x * c.hw * 2, c.hl > 4 ? 1 : 0.68, c.hl + 0.06).applyMatrix4(M); M2.copy(M).setPosition(V2); this.flashes.setMatrixAt(fl++, M2); }
       if (c.blink && bl < 78) {
-        const yb = c.hl > 4 ? 1.0 : 0.72, x = (c.blink < 0 ? 1 : -1) * (c.hw - 0.04); // the car's left is local +x
-        for (const z of [c.hl - 0.15, -(c.hl - 0.15)]) { V2.set(x, yb, z).applyMatrix4(M); M2.copy(M).setPosition(V2); this.blinkers.setMatrixAt(bl++, M2); }
+        for (const side of [1, -1]) if (c.blink === 2 || side === -c.blink) for (const [x, y, z] of model.signals) { V2.set(x * side, y, z).applyMatrix4(M); M2.copy(M).setPosition(V2); this.blinkers.setMatrixAt(bl++, M2); } // the car's left is local +x
       }
     }
     for (const m of this.batches) {
-      for (const im of m.list) im.count = m.used;
+      for (const im of m.list) { im.count = m.used; im.visible = m.used > 0; }
+      if (m.wheels) m.wheels.visible = m.used > 0;
       if (!m.used) continue;
       m.matrix.needsUpdate = true;
       m.paint.instanceColor.needsUpdate = true;
@@ -611,6 +542,7 @@ export class World {
     }
     this.tShadow.count = sh; this.tShadow.instanceMatrix.needsUpdate = true;
     this.blinkers.count = bl; this.blinkers.instanceMatrix.needsUpdate = true;
+    this.flashes.count = fl; this.flashes.visible = fl > 0; this.flashes.instanceMatrix.needsUpdate = true;
     const f = Math.floor(t * 12) % 8; // a double flash of red, then of blue
     this.copLights.forEach((m, j) => {
       m.count = cop; m.instanceMatrix.needsUpdate = true;
@@ -618,6 +550,18 @@ export class World {
       m.material.color.setRGB(j === 0 ? k : k * 0.1, k * 0.12, j === 0 ? k * 0.08 : k);
     });
     return this.traffic;
+  }
+
+  /** The stretches within 640 m: far enough that nobody sees a car pop up. */
+  near560() {
+    const out = (this._near ||= []), { x, z } = this.eye, p = this._p;
+    out.length = 0;
+    for (const v of this.views) {
+      let a = -1, b = -1;
+      for (let s = v.s0; s <= v.s1; s += 80) { v.road.toWorld(s, 0, p); if (Math.hypot(p.x - x, p.z - z) < 640) { if (a < 0) a = s; b = s; } }
+      if (a >= 0) out.push({ road: v.road, s0: Math.max(v.s0, a - 80), s1: Math.min(v.s1, b + 80) });
+    }
+    return out;
   }
 
   updateLighting(seconds) {
@@ -657,26 +601,24 @@ export class World {
   /** Per frame: atmosphere, lights that follow the player, and scenery animation. */
   tick(s, time, cycleSeconds) {
     this.skyMat.uniforms.uT.value = time;
+    this.sceneTime = cycleSeconds ?? time; // online everyone shares it, so the same jet lands for all
     if (!this.road) return;
     this.updateLighting(cycleSeconds);
     // Follow the road with a small shadow camera, centered just ahead of the car.
     if (this.dirLight.castShadow) {
-      const p = (this.activeRoad || this.road).center(s + 20, this._v);
+      const p = this.road.center(s + 20, this._v);
       this.dirLight.target.position.set(p.x, p.y, p.z);
     }
     this.dirLight.position.copy(this.dirLight.target.position).addScaledVector(this.lightDirection, 120);
-    this.scenery.tick(time, s);
     if (!this.lamps.length) return;
-    const p = this._v, m = this.map;
-    if (!m.lamps) { for (const l of this.lamps) l.intensity = 0; return; }
-    const gap = m.lamps.gap, k0 = Math.round(s / gap) - Math.floor((this.lamps.length - 1) / 2);
+    const p = this._v, m = this.map, road = this.road, k0 = Math.round(s / LAMP_GAP) - Math.floor((this.lamps.length - 1) / 2);
     for (let i = 0; i < this.lamps.length; i++) {
-      const k = k0 + i, side = m.lamps.both ? (k % 2 === 0 ? -1 : 1) : 1;
-      const deck=this.activeRoad || this.road;
-      deck.toWorld(k * gap, side * (deck.wallAt(k * gap) + 0.45 - LAMP_IN), p);
-      this.lamps[i].position.set(p.x, p.y + LAMP_Y - 0.6, p.z);
-      this.lamps[i].intensity = side > 0 && feeder(this.road.station(k * gap)) ? 0 : m.lamps.power * this.lampStrength;
-      this.lamps[i].color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
+      const k = k0 + i, side = lampAt(road, k), at = k * LAMP_GAP, lamp = this.lamps[i];
+      if (!side) { lamp.intensity = 0; continue; }
+      road.toWorld(at, side * (road.wallAt(at, side) + 0.45 - LAMP_IN), p);
+      lamp.position.set(p.x, p.y + LAMP_Y - 0.6, p.z);
+      lamp.intensity = m.lamps.power * this.lampStrength;
+      lamp.color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
     }
   }
 
@@ -686,53 +628,14 @@ export class World {
     const forward = cam.getWorldDirection(this._forward ??= new THREE.Vector3());
     for (const pool of [this.poles,this.heads,this.halos,this.pools,this.posts]) pool.update(cam.position,forward);
     this.scenery.follow(cam,forward);
+    this.scenery.tick(this.sceneTime ?? this.skyMat.uniforms.uT.value,cam);
+    this.terrain.tick(this.skyMat.uniforms.uT.value,cam);
   }
 }
 
 // ---------- helpers ----------
 
 
-
-/** Make sure a flat road strip faces up (winding depends on the road's direction). */
-function fixUp(g) {
-  const n = g.getAttribute('normal');
-  if (n.count && n.getY(0) < 0) {
-    const idx = g.getIndex().array;
-    for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
-    g.getIndex().needsUpdate = true;
-    g.computeVertexNormals();
-  }
-}
-
-
-// Asphalt and coloured waterfront reflections. Paint is fitted to the mesh.
-function roadTextures() {
-  const W = 1024, H = 512;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  const gc = document.createElement('canvas'); gc.width = W; gc.height = H;
-  const gx = gc.getContext('2d');
-  gx.fillStyle = '#000'; gx.fillRect(0, 0, W, H);
-  x.fillStyle = '#272a30'; x.fillRect(0, 0, W, H);
-  const r = rng(7);
-  for (let i = 0; i < 42000; i++) { const g = 26 + r() * 46; x.fillStyle = `rgba(${g},${g},${g + 5},0.55)`; x.fillRect(r() * W, r() * H, 1.6, 1.6); }
-  for (let i = 0; i < 5; i++) { x.fillStyle = `rgba(14,15,18,${0.25 + r() * 0.2})`; x.fillRect(r() * W, r() * H, 60 + r() * 140, 30 + r() * 90); }
-  x.strokeStyle = 'rgba(12,12,14,0.55)'; x.lineWidth = 1.2;
-  for (let i = 0; i < 14; i++) { x.beginPath(); let px = r() * W, py = r() * H; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (r() - 0.5) * 40; py += r() * 30; x.lineTo(px, py); } x.stroke(); }
-  const half = 7.5, total = 17.8, px = m => (0.5 + m/total) * W, mpx = W/total;
-  // Reflected bands from the waterfront and the hotels, with broken edges in the aggregate.
-  for (const side of [-1,1]) {
-    const edge = px(side*half), width = 2.45 * mpx, inner = edge-side*width;
-    const g = gx.createLinearGradient(edge,0,inner,0);
-    g.addColorStop(0,side<0?'#075974':'#892252'); g.addColorStop(1,'#000');
-    gx.fillStyle=g; gx.fillRect(edge,0,inner-edge,H);
-    for (let i=0;i<650;i++) {
-      gx.fillStyle = 'rgba(1,3,9,0.32)';
-      gx.fillRect(edge-side*width*r(),r()*H,1+r()*5,1+r()*6);
-    }
-  }
-  return { map: new THREE.CanvasTexture(c), glow: new THREE.CanvasTexture(gc) };
-}
 
 function trapTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 84;

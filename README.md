@@ -69,8 +69,16 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   `games/close-call/server/`, deployed to Render by `render.yaml` (service `freeperiod-closecall`).
   Test locally: `node games/close-call/server/index.js` (port 8787) and open
   `games/close-call/?server=ws://localhost:8787`.
-  Neon Keys is the only route. Its two, three and four lane variants share the scenery in `js/scenery.js`.
-  Everyone starts with Mango RS, Marlin S6, Barracuda 8, Current GT and Solstice R. The migration in
+  Neon Keys is one fixed city of about 71 km: four one-way loops (Miami Beach, Downtown, the west and the Everglades, the
+  Florida Keys) joined by ten causeways, flyovers and ramps. `js/city.js` holds the whole map as points in metres; `js/road.js`
+  is one road, `js/land.js` the coast and ground. Every exit is a real lane on the right: `CarSim.guide` in `js/physics.js`
+  draws in a car that is in or touching it, steering left refuses, and `follow` moves the car onto the other road where they
+  part. Around each loop merges and exits must alternate (traffic relies on it; `test/city.test.mjs` checks it).
+  The 2, 3 and 4 lane choice picks the starting loop. Each district names a scenery kit in `js/kits/`. Online, the road number
+  is packed into the position (`js/net.js`), so the server needs no map.
+  Everyone starts with all twelve cars. The four Vorsa cars (RS3, RS5, RS7 and the R8, the best car in the game)
+  have their own builders: `js/vorsa.js` (bodies), `js/vorsa-cabin.js` and `js/vorsa-gauges.js` (interiors). A new car id
+  also goes in the `fleet` list in `server/index.js`, or other players online see a Marlin. The migration in
   `js/garage.js` keeps previous records, maps each old car to a successor and carries over the best stage
   for each part. The garage supports an orbit camera, three fixed angles and each car’s cockpit.
   Sounds are real CC0 recordings from Freesound in `games/close-call/sfx/`
@@ -161,7 +169,9 @@ Shared libraries for games go in `lib/` (Three.js r170 is there, plus the post-p
 - `profile.html?u=<name>` and `fp/profile-page.js` show the player's profile. `fp/chat-profile.js` reads chat profile
   details for hub pages without opening a Realtime socket.
 - `chad.html` shows only the full `assets/chads.jpeg` photo, sized by `chad.css`.
-- `play.html`: plays one game full-window in a frame, with Reload / New tab / Fullscreen
+- `play.html`: plays one game full-window in a frame, with Reload / New tab / Fullscreen. Every game starts behind the same
+  terminal boot screen (`fp/terminal-boot.js`), which prints the real load steps in the game's `accent` and `secondary`.
+  Games start on the page's own thread and can block it, so animate the boot screen only with opacity and transforms.
 - `games.js`: the list of games (a plain script that sets `window.GAMES`)
 - `fp/`: the hub's modules. `api.js` (Bing Ball server calls, `?api=` test override), `store.js` (safe localStorage),
   `session.js` (log in / out), `meta.js` (favorites, recent, play time), `saves.js` + `sync.js` (cloud saves),

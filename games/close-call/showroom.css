@@ -92,7 +92,7 @@
 #views button { border-radius:7px; font-size:13px; }
 #fleet {
   position:absolute; bottom:var(--gap); left:3vw; width:94vw; height:var(--rail);
-  display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:clamp(6px,.74vw,14px);
+  display:grid; grid-auto-flow:column; grid-auto-columns:minmax(100px,1fr); gap:clamp(6px,.74vw,14px); /* one row, however many cars */
   overflow-x:auto; overflow-y:hidden; touch-action:pan-x; scrollbar-width:none; scroll-snap-type:x proximity;
 }
 #fleet button {
@@ -110,6 +110,7 @@
   font:900 11px/16px Outfit; width:16px; text-align:center;
 }
 #garage.inside #fleet { display:none; }
+#garage.inside { background:none; } /* no strip to sit behind here: leave the cabin clear */
 
 /* Choose the starting area and see how it connects to the rest of the loop. */
 #route .panel { width:min(475px,100%); }
@@ -136,7 +137,7 @@
   #garage:not(.inside) .g-card { width:clamp(316px,42vw,374px); padding:14px; }
   #garage .stat { grid-template-columns:74px 1fr 64px; font-size:11px; }
   #garage .stat span:first-child { font-size:10px; }
-  #fleet { grid-template-columns:repeat(8,minmax(92px,1fr)); }
+  #fleet { grid-auto-columns:minmax(92px,1fr); }
   #menu .btn { gap:9px; padding-inline:12px; }
 }
 @media (max-height:650px) {
@@ -164,7 +165,7 @@
   #garage .btn,#garage .arrow { height:31px; }
   #garage .g-top h2 { font-size:16px; }
   #garage .g-cls { font-size:12px; }
-  #fleet { left:2vw; width:96vw; grid-template-columns:repeat(8,minmax(84px,1fr)); }
+  #fleet { left:2vw; width:96vw; grid-auto-columns:minmax(84px,1fr); }
   #fleet button { padding:1px 4px 5px; }
   #views { right:2vw; padding:2px; }
   #views button { padding:6px 9px; font-size:11px; }
@@ -196,7 +197,7 @@
   #garage .arrow { width:38px; height:36px; }
   #g-compare { margin-top:5px; }
   #g-count { margin-bottom:10px; }
-  #fleet { grid-template-columns:repeat(8,minmax(99px,1fr)); }
+  #fleet { grid-auto-columns:minmax(99px,1fr); }
   #route { align-items:center; }
   #route .panel { padding:16px; }
   #route .lanes .btn { font-size:clamp(10px,3.05vw,13px); }

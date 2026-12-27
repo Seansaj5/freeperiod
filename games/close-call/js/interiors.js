@@ -54,6 +54,15 @@ const cockpit = {
     console:{type:'spine',high:true,buttons:5,start:'flip'},extras:{strip:true,straps:true},suit:0x231f24,
   },
 };
+// The Vorsas have cabins of their own (vorsa-cabin.js); these set the materials and which layout to build.
+const vorsa = (id, r) => ({ fam:'sport', vorsa:id, trim:carbon, shift:'paddle', bin:'flat', screen:'none', vent:'none', console:{type:'own'}, extras:{}, ...r,
+  cluster:{kind:id, acc:r.accent}, wheel:{r:0.18, tube:0.0162, sq:2.3, flat:0.79, hub:'own', marker:r.accent, ...r.wheel} });
+Object.assign(cockpit, {
+  rs3: vorsa('rs3', { dash:0x202228, panel:0x2a2d34, door:0x2b2e35, seat:0x30333b, accent:0x8bdc2b, glow:0x9cf03a, suit:0x20242b }),
+  rs5: vorsa('rs5', { dash:0x1f222a, panel:0x2d323c, door:0x323845, seat:0x414856, accent:0x4d95ff, glow:0x62a6ff, suit:0x1c2433 }),
+  rs7: vorsa('rs7', { fam:'gt', dash:0x262223, panel:0x4a2d28, door:0x663830, seat:0x854639, liner:0x2a2628, accent:0xe0b08c, glow:0xff5a4a, trim:['metal',0x545963], wheel:{r:0.184, sq:2.45, flat:0.8}, suit:0x2a2023 }),
+  r8: vorsa('r8', { fam:'superc', dash:0x1d1f24, panel:0x292b31, door:0x2d2f36, seat:0x31333a, accent:0xe0202c, glow:0xff3b40, wheel:{r:0.174, sq:2.5, flat:0.77, tube:0.0168}, suit:0x1b1c20 }),
+});
 export const INTERIOR_IDS = Object.keys(cockpit);
 export function interiorOf(id) {
   const r = cockpit[id] ?? cockpit.marlin;

@@ -1,7 +1,7 @@
 // Play page: one game full-window in an iframe, plus account features
 // (cloud-save sync before load, login hand-off into the frame, recent list, play time).
 import { flightFragment } from './flight/fragment.js?v=pf2';
-import { startTunnel } from './neural-tunnel.js';
+import { startBoot } from './terminal-boot.js?v=term1';
 import * as session from './session.js';
 import { syncGame, watch } from './saves.js';
 import { touchRecent, addPlay, flush as flushMeta } from './meta.js';
@@ -132,39 +132,12 @@ async function run(rawGame) {
   $('controls').textContent = game.controls || '';
   $('newtab').href = gameUrl;
 
-  // Loader overlay (static markup only; dynamic text via textContent).
+  // Loader overlay: a terminal that boots while the game loads behind it (fp/terminal-boot.js).
   const loader = document.createElement('div');
   loader.className = 'loader';
-  loader.innerHTML = `
-
-    <div class="box">
-      <div class="launch-mark">FREE PERIOD</div>
-      <h1></h1>
-      <div class="pipeline" aria-hidden="true"><i></i><s></s><i></i><s></s><i></i></div>
-      <p role="status" id="status">Loading game…</p>
-      <div class="why" id="why"></div>
-    </div>`;
-  const heading = loader.querySelector('h1');
-  heading.setAttribute('aria-label', game.title);
-  for (const [i, word] of game.title.split(' ').entries()) {
-    const span = document.createElement('span');
-    span.textContent = word;
-    span.style.animationDelay = i * 70 + 'ms';
-    heading.append(span, ' ');
-  }
   stage.append(loader);
-  let intro = startTunnel(loader, game);
-  const statusEl = loader.querySelector('#status');
-  const whyEl = loader.querySelector('#why');
-  const setStatus = (text, secs) => {
-    statusEl.textContent = text;
-    if (secs != null) {
-      const sp = document.createElement('span');
-      sp.className = 'secs';
-      sp.textContent = ` ${secs}s`;
-      statusEl.append(sp);
-    }
-  };
+  const bootUp = () => startBoot(loader, game, { user: session.getUser()?.username });
+  let boot = bootUp();
 
   // Account bits. Everything here tolerates a missing token or an unreachable API.
   const settled = session.getToken()
@@ -220,13 +193,11 @@ async function run(rawGame) {
     reportRoom(null, true);
     activity.setRoom(null); // a reloaded game starts outside any room until it says otherwise
     if (frame) {
-      intro.destroy();
+      boot.destroy();
       frame.remove();
-      intro = startTunnel(loader, game);
+      boot = bootUp();
     }
-    loader.dataset.step = 'load';
-    setStatus('Loading game…');
-    whyEl.textContent = '';
+    boot.step('Loading ' + game.title);
     frame = document.createElement('iframe');
     frame.src = joinUrl || gameUrl;
     // A Brawl socket can open without returning a welcome or close code.
@@ -240,29 +211,28 @@ async function run(rawGame) {
     frame.title = game.title;
     frame.allow = 'fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; microphone';
     frame.allowFullscreen = true;
-    stage.prepend(frame);
-
     const t0 = Date.now();
     timer = setInterval(() => {
       const s = Math.round((Date.now() - t0) / 1000);
       if (s >= 4) {
-        setStatus(game.wakes ? 'Waking up the server...' : 'Still loading...', s);
-        whyEl.textContent = game.wakes
+        boot.note(game.wakes ? 'Waking up the server' : 'Still loading ' + game.title, s);
+        boot.why(game.wakes
           ? 'The game runs on a free server that naps when nobody is playing. The first load can take up to a minute, then it is fast.'
-          : '';
+          : '');
       }
-      if (s >= 90) whyEl.textContent = 'Taking longer than usual. Try Reload, or New tab up top.';
+      if (s >= 90) boot.why('Taking longer than usual. Try Reload, or New tab up top.');
     }, 1000);
 
     const current = frame;
+    // The boot lines must be on screen first: once the game starts it can block this page for seconds.
+    boot.painted().then(() => { if (frame === current) stage.prepend(current); });
     frame.addEventListener('load', async () => {
       if (frame !== current) return;
       if (!playing) { playing = true; playTimer = setInterval(() => { if (document.visibilityState === 'visible') addPlay(game.id, 15); }, 15000); }
       clearInterval(timer);
-      loader.dataset.step = 'open';
-      setStatus('Opening game…');
-      whyEl.textContent = '';
-      await intro.finish();
+      boot.done(`${game.title} loaded in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+      boot.why('');
+      await boot.finish();
       if (frame !== current) return;
       loader.classList.add('gone');
       // Refocusing an already active iframe can clear the game's focused Start button.
@@ -304,18 +274,20 @@ async function run(rawGame) {
   touchRecent(game.id);
   const syncing = game.saveKey && session.getToken();
   if (syncing) {
-    loader.dataset.step = 'prepare';
-    setStatus('Syncing your save\u2026');
-    await Promise.race([
+    boot.step('Syncing your save');
+    const synced = await Promise.race([
       syncGame(game, { pullBy: Date.now() + 4000 }).catch(() => 'none'),
       new Promise((r) => setTimeout(r, 4000)),
     ]);
+    // 'none' is both "already in step" and "could not reach the server": either way the game starts on this device's save
+    boot.done({ pull: 'Save restored from your account', push: 'Save backed up to your account', clear: 'New save started for this account' }[synced]
+      || 'Using the save on this device', !!synced);
   }
   if (game.saveKey) { try { watch(game); } catch { /* sync is optional */ } }
   if (game.joins && joinRoom) {
-    loader.dataset.step = 'prepare';
-    setStatus('Finding your friend\u2019s room\u2026');
+    boot.step('Finding your friend\u2019s room');
     if (await friendInRoom(game.id, joinRoom)) joinUrl = withJoin(game.url, joinRoom);
+    boot.done(joinUrl ? 'Found your friend\u2019s room' : 'That room isn\u2019t open, starting at the menu', !!joinUrl);
     // the room leaves the address bar: F5 must not drop the player back into it
     try { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch { /* keep it */ }
   }

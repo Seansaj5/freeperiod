@@ -1,40 +1,53 @@
 // Small graphics helpers shared by world.js and scenery.js.
 import * as THREE from 'three';
+import { SLOTS } from './gfx-slots.js';
 
-export const CHUNK = 160; // metres of road per chunk
-export const NCH = 8; // chunks alive at once: 1 behind, 7 ahead
+export { CHUNK } from './city.js';
+export { SLOTS };
 
 
 /**
- * An instanced mesh split into NCH ring slots (one per live chunk), each holding up to `per` copies.
+ * An instanced mesh split into SLOTS parts (one per live chunk), each holding up to `per` copies.
  * add() places one copy in a slot; clear() hides a slot's copies.
  */
 export class Pool {
   constructor(parent, geo, mat, per, colors = false) {
     this.per = per;
-    this.m = new THREE.InstancedMesh(geo, mat, per * NCH);
+    this.m = new THREE.InstancedMesh(geo, mat, per * SLOTS);
     this.m.frustumCulled = false;
-    if (colors) this.m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(per * NCH * 3).fill(1), 3);
+    if (colors) this.m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(per * SLOTS * 3).fill(1), 3);
     this.m.count = 0;
-    this.source = new Float32Array(per * NCH * 16);
-    this.tints = colors ? new Float32Array(per * NCH * 3).fill(1) : null;
+    this.source = new Float32Array(per * SLOTS * 16);
+    this.tints = colors ? new Float32Array(per * SLOTS * 3).fill(1) : null;
     this.dirty = true;
     this.last = new THREE.Vector3();
     this.facing = new THREE.Vector3();
-    this.used = new Int32Array(NCH);
+    this.used = new Int32Array(SLOTS);
     parent.add(this.m);
     this._M = new THREE.Matrix4(); this._Q = new THREE.Quaternion(); this._E = new THREE.Euler(0, 0, 0, 'YXZ'); this._V = new THREE.Vector3(); this._S = new THREE.Vector3(); this._C = new THREE.Color();
   }
   clear(slot) { this.used[slot] = 0; this.dirty = true; }
   detail(geo,mat,radius) {
     if (!geo || this.near) return;
-    const near = this.near = new THREE.InstancedMesh(geo,mat,this.per*NCH);
+    const near = this.near = new THREE.InstancedMesh(geo,mat,this.per*SLOTS);
     if (this.tints) near.instanceColor = this.m.instanceColor.clone();
     near.count = 0;
     near.frustumCulled = false;
     this.radiusSq = radius*radius;
     this.dirty = true;
     this.m.parent.add(near);
+  }
+
+  /** A much simpler model for copies further away than radius. */
+  thin(geo,mat,radius) {
+    if (this.far) return;
+    const far = this.far = new THREE.InstancedMesh(geo,mat,this.per*SLOTS);
+    if (this.tints) far.instanceColor = this.m.instanceColor.clone();
+    far.count = 0;
+    far.frustumCulled = false;
+    this.thinSq = radius*radius;
+    this.dirty = true;
+    this.m.parent.add(far);
   }
 
   // Compact live slots into the GPU buffers. Unused slots used to submit
@@ -46,8 +59,9 @@ export class Pool {
     this.last.copy(camera);
     this.m.count = 0;
     if (this.near) this.near.count = 0;
+    if (this.far) this.far.count = 0;
     const a = this.source;
-    for (let slot=0;slot<NCH;slot++) for (let j=0;j<this.used[slot];j++) {
+    for (let slot=0;slot<SLOTS;slot++) for (let j=0;j<this.used[slot];j++) {
       const i = slot*this.per+j, offset = 16*i;
       const dx=a[offset+12]-camera.x,dz=a[offset+14]-camera.z;
       const distSq=dx*dx+dz*dz;
@@ -55,14 +69,18 @@ export class Pool {
       // full fog range. Small props don't need to be submitted out to 1 km.
       if (distSq > (this.maxSq ?? 930*930)) continue;
       const close = this.near && distSq < this.radiusSq && dx*forward.x+dz*forward.z > -12;
-      const mesh = close ? this.near : this.m, k = mesh.count++;
+      const mesh = close ? this.near : this.far && distSq > this.thinSq ? this.far : this.m, k = mesh.count++;
       const dest = mesh.instanceMatrix.array;
       for (let n=0;n<16;n++) dest[k*16+n] = a[offset+n];
       if (this.tints) for (let n=0;n<3;n++) mesh.instanceColor.array[k*3+n] = this.tints[i*3+n];
     }
-    for (const mesh of [this.m,this.near]) if (mesh && mesh.count) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const mesh of [this.m,this.near,this.far]) if (mesh) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.count) continue;
+      // send only the copies in use: most of a pool is empty most of the time
+      for (const [attr,size] of [[mesh.instanceMatrix,16],[mesh.instanceColor,3]]) if (attr) {
+        attr.clearUpdateRanges(); attr.addUpdateRange(0,mesh.count*size); attr.needsUpdate = true;
+      }
     }
   }
   add(slot, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, color = null) {
@@ -79,6 +97,7 @@ export class Pool {
     this.m.geometry.dispose();
     this.m.dispose();
     if (this.near) { this.near.removeFromParent(); this.near.dispose(); }
+    if (this.far) { this.far.removeFromParent(); this.far.geometry.dispose(); this.far.dispose(); }
   }
 }
 
