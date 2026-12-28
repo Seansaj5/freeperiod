@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { City } from '../js/city.js';
 import { MAPS } from '../js/maps.js';
-import { boxGap } from '../js/physics.js';
+import { boxGap, CarSim } from '../js/physics.js';
+import { CARS } from '../js/cars.js';
 import { Traffic, KINDS, MOODS, POLICE, MOTO, laneKmh } from '../js/traffic.js';
 
 const city = new City(119, MAPS.keys);
@@ -280,4 +281,26 @@ test('menus: no player, and the skipped lanes stay empty', () => {
     assert.ok(traffic.count > 3 && traffic.nearCount === 0 && !traffic.events.length);
     for (const c of traffic.all.slice(0, traffic.count)) if (c.road === road) assert.ok(c.d > road.laneCenter(1) + 1.9);
   }
+});
+
+test('no car near you is ever without a place, and nothing can throw you off the map', () => {
+  const traffic = new Traffic(city, 1.6), sim = new CarSim(CARS[0]); let r = 11, seen = 0;
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, pick = (a) => a[Math.floor(rnd() * a.length)];
+  for (let run = 0; run < 150; run++) { // land in the middle of traffic all over the city, also where roads meet and part
+    const road = pick(city.roads), j = run % 2 && road.junctions?.length ? pick(road.junctions) : null, s = j ? Math.max(20, j.at - 200 + rnd() * 400) : rnd() * road.len, t = 400 + rnd() * 4000;
+    sim.reset(s, road.laneCenter(Math.floor(rnd() * road.lanesAt(s)), s), 20 + rnd() * 50, road); sim.ghost = 0;
+    for (let i = 0; i < 24; i++) {
+      const dt = i % 7 === 3 ? 0 : 1 / 60;
+      traffic.update({ t: t + i / 60, dt, road: sim.road, s: sim.s, player: sim, others: [], views: [] });
+      for (let k = 0; k < traffic.nearCount; k++) { const c = traffic.near[k]; seen++; for (const f of ['s', 'd', 'v', 'yaw']) assert.ok(Number.isFinite(c[f]), `${f} of car ${c.id} near ${sim.road.id} ${sim.s.toFixed(0)} is ${c[f]}`); }
+      sim.step(dt, { gas: true, brake: false, steer: 0, nitro: false }, sim.road, traffic.near, traffic.nearCount);
+      assert.ok([sim.s, sim.d, sim.v, sim.yaw].every(Number.isFinite));
+    }
+  }
+  assert.ok(seen > 5000);
+  // and if a bad number ever does get in, it does no harm
+  sim.reset(500, 0, 30, city.roads[0]); sim.ghost = 0;
+  sim.step(1 / 60, { gas: true, brake: false, steer: 0, nitro: false }, sim.road, [{ s: NaN, d: NaN, v: 20, yaw: NaN, hl: 2.3, hw: 0.9 }], 1);
+  assert.ok(Math.abs(sim.s - 500) < 5 && Number.isFinite(sim.d));
+  assert.deepEqual(city.roads[0].worksIn(Infinity, Infinity), []); assert.deepEqual(city.roads[0].worksIn(NaN, NaN), []);
 });

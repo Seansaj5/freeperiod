@@ -1,6 +1,7 @@
 // Close Call: game flow, input, camera, HUD and menus.
 import * as THREE from 'three';
 import { GRAPHICS, qualityId, renderScale } from './graphics.js';
+import { lead, lean, loaded, ready } from './assets.js';
 import { World } from './world.js';
 import { CarSim, brakeOf, singleSpeed, TEST_TRACK } from './physics.js';
 import { TUNE_PARTS, PART, MAX_STAGE, tuneOf, sportOf, setTune, stageCost, sportCost, tunedSpec, BOTCH, PERFECT_BACK } from './tuning.js';
@@ -14,11 +15,15 @@ import { loadGarage, fleet } from './garage.js';
 import { setupShowroom, routePreview } from './showroom.js';
 import { CARS, DEFAULT_CAR, carById } from './cars.js';
 import { buildCar } from './models.js';
+import { studioLoad, studioReady } from './studio.js';
 import { Fx } from './fx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FilmPass } from './film.js';
+import { Lawn } from './lawn.js';
+import { Corners } from './rt/corners.js';
+import { RayLight } from './rt/light.js';
 import { startName, START, AUX } from './city.js';
 import { laneKmh, KINDS } from './traffic.js';
 const KIND_IDS = KINDS.map((k) => k.id);
@@ -80,10 +85,12 @@ const hi = graphics.reflections;
 // Direct rendering uses canvas MSAA. With bloom the composer owns the multisample buffer.
 const renderer = new THREE.WebGLRenderer({ antialias: !graphics.bloom, powerPreference: 'high-performance' });
 const initialScale = () => renderScale(graphics, devicePixelRatio, innerWidth, innerHeight);
+renderer.toneMapping = THREE.CustomToneMapping; // see shade.js
 renderer.setPixelRatio(initialScale());
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
-const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.1, 2400);
+const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.1, 4200);
+lean(!graphics.reflections);
 const world = new World(renderer, save.settings.quality);
 const scene = world.scene;
 // soft fill light riding with the camera so the car you are chasing is never a black silhouette
@@ -100,14 +107,19 @@ const cockpit = new Cockpit(graphics);
 const cabPass = new RenderPass(cockpit.scene, cockpit.camera);
 cabPass.clear = false; cabPass.clearDepth = true; cabPass.enabled = false;
 // high quality: render into a multisampled HDR buffer, then bloom so lights glow
-let composer = null;
+let composer = null, rays = null; // rays: the ray tracer on the top setting, shadows in corners on the one below
+const lawn = graphics.lawn ? new Lawn(world, graphics.lawn) : null;
 if (graphics.bloom) {
   // sharp screens get no MSAA (the pixels are already small and MSAA is the costliest part); others get 4x
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.getPixelRatio() >= 1.5 ? 0 : 4 }));
   composer.addPass(new RenderPass(scene, camera));
+  if ((graphics.rays || graphics.corners) && RayLight.runsOn(renderer)) {
+    rays = graphics.rays ? new RayLight(renderer, world, graphics.rays) : new Corners(renderer, world);
+    composer.addPass({ enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {}, render: (_r, _w, picture) => rays.remember(picture.texture) });
+  }
   composer.addPass(cabPass);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.25, 0.30, 1.05));
-  composer.addPass(new OutputPass());
+  composer.addPass(new FilmPass(graphics.sharpen || 0));
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(innerWidth, innerHeight);
 }
@@ -119,17 +131,24 @@ weather.onThunder = (delay) => sound.play('boom', { gain: 0.32, rate: 0.42 + Mat
 const fire = new Puffs(scene, 170, true), smoke = new Puffs(scene, 260, false);
 const boomLight = new THREE.PointLight(0xff8a3a, 0, 42, 1.5);
 scene.add(boomLight);
-// if a machine can't keep up, drop the render resolution a step at a time
-let slowFor = 0;
+// if a machine can't keep up, give up a little sharpness a step at a time
+let slowFor = 0, heavyFor = 0, playedFor = 0, eased = 0;
+function setSharpness(pr) {
+  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
+  if (composer) { composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); }
+}
 function adaptResolution(dt) {
-  slowFor = fpsAvg < 45 ? slowFor + dt : 0;
+  if ((playedFor += dt) < 6) return; // the city is still arriving
   const pr = renderer.getPixelRatio();
-  if (slowFor > 3 && pr > 0.75) {
-    slowFor = 0;
-    renderer.setPixelRatio(Math.max(0.75, pr - 0.25));
-    renderer.setSize(innerWidth, innerHeight);
-    if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
+  // frames that come late now and then: turn by turn a few rays fewer and a slightly smaller picture, never a blurry one
+  heavyFor = fpsAvg < 56 || late > 0.08 ? heavyFor + dt : 0;
+  if (heavyFor > 1.5) {
+    const smaller = () => pr > 1.5 && (setSharpness(Math.max(1.5, pr - 0.25)), true), fewer = () => !!rays?.ease?.();
+    if (eased++ & 1 ? smaller() || fewer() : fewer() || smaller()) { heavyFor = slowFor = late = 0; frameAvg = 1 / 60; return; }
   }
+  // far too slow
+  slowFor = fpsAvg < 45 ? slowFor + dt : 0;
+  if (slowFor > 3 && pr > 0.75) { slowFor = 0; setSharpness(Math.max(0.75, pr - 0.25)); }
 }
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -146,7 +165,7 @@ addEventListener('resize', () => {
 // ---------------- the player's car ----------------
 let spec = carById(save.car);
 const sim = new CarSim(spec);
-let carMesh = null;
+let carMesh = null, shown = null; // shown: the car and paint on screen
 const HEAD = { hi: 22, low: 80 }; // brighter than this and a white car ahead burns out
 const headlight = hi ? new THREE.SpotLight(0xfff0d0, HEAD.hi, 130, 0.46, 0.6, 1.5) : new THREE.SpotLight(0xfff0d0, HEAD.low, 120, 0.46, 0.6, 1.2);
 const hlTarget = new THREE.Object3D();
@@ -154,7 +173,9 @@ const hlTarget = new THREE.Object3D();
 function setCarModel(s, paint) {
   if (carMesh) { carMesh.removeFromParent(); carMesh.userData.dispose(); }
   headlight.intensity = hi ? HEAD.hi : HEAD.low;
-  carMesh = buildCar(s, paint);
+  carMesh = buildCar(s, paint); carMesh.userData.fleet = 'own';
+  shown = [s, paint];
+  if (s.body.studio && !studioReady(s.body.studio)) studioLoad(s.body.studio, hi).then((ok) => ok && studioArrived(s.body.studio));
   if (graphics.shadowSize) carMesh.traverse(mesh => {
     if (mesh.isMesh && !mesh.material.transparent && !mesh.material.isMeshBasicMaterial) {
       mesh.castShadow = true;
@@ -195,6 +216,7 @@ const camFix = { k: 0, eye: new THREE.Vector3(), aim: new THREE.Vector3() }, C1 
 function enterMenuWorld() {
   const before = world.mapId;
   world.setRoute({ map: save.route.map, lanes: save.route.lanes, seed: MENU_SEED, density: 1 });
+  lead(world.city.start(save.route.lanes).id); // its models come first
   applyWeather();
   sim.reset(START + 120, world.road.laneCenter(1), laneKmh(1) / 3.6, world.road);
   camFix.k = 0;
@@ -364,7 +386,7 @@ function paintRoute() {
 }
 for (const b of document.querySelectorAll('[data-gm]')) b.onclick = () => { sound.click(); setMode(b.dataset.gm); };
 for (const b of document.querySelectorAll('[data-l]')) b.onclick = () => { setRoute(null, +b.dataset.l); paintRoute(); };
-$('r-go').onclick = () => startSolo();
+$('r-go').onclick = () => driveSoon();
 $('r-back').onclick = () => show('menu');
 function paintMpRoute() {
   for (const b of document.querySelectorAll('[data-ml]')) b.classList.toggle('primary', +b.dataset.ml === save.route.lanes);
@@ -668,6 +690,21 @@ function clearWreck() {
   wreck.dispose(); wreck = null;
   $('h-dial').classList.remove('hidden');
 }
+/** The first drive waits for the city's models, but never for long: a slow line gets the simple shapes first. */
+let waiting = false;
+async function driveSoon() {
+  if (waiting) return;
+  lead(world.city.start(save.route.lanes).id);
+  if (loaded() < 1) {
+    waiting = true; $('loading').classList.remove('hidden');
+    const from = performance.now(), tell = setInterval(() => { const k = Math.max(loaded(), (performance.now() - from) / 9500); $('l-bar').style.width = Math.round(k * 100) + '%'; }, 80);
+    await ready(9000);
+    await new Promise((r) => setTimeout(r, 350)); // the scenery kits put the models in place
+    clearInterval(tell); $('loading').classList.add('hidden'); waiting = false;
+    if (net || mode === 'play') return; // meanwhile somebody joined a room
+  }
+  startSolo();
+}
 function startSolo() {
   world.setRoute({ map: save.route.map, lanes: save.route.lanes, seed: Math.floor(Math.random() * 1e9), density: save.settings.density });
   applyWeather();
@@ -803,6 +840,16 @@ function nameTag(text, owner) {
   sp.renderOrder = 10;
   return sp;
 }
+/** A car modelled in Blender has finished loading: it takes the place of its stand-in, here and on every other driver. */
+async function studioArrived(id) {
+  if (shown[0].body.studio === id && !wreck) {
+    const first = buildCar(...shown); // one that is never seen: its shaders are made ready while the game runs on
+    try { await renderer.compileAsync(first, camera, scene); } catch { /* it will do so when it is drawn */ }
+    if (shown[0].body.studio === id && !wreck) setCarModel(...shown);
+    requestAnimationFrame(() => first.userData.dispose());
+  }
+  if (net) for (const p of net.players.values()) if (carById(p.car).body.studio === id) dropRemote(p.id);
+}
 function dropRemote(id) {
   const r = remotes.get(id);
   if (!r) return;
@@ -818,7 +865,7 @@ function updateRemotes(dt) {
   for (const p of net.players.values()) {
     let r = remotes.get(p.id);
     if (!r) {
-      const m = buildCar(carById(p.car), p.color);
+      const m = buildCar(carById(p.car), p.color, true); m.userData.fleet = 'cars';
       m.rotation.order = 'YXZ';
       r = { mesh: m, tag: nameTag(p.name, p.own) };
       remotes.set(p.id, r);
@@ -1089,13 +1136,14 @@ function hearDrivers() {
 
 // ---------------- main loop ----------------
 const clock = new THREE.Clock();
-let fpsAvg = 60;
+let fpsAvg = 60, frameAvg = 1 / 60, quick = 1 / 60, late = 0; // quick: what a frame takes when all goes well. late: the share of frames that miss that
 let seatWas = false, seatCar = null, shellHidden = false;
 let inputNow = { gas: false }, lastGas = false, limiterOn = false, boostP = 0, flamePops = 0, flameAt = 0;
 const CV = new THREE.Vector3(), FV = new THREE.Vector3(), FD = new THREE.Vector3(), BV = new THREE.Vector3(), FP = {};
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
-  fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05;
+  frameAvg += (dt - frameAvg) * 0.04; fpsAvg = 1 / Math.max(frameAvg, 1e-3); // the average time, not the average rate: quick frames must not hide slow ones
+  quick += (dt - quick) * (dt < quick ? 0.2 : 0.004); late += ((dt > quick * 1.45 ? 1 : 0) - late) * 0.02;
   const now = performance.now();
   const playing = mode === 'play' || mode === 'pause';
   const frozen = mode === 'pause' && !net; // solo pauses the world; multiplayer keeps going
@@ -1278,7 +1326,10 @@ function frame() {
   }
   if (seat) cockpit.update(frozen ? 0 : dt, { sim, input: inputNow, world, camera, now: now / 1000, mph: save.settings.units === 'mph', demo, spec: demo ? CARS[gIdx] : sim.spec, weather: weatherKind, flash: weather.flash, crash: shake });
   if (seat && !frozen) cockpit.rearView(renderer, scene, now);
-  if (composer) composer.render(dt);
+  if (lawn) lawn.update(camera.position);
+  world.light(camera);
+  if (rays) rays.update(camera, carMesh);
+  if (composer) { composer.render(dt); if (rays) rays.off(); }
   else {
     renderer.render(scene, camera);
     if (seat) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cockpit.scene, cockpit.camera); renderer.autoClear = true; }
@@ -1423,7 +1474,7 @@ function driveAgain() {
     }
     if (best) spawnNear(best); else spawn(sim.s + 60, 100 / 3.6, sim.road);
     beginPlay();
-  } else startSolo();
+  } else driveSoon();
 }
 $('o-again').onclick = () => driveAgain();
 $('o-menu').onclick = () => quitToMenu();

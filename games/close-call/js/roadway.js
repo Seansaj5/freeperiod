@@ -1,6 +1,7 @@
 // The road itself, one 160 m chunk at a time: surface, paint, kerbs, barriers, bridges, verges, signs and street lamps.
 // Every road lays its own full length. Where two part or meet, the loop also fills the gore between their facing lane lines,
 // metre for metre along both, so there is no seam to drive over and no wall until the nose.
+import { groundMaterial } from './ground.js';
 import * as THREE from 'three';
 import { LANE_W, SHOULDER } from './city.js';
 import { coastAt, groundAt } from './land.js';
@@ -172,7 +173,7 @@ export class Roadway {
     // one material for everything solid: the texture array holds every kind of asphalt and concrete
     this.mat = patchRoad(hi ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true }), u, hi);
     this.matPaint = patchPaint(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), u);
-    this.matVerge = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.matVerge = groundMaterial(world);
     this.G = new Slab(16384); this.P = new Slab(8192); this.V = { pos: [], nor: [], col: [], idx: [] };
     this.signs = new Signs(this);
     this.setWet(world.wet || 0, world.envCache[world.mapId]);
@@ -677,7 +678,11 @@ function word(text, w, h) {
 
 // ---------------------------------------------------------------- materials
 
+/** How damp a spot of road is on a warm night, 0..0.86. Needs big (soft blotches) and uHour; the ray tracer reads the same. */
+export const DEW = 'uHour.z * step(0.55, vColor.a) * (0.52 + 0.38 * smoothstep(0.38, 0.58, big))';
 const VARY = 'varying vec3 vTex; varying vec3 vRoad; varying vec3 vW;';
+/** The surface picture at t. Asphalt swaps now and then to its mirror image further along, or every 15 metres would look the same. */
+export const ROAD_TX = `vec4 roadTx(vec3 t, float big) { float l = floor(t.z + 0.5); vec4 a = texture(uTex, vec3(t.xy, l)), b = texture(uTex, vec3(1.0 - t.x, t.y + 0.37, l)); return mix(a, b, l == ${CITY}.0 || l == ${OLD}.0 ? smoothstep(0.46, 0.54, big) : 0.0); }`;
 /** Teach a lit material to read the surface layers, get wet, and mirror the street's neon after dark. */
 function patchRoad(mat, uniforms, hi) {
   mat.onBeforeCompile = (s) => {
@@ -685,7 +690,8 @@ function patchRoad(mat, uniforms, hi) {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 tex; attribute vec3 road; ${VARY}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTex = tex; vRoad = road; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform highp sampler2DArray uTex; uniform float uWet, uNight; uniform vec3 uSunDir; ${VARY}
+      uniform highp sampler2DArray uTex; uniform float uWet, uNight; uniform vec3 uSunDir; uniform vec4 uHour; ${VARY}
+      ${ROAD_TX}
       float hash1(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
       // Neon on the fronts along the street, as a wet road shows it: follow the mirrored ray to a wall 17 m off on each side.
       vec3 neonAt(vec3 ray, float grain){
@@ -698,11 +704,12 @@ function patchRoad(mat, uniforms, hi) {
         return tint * bar * smoothstep(0.4, 3.2, h) * exp(-max(h - 5.0, 0.0) / 11.0) * smoothstep(0.0, 0.05, abs(across)) * (0.55 + 0.9 * grain);
       }`)
       .replace('#include <map_fragment>', `
-      vec4 tx = texture(uTex, vec3(vTex.xy, floor(vTex.z + 0.5)));
       float big = texture(uTex, vec3(vW.xz * 0.013, ${PLAIN}.0)).a, wet = uWet * step(0.55, vColor.a);
+      vec4 tx = roadTx(vTex, big);
       float pool = smoothstep(0.50, 0.68, big) * wet;
       diffuseColor.rgb *= tx.rgb * (0.80 + 0.40 * big) * (1.0 - 0.42 * wet - 0.2 * pool);
-      float shine = clamp(tx.a * vColor.a + 0.35 * wet + pool, 0.0, 1.0);`)
+      float shine = clamp(tx.a * vColor.a + 0.35 * wet + pool, 0.0, 1.0);
+      if (uLK.y > 0.5) { float dew = ${DEW}; shine = max(shine, dew); diffuseColor.rgb *= 1.0 - 0.26 * dew; } // with rays to mirror the street, the asphalt is damp after dark`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.94, 0.10, shine);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.06 * vColor.a + 0.12 * wet;')
       .replace('#include <emissivemap_fragment>', `
@@ -711,13 +718,13 @@ function patchRoad(mat, uniforms, hi) {
         if (eve > 0.01) {
           vec3 e = normalize(vW - cameraPosition); float up = max(-e.y, 0.0), fr = 0.035 + 0.9 * pow(1.0 - up, 6.0);
           vec3 ray = normalize(vec3(e.x + (tx.g - 0.4) * 0.03, up + 0.006, e.z));
-          totalEmissiveRadiance += neonAt(ray, big) * eve * fr * (0.30 + 0.55 * smoothstep(0.30, 0.62, big) + 0.9 * wet) * mix(0.35, 1.0, smoothstep(0.1, 0.5, tx.a));
+          totalEmissiveRadiance += neonAt(ray, big) * eve * fr * (0.30 + 0.55 * smoothstep(0.30, 0.62, big) + 0.9 * wet) * mix(0.35, 1.0, smoothstep(0.1, 0.5, tx.a)) * (uLK.y > 0.5 ? 0.6 : 1.0); // the rays mirror what stands there; this is the glow of the whole street
         }
       }`)
       // the sky picture has the city's pink windows in it: out in the wild a puddle shows only how bright they are
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       #if defined(USE_ENVMAP) && defined(STANDARD)
-        radiance = mix(vec3(0.75, 0.9, 1.15) * dot(radiance, vec3(0.3, 0.55, 0.15)) * 0.7, radiance, clamp(vRoad.y * 1.4, 0.0, 1.0));
+        if (uLK.y < 0.5) radiance = mix(vec3(0.75, 0.9, 1.15) * dot(radiance, vec3(0.3, 0.55, 0.15)) * 0.7, radiance, clamp(vRoad.y * 1.4, 0.0, 1.0));
       #endif`);
   };
   mat.customProgramCacheKey = () => 'close-call-road' + hi;
@@ -770,9 +777,9 @@ function surfaces(size, aniso = 4) {
   spec[BAY] = ['#6b6966', 0.17, 0.22, 0.38, () => { tracks('rgba(22,22,26,0.24)', 'rgba(140,142,150,0.10)'); line([[N / 2, 0], [N / 2, N]], 1.4, 'rgba(30,30,34,0.5)'); for (let i = 0; i < 4; i++) crack(r() * N, r() * N, r() * 0.6, 12, 1.2, 'rgba(30,30,34,0.5)', 0.4); }];
   spec[OLD] = ['#7b766c', 0.26, 0.34, 0.12, () => {
     tracks('rgba(40,36,32,0.14)', 'rgba(170,164,150,0.12)');
-    blob(110, 380, 84, 44, 'rgba(58,56,54,0.5)'); blob(380, 120, 60, 30, 'rgba(66,64,62,0.42)'); blob(290, 440, 40, 44, 'rgba(120,114,102,0.35)');
+    blob(110, 380, 84, 44, 'rgba(58,56,54,0.24)'); blob(380, 120, 60, 30, 'rgba(66,64,62,0.22)'); blob(290, 440, 40, 44, 'rgba(120,114,102,0.35)');
     for (let i = 0; i < 26; i++) crack(r() * N, r() * N, r() * 6, 8, 1, 'rgba(38,35,32,0.62)', 1.1);
-    for (let i = 0; i < 4; i++) crack(r() * N, r() * N, i % 2 ? 1.57 : 0.1, 22, 3.6, 'rgba(24,23,24,0.80)', 0.5); // tar snakes
+    for (let i = 0; i < 4; i++) crack(r() * N, r() * N, i % 2 ? 1.57 : 0.1, 22, 2.0, 'rgba(30,29,30,0.55)', 0.8); // tar snakes
   }];
   spec[BRICK] = ['#bd7f69', 0.14, 0.22, 0.26, () => { // herringbone would shimmer at speed; plain courses hold up
     const nx = 32, ny = 64, w = N / nx, l = N / ny;

@@ -231,7 +231,7 @@ export class CarSim {
         const ds = this.s - c.s, dd = this.d - c.d;
         if (Math.abs(ds) > this.hl + c.hl + 1 || Math.abs(dd) > this.hl + c.hw + 1) continue; // nowhere near
         const gap = boxGap(this.s, this.d, this.hl, this.hw, this.yaw, c.s, c.d, c.hl, c.hw, c.yaw || 0, AX);
-        if (gap > -HIT_SLACK) continue;
+        if (!(gap <= -HIT_SLACK && gap > -100)) continue; // no real overlap (or no real numbers)
         const impact = Math.abs(this.v - c.v);
         const side = Math.abs(AX.ad) > Math.abs(AX.as); // pushed out sideways: a side swipe
         const depth = -gap + 0.05;

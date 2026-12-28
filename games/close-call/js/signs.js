@@ -2,10 +2,11 @@
 // All of it shares one drawn atlas and one material; posts and frames go into the road's own mesh.
 import * as THREE from 'three';
 import { LANE_W, mapPlan } from './city.js';
-import { bar, box, crossings, frameAt, LAMP_GAP, PLAIN, CAST, pt } from './roadway.js';
+import { box, crossings, frameAt, LAMP_GAP, PLAIN, CAST, pt } from './roadway.js';
+import { block, footing, girder, tube } from './street.js';
 import { hash, lerp } from './util.js';
 
-const STEEL = [0.52, 0.55, 0.58], DARK = [0.17, 0.19, 0.21], BACK = [0.40, 0.43, 0.45], WOOD = [0.44, 0.33, 0.24];
+const STEEL = [0.52, 0.55, 0.58], DARK = [0.17, 0.19, 0.21], BACK = [0.40, 0.43, 0.45], RIB = [0.30, 0.32, 0.34], WOOD = [0.44, 0.33, 0.24];
 const HIGHWAY = new Set(['express', 'airport', 'keys', 'farms', 'glades', 'overseas', 'causeway', 'interchange', 'port', 'islands', 'suburb']); // these get a full gantry
 const ARCH = { ocean: [[1, 0.62, 0.68], [0.2, 1, 0.92]], belle: [[0.98, 0.86, 0.66], [1, 0.3, 0.62]], marina: [[0.72, 0.90, 0.92], [0.2, 0.9, 1]], resort: [[0.98, 0.80, 0.70], [1, 0.5, 0.3]], downtown: [[0.72, 0.76, 0.86], [0.3, 0.7, 1]],
   arts: [[0.80, 0.70, 0.90], [0.8, 0.35, 1]], wynwood: [[0.98, 0.74, 0.40], [1, 0.25, 0.55]], brickell: [[0.76, 0.84, 0.86], [0.2, 1, 0.85]], havana: [[0.98, 0.72, 0.50], [1, 0.75, 0.2]], keywest: [[0.70, 0.90, 0.82], [1, 0.45, 0.6]] };
@@ -131,8 +132,11 @@ export class Signs {
   /** A board with its back and rim. */
   board(f, d0, d1, y0, y1, cell, a) {
     this.face(f, d0, d1, y0, y1, cell, a - 0.075); // clear of its own box, or the two flicker at a distance
-    box(this.G, f, (d0 + d1) / 2, a, y0 - 0.02, y1 + 0.02, d1 - d0 + 0.04, 0.09, BACK, PLAIN, 0.3, 1, true);
+    const { G } = this, w = d1 - d0, h = y1 - y0; box(G, f, (d0 + d1) / 2, a, y0 - 0.02, y1 + 0.02, w + 0.04, 0.09, BACK, PLAIN, 0.3, 1, true);
+    if (w * h < 1.6) return;
+    for (let i = 0, n = Math.max(2, Math.round(h / 0.8)); i < n; i++) box(G, f, (d0 + d1) / 2, a + 0.07, y0 + (h * (i + 0.5)) / n - 0.035, y0 + (h * (i + 0.5)) / n + 0.035, w - 0.1, 0.05, RIB, PLAIN, 0.35, 1, true); // stiffeners across its back
   }
+  get fine() { return this.rw.w.hi; }
   /** How far below the road a post beside it has to reach. */
   foot(f, side, out) { const { road } = this.c; return road.isDeck(f.s) ? -0.9 : Math.min(0, this.c.ground(f.s, side, out) - f.y) - 0.3; }
 
@@ -152,18 +156,27 @@ export class Signs {
     if (g.through) { const r2 = e ? left - 0.6 : right - 0.4, l2 = r2 - w2; if (l2 > -L + 1.2) { this.board(f, l2, r2, y0 + 0.5, y0 + 0.5 + h2, g.through, -0.62); left = l2; } }
     const lo = y0 + 0.95, hi = y0 + 2.35, base = this.foot(f, 1, 1), full = wide && left < 0 && this.leftPost(s);
     const end = full ? -L : left + 0.4;
+    const n = this.fine ? 10 : 6, thin = { n: this.fine ? 5 : 3, shine: 0.4 };
     for (const d of full ? [R, -L] : [R]) {
-      const bottom = d > 0 ? base : this.foot(f, -1, 1);
-      if (wide) for (const a of [-0.42, 0.42]) box(G, f, d, a, bottom, hi + 0.35, 0.26, 0.26, STEEL, PLAIN, 0.45);
-      else box(G, f, d, 0, bottom, hi + 0.2, 0.42, 0.42, STEEL, PLAIN, 0.45, 0.72);
-      box(G, f, d, 0, bottom, bottom + 0.75, 0.8, wide ? 1.5 : 0.8, [0.8, 0.78, 0.76], CAST);
-      if (wide) for (let y = 1.2; y < hi - 1; y += 1.5) bar(G, pt(f, d, -0.42, y), pt(f, d, 0.42, y + 1.5), 0.08, STEEL);
+      const bottom = d > 0 ? base : this.foot(f, -1, 1), y = bottom + 0.75, top = hi + 0.3;
+      if (wide) { // two legs with lattice between them, on one plinth
+        block(G, f, d, 0, bottom, y, 0.92, 1.76, [0.55, 0.53, 0.49], { r: 0.10, layer: CAST });
+        for (const a of [-0.42, 0.42]) { tube(G, [pt(f, d, a, y), pt(f, d, a, top)], [0.165, 0.13], STEEL, { n: n + 2, cap: true }); footing(G, f, d, a, y - 0.02, y + 0.005, 0.165, STEEL, this.fine); }
+        const m = Math.round((lo - y - 0.5) / 1.25), at = (i) => y + 0.4 + ((lo - y - 0.55) * i) / m;
+        for (let i = 0; i <= m; i++) { tube(G, [pt(f, d, -0.42, at(i)), pt(f, d, 0.42, at(i))], 0.045, STEEL, thin); if (i < m) tube(G, [pt(f, d, i % 2 ? 0.42 : -0.42, at(i)), pt(f, d, i % 2 ? -0.42 : 0.42, at(i + 1))], 0.038, STEEL, thin); }
+      } else {
+        footing(G, f, d, 0, bottom, y - 0.35, 0.24, STEEL, this.fine); tube(G, [pt(f, d, 0, y - 0.35), pt(f, d, 0, top)], [0.235, 0.165], STEEL, { n: n + 2, cap: true });
+        for (const q of [lo, hi]) tube(G, [pt(f, d, 0, q - 0.16), pt(f, d, 0, q + 0.16)], [0.215, 0.215], STEEL, { n: n + 2, cap: true });
+      }
     }
-    const as = wide ? [-0.42, 0.42] : [0];
-    for (const a of as) for (const y of [lo, hi]) bar(G, pt(f, end, a, y), pt(f, R, a, y), wide ? 0.17 : 0.2, STEEL);
-    const n = Math.max(3, Math.round((R - end) / 1.6));
-    for (let i = 0; i < n; i++) { const a = lerp(end, R, i / n), b = lerp(end, R, (i + 1) / n); bar(G, pt(f, a, as[0], i % 2 ? hi : lo), pt(f, b, as[0], i % 2 ? lo : hi), 0.08, STEEL); if (wide && i % 2) { bar(G, pt(f, a, -0.42, hi), pt(f, b, 0.42, hi), 0.07, STEEL); bar(G, pt(f, a, 0.42, lo), pt(f, b, 0.42, hi), 0.07, STEEL); } }
-    if (e && wide) for (const t of [0.2, 0.5, 0.8]) { const d = lerp(right - W, right, t); bar(G, pt(f, d, -0.62, y0 - 0.12), pt(f, d, -1.5, y0 - 0.25), 0.06, DARK); box(G, f, d, -1.55, y0 - 0.34, y0 - 0.2, 0.55, 0.2, DARK, PLAIN); } // the lamps that light it
+    girder(G, f, end, R, wide ? 0.42 : 0, lo, hi, STEEL, { chord: wide ? 0.085 : 0.095, web: wide ? 0.036 : 0.045, n: this.fine ? 8 : 5 });
+    const hang = (l, r, a, b) => { for (let i = 0, m = Math.max(2, Math.round((r - l) / 2.4)); i < m; i++) { const d = lerp(l, r, (i + 0.5) / m); box(G, f, d, -0.5, a, b, 0.07, 0.07, RIB, PLAIN, 0.35, 1, true); } }; // uprights that carry the boards
+    if (e) hang(right - W, right, y0, y0 + B + H); if (g.through && left < right - (e ? W : 0) - 1) hang(left, left + w2, y0 + 0.5, y0 + 0.5 + h2);
+    if (e && wide) { // a walkway under the big board, and the lamps that light it
+      const l = right - W, y = y0 - 0.36, c = right - W / 2; box(G, f, c, -1.02, y, y + 0.045, W, 0.56, RIB, PLAIN, 0.3, 1, true);
+      for (const t of [0.08, 0.36, 0.64, 0.92]) { const d = lerp(l, right, t); tube(G, [pt(f, d, -0.42, lo), pt(f, d, -0.50, y - 0.03), pt(f, d, -1.62, y - 0.03)], 0.034, STEEL, thin); }
+      for (const t of [0.2, 0.5, 0.8]) { const d = lerp(l, right, t); block(G, f, d, -1.62, y - 0.02, y + 0.14, 0.62, 0.24, DARK, { r: 0.05, shine: 0.3 }); this.P.face(pt(f, d - 0.25, -1.70, y + 0.148), pt(f, d + 0.25, -1.70, y + 0.148), pt(f, d + 0.25, -1.55, y + 0.148), pt(f, d - 0.25, -1.55, y + 0.148), [0, 1, 0], [1, 0.94, 0.80], 0.9); }
+    }
   }
   leftPost(s) { const { road } = this.c, p = road.toWorld(s, -(road.wallAt(s, -1) + 1), {}); return road.city.clear(p.x, p.z, 0.7, { skip: road }); }
 
@@ -172,11 +185,16 @@ export class Signs {
     const { G, P } = this, { road } = this.c, [col, neon] = ARCH[z.kit], L = -(road.wallAt(f.s, -1) + 1.0), R = road.wallAt(f.s, 1) + 1.0, mid = (L + R) / 2, w = 8.2, h = 2.89, y0 = 6.3, pale = col.map((v) => v * 0.5 + 0.5);
     for (const [d, side] of [[L, -1], [R, 1]]) {
       const y = this.foot(f, side, 1);
-      box(G, f, d, 0, y, 0.9, 1.15, 1.5, pale, CAST); box(G, f, d, 0, 0.9, 7.4, 0.78, 1.1, col, CAST, 0, 0.88); box(G, f, d, 0, 7.4, 8.2, 0.5, 0.75, pale, CAST); box(G, f, d, 0, 8.2, 9.3, 0.22, 0.4, pale, CAST, 0, 0.4);
+      block(G, f, d, 0, y, 0.55, 1.30, 1.66, pale, { r: 0.10, layer: CAST }); block(G, f, d, 0, 0.55, 0.9, 1.08, 1.42, pale, { r: 0.12, layer: CAST }); block(G, f, d, 0, 0.9, 7.4, 0.78, 1.1, col, { r: 0.14, layer: CAST, top: 0.88, round: 3 });
+      for (const h of [6.55, 6.82, 7.09]) block(G, f, d, 0, h, h + 0.11, 0.84, 1.12, pale, { r: 0.16, layer: CAST, round: 3 }); // three brows
+      block(G, f, d, 0, 7.4, 7.62, 0.94, 1.2, pale, { r: 0.16, layer: CAST, round: 3 }); block(G, f, d, 0, 7.62, 8.0, 0.62, 0.86, col, { r: 0.14, layer: CAST, round: 3 }); block(G, f, d, 0, 8.0, 8.3, 0.36, 0.52, pale, { r: 0.10, layer: CAST });
+      tube(G, [pt(f, d, 0, 8.3), pt(f, d, 0, 8.55), pt(f, d, 0, 9.5)], [0.10, 0.075, 0.012], pale, { n: 8 });
       for (const o of [-0.24, 0, 0.24]) P.face(pt(f, d + o - 0.04, -0.57, 1.1), pt(f, d + o + 0.04, -0.57, 1.1), pt(f, d + o + 0.035, -0.50, 7.2), pt(f, d + o - 0.035, -0.50, 7.2), [-f.fx, 0, -f.fz], neon, 0.97);
     }
     const n = 10, arc = (t) => 6.6 + 0.9 * Math.sin(Math.PI * t); // a shallow bow between them
-    for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n; for (const [y, s, c2] of [[0, 0.34, col], [0.62, 0.2, pale]]) bar(G, pt(f, lerp(L, R, a), 0, arc(a) + y), pt(f, lerp(L, R, b), 0, arc(b) + y), s, c2, 0); }
+    for (const [y, r, c2] of [[0, 0.17, col], [0.62, 0.10, pale]]) tube(G, Array.from({ length: n + 1 }, (_, i) => pt(f, lerp(L, R, i / n), 0, arc(i / n) + y)), r, c2, { n: this.fine ? 10 : 6, shine: 0.1 });
+    for (let i = 1; i < n * 2; i++) { const t = i / n / 2; tube(G, [pt(f, lerp(L, R, t), 0, arc(t)), pt(f, lerp(L, R, t), 0, arc(t) + 0.62)], 0.036, pale, { n: 4, shine: 0.1 }); }
+    for (const t of [-0.38, -0.13, 0.13, 0.38]) box(G, f, mid + w * t, -0.24, y0 + 0.1, y0 + h, 0.08, 0.10, pale, PLAIN); // what the board hangs on
     this.board(f, mid - w / 2, mid + w / 2, y0, y0 + h, this.welcome.get(z), -0.35);
     const N = [-f.fx, 0, -f.fz], line = (d0, d1, a, b) => P.face(pt(f, d0, -0.45, a), pt(f, d1, -0.45, a), pt(f, d1, -0.45, b), pt(f, d0, -0.45, b), N, neon, 0.98);
     line(mid - w / 2 - 0.12, mid + w / 2 + 0.12, y0 - 0.14, y0 - 0.05); line(mid - w / 2 - 0.12, mid + w / 2 + 0.12, y0 + h + 0.05, y0 + h + 0.14); line(mid - w / 2 - 0.14, mid - w / 2 - 0.05, y0 - 0.14, y0 + h + 0.14); line(mid + w / 2 + 0.05, mid + w / 2 + 0.14, y0 - 0.14, y0 + h + 0.14);
@@ -185,33 +203,43 @@ export class Signs {
   /** The same words on a roadside board, where an arch would look silly. */
   roadside(f, { z }) {
     const { G } = this, R = this.c.road.wallAt(f.s, 1) + 0.75, w = 4.6, h = 1.62, y = 1.5, b = this.foot(f, 1, 1.4);
-    for (const d of [R + 0.5, R + w - 0.5]) box(G, f, d, 0.1, b, y + h + 0.25, 0.26, 0.26, WOOD, PLAIN);
-    this.board(f, R, R + w, y, y + h, this.welcome.get(z), -0.1); box(G, f, R + w / 2, -0.06, y - 0.14, y - 0.02, w + 0.3, 0.2, WOOD, PLAIN); box(G, f, R + w / 2, -0.06, y + h + 0.02, y + h + 0.14, w + 0.3, 0.2, WOOD, PLAIN);
+    for (const d of [R + 0.5, R + w - 0.5]) { tube(G, [pt(f, d, 0.12, b), pt(f, d, 0.12, y + h + 0.30)], [0.145, 0.125], WOOD, { n: 8, shine: 0, cap: true }); for (const q of [y + 0.3, y + h - 0.3]) tube(G, [pt(f, d, 0.12, q), pt(f, d, 0.12, q + 0.05)], 0.155, DARK, { n: 8, cap: true }); }
+    this.board(f, R, R + w, y, y + h, this.welcome.get(z), -0.1); block(G, f, R + w / 2, -0.06, y - 0.15, y - 0.02, w + 0.34, 0.2, WOOD, { r: 0.03, round: 1 }); block(G, f, R + w / 2, -0.06, y + h + 0.02, y + h + 0.15, w + 0.34, 0.24, WOOD, { r: 0.03, round: 1 });
   }
 
   /** Traffic lights on an arm, always green, with the name of the cross street. */
   signal(f, { name }) {
     const { G, P } = this, { road } = this.c, R = road.wallAt(f.s, 1) + 0.8, y = 6.1, end = road.edgeAt(f.s, 1) - LANE_W * Math.min(2, road.lanes) + 0.6, N = [-f.fx, 0, -f.fz];
-    box(G, f, R, 0, this.foot(f, 1, 0.8), y + 0.5, 0.3, 0.3, DARK, PLAIN, 0.4, 0.75); box(G, f, R, 0, -0.1, 0.5, 0.55, 0.55, DARK, PLAIN, 0.3);
-    bar(G, pt(f, R, 0, y - 0.1), pt(f, end, 0, y + 0.45), 0.16, DARK);
+    const n = this.fine ? 12 : 7, arm = (t) => pt(f, lerp(R, end, t), 0, y - 0.1 + 0.55 * (1 - (1 - t) ** 2)), base = this.foot(f, 1, 0.8);
+    footing(G, f, R, 0, base, base + 0.36, 0.18, DARK, this.fine); tube(G, [pt(f, R, 0, base + 0.36), pt(f, R, 0, base + 0.62), pt(f, R, 0, base + 0.66), pt(f, R, 0, y + 0.55)], [0.20, 0.19, 0.155, 0.105], DARK, { n, cap: true });
+    tube(G, [pt(f, R, 0, y - 0.30), pt(f, R, 0, y + 0.10)], 0.155, DARK, { n, cap: true }); tube(G, [0, 0.2, 0.4, 0.6, 0.8, 1].map(arm), [0.095, 0.086, 0.077, 0.068, 0.058, 0.048], DARK, { n: n - 4, cap: true });
     for (let i = 0; i < Math.min(2, road.lanes); i++) {
       const d = road.edgeAt(f.s, 1) - LANE_W * (i + 0.5), top = y + 0.35;
-      box(G, f, d, -0.18, top - 1.05, top, 0.36, 0.26, [0.10, 0.10, 0.11], PLAIN, 0.2, 1, true); box(G, f, d, -0.02, top - 1.15, top + 0.1, 0.6, 0.04, [0.08, 0.08, 0.09], PLAIN, 0);
-      const disc = (yy, col, glow) => { const r = 0.115, q = []; for (let a = 0; a < 8; a++) q.push(pt(f, d + r * Math.cos((a * Math.PI) / 4), -0.32, yy + r * Math.sin((a * Math.PI) / 4))); P.face(q[0], q[1], q[2], q[3], N, col, glow); P.face(q[0], q[3], q[4], q[7], N, col, glow); P.face(q[4], q[5], q[6], q[7], N, col, glow); };
+      block(G, f, d, -0.18, top - 1.05, top, 0.36, 0.24, [0.045, 0.047, 0.05], { r: 0.05, shine: 0.25 }); box(G, f, d, -0.03, top - 1.17, top + 0.12, 0.62, 0.03, [0.035, 0.036, 0.04], PLAIN, 0.1, 1, true); tube(G, [pt(f, d, 0.02, top - 0.62), pt(f, d, 0.02, top + 0.02)], 0.045, DARK, { n: 6, cap: true });
+      for (const [a, b, u, v] of [[-0.31, 0.31, 0.09, 0.12], [-0.31, 0.31, -1.17, -1.14], [-0.31, -0.28, -1.14, 0.09], [0.28, 0.31, -1.14, 0.09]]) this.G.face(pt(f, d + a, -0.05, top + u), pt(f, d + b, -0.05, top + u), pt(f, d + b, -0.05, top + v), pt(f, d + a, -0.05, top + v), N, [0.86, 0.56, 0.02], 0.2); // the yellow edge of the backboard
+      const disc = (yy, col, glow) => {
+        const r = 0.118, q = []; for (let a = 0; a < 8; a++) q.push(pt(f, d + r * Math.cos((a * Math.PI) / 4), -0.312, yy + r * Math.sin((a * Math.PI) / 4))); P.face(q[0], q[1], q[2], q[3], N, col, glow); P.face(q[0], q[3], q[4], q[7], N, col, glow); P.face(q[4], q[5], q[6], q[7], N, col, glow);
+        if (!this.fine) return;
+        let last = null; for (let k = 0; k <= 7; k++) { // the hood over it, seen from both sides
+          const t = -0.45 + (k / 7) * (Math.PI + 0.9), c = Math.cos(t), v = Math.sin(t), a = pt(f, d + c * 0.135, -0.29, yy + v * 0.135), b = pt(f, d + c * 0.135, -0.36 - 0.14 * Math.max(0, v) ** 0.7, yy + v * 0.135), o = [f.rx * c, v, f.rz * c];
+          if (last) { G.face(last[0], a, b, last[1], o, [0.04, 0.042, 0.045], 0.2); G.face(last[0], a, b, last[1], o.map((x) => -x), [0.02, 0.021, 0.022], 0); } last = [a, b];
+        }
+      };
       disc(top - 0.2, [0.16, 0.02, 0.02], 0); disc(top - 0.52, [0.16, 0.10, 0.01], 0); disc(top - 0.85, [0.1, 1, 0.55], 1);
     }
-    this.board(f, R - 3.2, R - 0.5, y + 0.55, y + 1.18, this.blades[name], -0.05);
+    this.board(f, R - 3.2, R - 0.5, y + 0.55, y + 1.18, this.blades[name], -0.05); for (const d of [2.7, 1.0]) tube(G, [pt(f, R - d, 0.02, y + 0.02), pt(f, R - d, 0.02, y + 1.0)], 0.028, DARK, { n: 5, cap: true });
   }
 
   /** One small sign on a post. */
   post(f, { cell, route, w, h }) {
     const { G } = this, { road } = this.c, d = road.wallAt(f.s, 1) + 0.55 + w / 2, y = 2.1;
-    box(G, f, d, 0.06, this.foot(f, 1, 1), y + h - 0.1, 0.09, 0.07, STEEL, PLAIN, 0.4);
+    tube(G, [pt(f, d, 0.06, this.foot(f, 1, 1)), pt(f, d, 0.06, y + h - 0.1)], 0.038, STEEL, { n: this.fine ? 8 : 5, cap: true });
     if (route) { this.face(f, d - w / 2, d + w / 2, y, y + h, this.shields.get(road.id), -0.03); box(G, f, d, 0.01, y + 0.08, y + h - 0.08, w - 0.16, 0.02, BACK, PLAIN); } else this.plateFor(f, d, y, w, h, this.small[cell], cell);
   }
   plateFor(f, d, y, w, h, cell, name) {
     if (name === 'speed' || name === 'wake') { this.board(f, d - w / 2, d + w / 2, y, y + h, cell, 0); return; }
     this.face(f, d - w / 2, d + w / 2, y, y + h, cell, -0.03);
+    const m = y + h / 2, k = 0.96; this.G.face(pt(f, d, 0.01, y + 0.02), pt(f, d + (w / 2) * k, 0.01, m), pt(f, d, 0.01, y + h - 0.02), pt(f, d - (w / 2) * k, 0.01, m), [f.fx, 0, f.fz], BACK, 0.35); // the bare back of the diamond
   }
 
   /** Black and yellow boards round the outside of a tight bend. */
@@ -222,7 +250,8 @@ export class Signs {
       const side = k > 0 ? 1 : -1; if (road.openAt(s) || road.roomAt(s, side) < 1.6 || s % LAMP_GAP < 2) continue; // the bend goes left: boards on the right
       const f = frameAt(c, s), d = side * (road.wallAt(s, side) + 0.75);
       this.face(f, d - 0.42, d + 0.42, 1.25, 2.35, k > 0 ? this.small.left : this.small.right, -0.03);
-      box(this.G, f, d, 0.03, this.foot(f, side, 0.75), 2.3, 0.08, 0.06, STEEL, PLAIN, 0.4);
+      this.G.face(pt(f, d - 0.42, 0, 1.25), pt(f, d + 0.42, 0, 1.25), pt(f, d + 0.42, 0, 2.35), pt(f, d - 0.42, 0, 2.35), [f.fx, 0, f.fz], BACK, 0.35);
+      tube(this.G, [pt(f, d, 0.04, this.foot(f, side, 0.75)), pt(f, d, 0.04, 2.3)], 0.034, STEEL, { n: this.fine ? 7 : 4, cap: true });
     }
   }
   /** The EXIT sign and chevrons at the point of the gore. */
@@ -230,7 +259,7 @@ export class Signs {
   nose(f, d0, d, half, a) {
     const { G } = this;
     this.face(f, d0 - half, d0 + half, 0.08, 0.96, this.small.split, -0.02);
-    box(G, f, d, a + 0.1, 0.9, 3.9, 0.12, 0.12, STEEL, PLAIN, 0.4);
+    for (const o of [-0.55, 0.55]) tube(G, [pt(f, d + o, a + 0.12, 0.9), pt(f, d + o, a + 0.12, 3.8)], 0.05, STEEL, { n: this.fine ? 8 : 5, cap: true });
     this.board(f, d - 0.95, d + 0.95, 2.35, 3.84, this.small.gore, a);
   }
 }

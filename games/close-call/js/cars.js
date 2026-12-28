@@ -167,7 +167,7 @@ export const CARS = [
     price:98000,top:367,accel:13.3,brake:29.5,grip:1.233,color:0xff5422,
     engine:{voice:'v8',pitch:1.29,turbo:true},
     body:{
-      ...road,design:'r',L:4.604,W:2.046,clear:0.093,wheel:0.355,axle:[0.197,0.792],
+      ...road,design:'r', studio:'solstice',L:4.604,W:2.046,clear:0.093,wheel:0.355,axle:[0.197,0.792],
       nose:0.29,noseLen:0.166,tail:0.135,flare:[0.068,0.115],fender:[0.144,0.122],hoodCrown:0.006,tumble:0.052,
       top:[[0,0.789],[0.063,0.84],[0.223,0.797],[0.49,0.739],[0.746,0.707],[0.931,0.571],[1,0.455]],
       cab:{r0:0.135,r1:0.418,f1:0.572,f0:0.776,h:1.195,w:0.627,gw:0.804,fast:0.1,rearGlass:false},

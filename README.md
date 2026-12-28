@@ -76,8 +76,18 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   part. Around each loop merges and exits must alternate (traffic relies on it; `test/city.test.mjs` checks it).
   The 2, 3 and 4 lane choice picks the starting loop. Each district names a scenery kit in `js/kits/`. Online, the road number
   is packed into the position (`js/net.js`), so the server needs no map.
+  The buildings, plants, people, parked cars and street furniture are modelled in Blender by the `art/city_*.py` scripts (each one's
+  first lines say how to run it; they share `art/mapkit.py`) and packed into `art/city-*.bin.gz`. `js/assets.js` loads them, the
+  starting district first; after a rebuild raise `V` there. `js/surface.js` holds the materials, `js/shade.js` the haze and sky
+  light, `js/sunlight.js` the shadows, `js/ground.js` and `js/lawn.js` the sea and the grass. The top graphics setting traces rays
+  in its own shaders (`js/rt/`): a worker sorts the scene into a tree of boxes, then light, reflections and shadows are followed
+  through it, gathered over a few frames and smoothed. It needs no ray tracing hardware. When frames come late the game shoots
+  fewer rays and draws a slightly smaller picture (`adaptResolution` in `js/main.js`).
   Everyone starts with all twelve cars. The four Vorsa cars (RS3, RS5, RS7 and the R8, the best car in the game)
-  have their own builders: `js/vorsa.js` (bodies), `js/vorsa-cabin.js` and `js/vorsa-gauges.js` (interiors). A new car id
+  have their own builders: `js/vorsa.js` (bodies), `js/vorsa-cabin.js` and `js/vorsa-gauges.js` (interiors). The Solstice R is modelled in
+  Blender: `art/solstice.py` builds and packs it (its first lines say how to run it) into `art/solstice.bin.gz`, and
+  `js/studio.js`, `js/solstice.js` and `js/solstice-screens.js` load it, its cabin and its live screens. Until the file has
+  arrived the car made in code stands in. After a rebuild, raise the `?v=` in `js/studio.js`. A new car id
   also goes in the `fleet` list in `server/index.js`, or other players online see a Marlin. The migration in
   `js/garage.js` keeps previous records, maps each old car to a successor and carries over the best stage
   for each part. The garage supports an orbit camera, three fixed angles and each car’s cockpit.

@@ -11,6 +11,7 @@ import { interiorOf } from './interiors.js';
 import { drawCluster } from './gauges.js';
 import { buildDashboard } from './dashboard.js';
 import { vorsaConsole, vorsaDashboard, vorsaDoor, vorsaSeat, vorsaWheel } from './vorsa-cabin.js';
+import { solsticeCabin, solsticeReady } from './solstice.js';
 import { Driver, POSE, blendPose, handQuat } from './driver.js';
 import { clamp, damp, smooth } from './util.js';
 import { GEAR_TOPS, REDLINE, singleSpeed } from './physics.js';
@@ -282,6 +283,8 @@ function buildCabin(spec, paint, hi) {
   X += 0.04;
   const rf1 = sh.section(cab.f1).pts, rx = rf1[7][0], yr = rf1[7][1] + lift;
 
+  if (b.studio && solsticeReady()) return studioCabin({ spec, R, b, G, group, mats, paint, hi, eye, hw, yb, yr, zf: tZ(cab.f1), zb, xin });
+
   // ---- floor, back wall
   G.box(0, floorY - 0.02, (zRear + zb) / 2, hw * 2 + 0.1, 0.04, zb - zRear + 0.3, R.carpet, 'soft');
   G.box(0, (floorY + cab.h + lift) / 2, zRear - 0.02, hw * 2 + 0.1, cab.h + lift - floorY + 0.2, 0.04, shade(R.seat, -0.4), 'soft');
@@ -334,71 +337,13 @@ function buildCabin(spec, paint, hi) {
     G.tube([[sx * (xB + 0.01), yB - 0.02, zB], [sx * (top2[0] - 0.01), top2[1] - 0.03, zB]], 0.05, 8, pillar, 'soft', { squash: [0.6, 1.2] });
     G.quad([sx * (xB + 0.03), yB, zB - 0.03], [sx * (top2[0]), top2[1], zB - 0.03], [sx * (top2[0]), top2[1], zRear], [sx * (xB + 0.03), yB, zRear], shade(pillar, -0.3), [sx * (hw + 2), yB, zB], 'soft');
   }
-  // Three mirrors share a single low-resolution rear pass. The door mirrors use
-  // the outer edges of the field of view and have their own shaped glass.
-  const blackMirror=0x101116;
-  const glass = new THREE.MeshBasicMaterial({color:0xdee7fe});
-  function reflection(width,height,side) {
-    const pos=[0,0,0], uv=[side?0.5-side*0.304:0.5,0.5], indices=[], outline=[];
-    const span=side?0.178:0.39, n=48;
-    for(let i=0;i<n;i++) {
-      const a=i*2*PI/n, c=Math.cos(a), s=Math.sin(a);
-      const round=q=>Math.sign(q)*Math.abs(q)**(side?0.64:0.36);
-      const u=round(c), v=round(s)*(1-side*u*0.087);
-      const x=u*width/2, y=(v+side*u*0.066)*height/2;
-      pos.push(x,y,0);
-      outline.push([x,y,-0.004]);
-      uv.push(uv[0]+u*span,0.51+v*(side?0.355:0.39));
-      indices.push(0,i+1,(i+1)%n+1);
-    }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    geo.setIndex(indices);
-    const mesh=new THREE.Mesh(geo,glass);
-    group.add(mesh);
-    return {mesh,outline};
-  }
-  const main=reflection(0.193,0.044,0), mirror=main.mesh;
-  const mz=tZ(cab.f1)+0.07, my=yr-0.07;
-  mirror.rotation.y=PI-0.13;
-  mirror.position.set(0,my,mz-0.013);
-  mirror.userData.own=true;
-  mirror.updateMatrix();
-  G.in(mirror.matrix,()=>{
-    G.rbox(0,0,-0.015,0.202,0.052,0.019,0.015,blackMirror,'trim');
-    G.tube(main.outline,0.006,9,blackMirror,'trim',{closed:true});
-    G.box(0,-0.027,-0.005,0.025,0.008,0.01,blackMirror,'trim');
-    G.box(0.058,-0.024,0.002,0.003,0.001,0.001,0x61fbb7,'glow');
-    G.tube([[0,0,-0.017],[0,0.019,-0.059],[0,0.078,-0.042]],0.011,10,blackMirror,'soft');
-  });
-  for(const side of [-1,1]) {
-    const {mesh,outline}=reflection(0.176,0.08,side);
-    const z=Math.max(ez+0.53,zb-0.217);
-    mesh.position.set(side*(hw+0.055),yb+0.089,z);
-    mesh.rotation.set(-0.048,PI+0.30*side,0,'YXZ');
-    mesh.updateMatrix();
-    G.in(mesh.matrix,()=>{
-      G.tube(outline,0.009,10,blackMirror,'trim',{closed:true});
-      const body=[1.12,1.14,1.03,0.81,0.49,0.14].map((k,i)=>outline.map(([x,y])=>[
-        k*x,k*y+0.003,-0.011-i*0.012]));
-      G.loft(body,(i,j)=>i===0 || j>24?blackMirror:paint,'trim',{capB:true});
-    });
-    G.tube([[side*(xin(z)-0.035),yb-0.017,z-0.012],[side*(hw-0.084),yb+0.024,z+0.005],
-      [side*(hw-0.014),yb+0.069,z+0.008]],0.019,12,blackMirror,'trim');
-    G.tube([[side*(xin(z)-0.046),yb-0.01,z-0.007],[side*(hw-0.085),yb+0.031,z+0.001]],
-      0.025,12,blackMirror,'soft');
-  }
-
+  const mirror = buildMirrors({ G, group, paint, hw, yb, yr, zf: tZ(cab.f1), zm: Math.max(ez + 0.53, zb - 0.217), xin });
 
   const { cluster, clusterAt, telemetry } = (R.vorsa ? vorsaDashboard : buildDashboard)({G,group,R,hi,X,yd,zd,zb,yb,ex,floorY});
 
   // ---- steering: the column and stalks stay still, the wheel turns
   const rake = R.fam === 'superc' || R.fam === 'track' ? 0.3 : R.fam === 'suv' ? 0.46 : 0.38;
-  const wc = new THREE.Vector3(ex, yd + 0.01, ez + 0.473);
-  const pivot = new THREE.Group(); pivot.position.copy(wc);
-  pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, Math.cos(rake), Math.sin(rake)), new THREE.Vector3(0, Math.sin(rake), -Math.cos(rake))));
-  pivot.updateMatrix();
+  const pivot = steeringPivot(ex, yd + 0.01, ez + 0.473, rake);
   G.in(pivot.matrix, () => {
     G.at(0,-0.02,0,0,0,0,()=>G.lathe([[0.032,-0.03],[0.037,-0.105],[0.04,-0.32],[0,-0.32]],28,dark,'soft'));
     for (const s of [1, -1]) { G.tube([[s * 0.045, 0.004, -0.085], [s * 0.15, 0.012, -0.07]], 0.0075, 6, dark, 'trim'); G.rbox(s * 0.16, 0.013, -0.068, 0.03, 0.02, 0.02, 0.006, dark, 'trim'); }
@@ -505,6 +450,89 @@ function buildCabin(spec, paint, hi) {
 
   group.traverse((o) => { o.frustumCulled = false; });
   return { group, mats, mirror, R, eye, clusterAt, cluster, telemetry, spin: wheel.spin, rimAt: wheel.rimAt, leds: wheel.leds, paddles: wheel.paddles, lever, leverLen, driver, shoulders };
+}
+
+/** A cabin modelled in Blender: only the mirrors, the screens, the driver's arms and the moving parts are made here. */
+function studioCabin({ R: base, G, group, mats, paint, hi, eye, hw, yb, yr, zf, zb, xin }) {
+  const R = { ...base, cluster: { ...base.cluster, kind: 'dusk' } };
+  const mirror = buildMirrors({ G, group, paint, hw, yb, yr, zf, zm: Math.max(eye.z + 0.53, zb - 0.217), xin });
+  for (const m of G.meshes(mats)) group.add(m);
+  const pivot = steeringPivot(eye.x, eye.y - 0.32, eye.z + 0.473, 0.3);
+  group.add(pivot);
+  const made = solsticeCabin(group, mats, pivot, hi);
+  const driver = new Driver(mats, { accent: R.accent, suit: R.suit }, hi);
+  group.add(driver.group);
+  group.traverse((o) => { o.frustumCulled = false; });
+  const shoulders = [1, -1].map((s) => new THREE.Vector3(eye.x + s * 0.19, eye.y - 0.2, eye.z - 0.07));
+  return { group, mats, mirror, R, eye, driver, shoulders, lever: null, leverLen: 0, ...made };
+}
+
+/** The frame a steering wheel turns in: x to the driver's right, y up the wheel, z towards the driver. */
+function steeringPivot(x, y, z, rake) {
+  const pivot = new THREE.Group(); pivot.position.set(x, y, z);
+  pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, Math.cos(rake), Math.sin(rake)), new THREE.Vector3(0, Math.sin(rake), -Math.cos(rake))));
+  pivot.updateMatrix();
+  return pivot;
+}
+
+/** The mirror under the header and the two on the doors. Returns the first: its material shows the view behind. */
+function buildMirrors({ G, group, paint, hw, yb, yr, zf, zm, xin }) {
+  // Three mirrors share a single low-resolution rear pass. The door mirrors use
+  // the outer edges of the field of view and have their own shaped glass.
+  const blackMirror=0x101116;
+  const glass = new THREE.MeshBasicMaterial({color:0xdee7fe});
+  function reflection(width,height,side) {
+    const pos=[0,0,0], uv=[side?0.5-side*0.304:0.5,0.5], indices=[], outline=[];
+    const span=side?0.178:0.39, n=48;
+    for(let i=0;i<n;i++) {
+      const a=i*2*PI/n, c=Math.cos(a), s=Math.sin(a);
+      const round=q=>Math.sign(q)*Math.abs(q)**(side?0.64:0.36);
+      const u=round(c), v=round(s)*(1-side*u*0.087);
+      const x=u*width/2, y=(v+side*u*0.066)*height/2;
+      pos.push(x,y,0);
+      outline.push([x,y,-0.004]);
+      uv.push(uv[0]+u*span,0.51+v*(side?0.355:0.39));
+      indices.push(0,i+1,(i+1)%n+1);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(indices);
+    const mesh=new THREE.Mesh(geo,glass);
+    group.add(mesh);
+    return {mesh,outline};
+  }
+  const main=reflection(0.193,0.044,0), mirror=main.mesh;
+  const mz=zf+0.07, my=yr-0.07;
+  mirror.rotation.y=PI-0.13;
+  mirror.position.set(0,my,mz-0.013);
+  mirror.userData.own=true;
+  mirror.updateMatrix();
+  G.in(mirror.matrix,()=>{
+    G.rbox(0,0,-0.015,0.202,0.052,0.019,0.015,blackMirror,'trim');
+    G.tube(main.outline,0.006,9,blackMirror,'trim',{closed:true});
+    G.box(0,-0.027,-0.005,0.025,0.008,0.01,blackMirror,'trim');
+    G.box(0.058,-0.024,0.002,0.003,0.001,0.001,0x61fbb7,'glow');
+    G.tube([[0,0,-0.017],[0,0.019,-0.059],[0,0.078,-0.042]],0.011,10,blackMirror,'soft');
+  });
+  for(const side of [-1,1]) {
+    const {mesh,outline}=reflection(0.176,0.08,side);
+    const z=zm;
+    mesh.position.set(side*(hw+0.055),yb+0.089,z);
+    mesh.rotation.set(-0.048,PI+0.30*side,0,'YXZ');
+    mesh.updateMatrix();
+    G.in(mesh.matrix,()=>{
+      G.tube(outline,0.009,10,blackMirror,'trim',{closed:true});
+      const body=[1.12,1.14,1.03,0.81,0.49,0.14].map((k,i)=>outline.map(([x,y])=>[
+        k*x,k*y+0.003,-0.011-i*0.012]));
+      G.loft(body,(i,j)=>i===0 || j>24?blackMirror:paint,'trim',{capB:true});
+    });
+    G.tube([[side*(xin(z)-0.035),yb-0.017,z-0.012],[side*(hw-0.084),yb+0.024,z+0.005],
+      [side*(hw-0.014),yb+0.069,z+0.008]],0.019,12,blackMirror,'trim');
+    G.tube([[side*(xin(z)-0.046),yb-0.01,z-0.007],[side*(hw-0.085),yb+0.031,z+0.001]],
+      0.025,12,blackMirror,'soft');
+  }
+  return mirror;
 }
 
 const PIANO = 0x0b0b0d;

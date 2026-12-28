@@ -76,7 +76,8 @@ test('public news, ticker and chat navigation skip archived games', async () => 
 });
 
 test('the opt-in Games sheet lists the latest release only and avoids obsolete rankings', () => {
-  const cars = W.latestUpdates.find(item => item.id === 'cc-vorsa');
+  assert.deepEqual(W.latestUpdates.map(item => item.id), ['cc-city-remade', 'cc-solstice-r']);
+  const cars = W.WHATS_NEW.find(item => item.id === 'cc-vorsa');
   assert.equal(cars.href, 'play.html?g=close-call');
   assert.match(cars.text, /RS3, RS5, RS7 and the R8/);
   assert.ok(!W.latestUpdates.some(item => item.id === 'dust-run-posse'));

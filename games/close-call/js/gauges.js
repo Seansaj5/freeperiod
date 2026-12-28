@@ -1,5 +1,6 @@
 // Instrument clusters for the Neon Keys fleet (the four Vorsas have their own in vorsa-gauges.js). The centre display is separate.
 import { VORSA_DIALS } from './vorsa-gauges.js';
+import { SOLSTICE_DIALS } from './solstice-screens.js';
 const TAU = Math.PI * 2;
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 const rgba = (n, a) => `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
@@ -12,6 +13,7 @@ export function drawCluster(g, W, H, st, s) {
   const rf = Math.min(1.04, s.rpm / s.red), shiftNow = rf > 0.93 && s.gear !== 'D' && s.gear !== 'P';
   const draw = KINDS[c.kind] || KINDS.twin;
   draw(g, W, H, c, s, rf);
+  if (SOLSTICE_DIALS[c.kind]) return; // these have it all in their own place
   // shared: nitro bar along the bottom, manual tag, shift flash
   g.fillStyle = rgba(c.dim, 0.35); g.fillRect(W * 0.3, H - 9, W * 0.4, 4);
   g.fillStyle = s.boost ? '#ffffff' : hex(c.glow); g.fillRect(W * 0.3, H - 9, W * 0.4 * s.nitro, 4);
@@ -52,7 +54,7 @@ const speedTicks = (s) => { const step = s.max > 320 ? 50 : s.max > 200 ? 40 : 2
 function arcBand(g, x, y, r, w, a0, a1, col) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, a0, a1); g.stroke(); }
 
 const KINDS = {
-  ...VORSA_DIALS,
+  ...VORSA_DIALS, ...SOLSTICE_DIALS,
   twin(g, W, H, c, s, rf) {
     const r = H * 0.44, T = speedTicks(s);
     dial(g, W * 0.25, H * 0.52, r, c, rf * 0.925, { ticks: 8, label: (i) => i, red: 1 });

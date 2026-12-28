@@ -76,6 +76,9 @@ export function coastAt(x, z) {
   return lerp(lerp(F[k], F[k + 1], a), lerp(F[k + NX], F[k + NX + 1], a), b);
 }
 
+/** The whole grid behind coastAt(), for the sea's shader. */
+export const coastField = () => ({ data: field || (field = survey()), nx: NX, nz: NZ, x0: X0, z0: Z0, cell: CELL });
+
 const noise = (x, z, seed) => {
   const i = Math.floor(x), j = Math.floor(z), u = smooth(0, 1, x - i), v = smooth(0, 1, z - j);
   return lerp(lerp(hash(seed, i, j), hash(seed, i + 1, j), u), lerp(hash(seed, i, j + 1), hash(seed, i + 1, j + 1), u), v);

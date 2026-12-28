@@ -1,6 +1,11 @@
 // Everything you see except the player cars: sky, roads, barriers, speed traps, street lights and traffic.
 // The city never moves. Every road near the camera is built in 160 m chunks, nearest first, and recycled behind.
 import * as THREE from 'three';
+import { SKY_AT, light } from './shade.js';
+import { Sky, domeMaterial } from './sky.js';
+import { grainTexture } from './surface.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { Sunlight, sortScene } from './sunlight.js';
 import { GRAPHICS } from './graphics.js';
 import { City } from './city.js';
 import { Chunk } from './chunk.js';
@@ -14,6 +19,7 @@ import { Scenery } from './scenery.js';
 import { CHUNK, SLOTS, Pool, mergeGeos, radialTexture } from './gfx.js';
 
 const { POLICE, KINDS } = TRAFFIC;
+const DAY_SIDE = new THREE.Vector3(1, 0.93, 0.80);
 const LAMP_IN = 2.6; // how far a lamp head reaches in over the road from the barrier
 export const LAMP_Y = 11.6;
 
@@ -38,6 +44,7 @@ export class World {
     this.envCache = {};
     this.skyColors = new Map();
     this.mapId = null; this.lanes = 0;
+    this.grain = grainTexture(renderer, this.graphics.grain, Math.min(this.graphics.filtering, 8));
     this.buildLights();
     this.buildSky();
     this.buildCommon();
@@ -70,19 +77,8 @@ export class World {
     this.dirLight = new THREE.DirectionalLight(0xa8bcff, 0.5);
     this.scene.add(this.dirLight);
     this.lightDirection = new THREE.Vector3();
-    const size = this.graphics.shadowSize;
-    if (size) {
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.dirLight.castShadow = true;
-      this.scene.add(this.dirLight.target);
-      const shadow = this.dirLight.shadow;
-      shadow.mapSize.set(size, size);
-      Object.assign(shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 240 });
-      shadow.camera.updateProjectionMatrix();
-      shadow.normalBias = 0.045;
-      shadow.bias = -0.00025;
-    }
+    const S = this.graphics.shadows;
+    if (S) this.sunlight = new Sunlight(this.renderer, this.scene, S.maps, S.size);
     // Reuse the nearest streetlights along the route.
     this.lamps = Array.from({ length: this.graphics.lamps }, () => {
       const lamp = new THREE.PointLight(0xffc27a, 24, 30, 1.3);
@@ -92,42 +88,10 @@ export class World {
   }
 
   buildSky() {
-    // Gradient dome with clouds, stars, and horizon-limited sunlight.
-    const geo = new THREE.SphereGeometry(1500, 32, 16);
+    const geo = new THREE.SphereGeometry(1500, 48, 24);
     const v3 = () => ({ value: new THREE.Vector3() });
-    this.skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uT: { value: 0 }, uTop: v3(), uMid: v3(), uGlow: v3(), uCloud: v3(), uStars: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uSunCol: v3(), uSun: { value: 0 }, uNight: { value: 0 } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `varying vec3 vP; uniform float uT, uStars, uSun, uNight; uniform vec3 uTop, uMid, uGlow, uCloud, uSunDir, uSunCol;
-        float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
-        float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-        float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-          return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
-        void main(){
-          vec3 ray = normalize(vP);
-          float y = ray.y;
-          float toSun = max(dot(ray, uSunDir), 0.0) * uSun;
-          vec3 c = mix(uMid, uTop, smoothstep(0.0, 0.46, y));
-          c = mix(c, uGlow * (0.82 + toSun * toSun * toSun * 0.14), (1.0 - smoothstep(-0.02,0.14 + toSun * 0.035,y)) * 0.77);
-          vec2 q = vP.xz / max(y + 0.08, 0.05) * 1.6 + vec2(uT * 0.004, 0.0);
-          float cl = n2(q) * 0.55 + n2(q * 2.3) * 0.3 + n2(q * 5.1) * 0.15;
-          cl = smoothstep(0.52, 0.85, cl) * smoothstep(0.0, 0.12, y) * (1.0 - smoothstep(0.35, 0.8, y));
-          c = mix(c, uCloud * (0.72 + toSun * 0.22) + uGlow * 0.2, cl * 0.37);
-          vec3 s = floor(vP * 420.0);
-          float st = step(0.9975, h(s)) * smoothstep(0.14, 0.5, y) * (1.0 - cl) * uStars;
-          c += st * vec3(0.8,0.85,1.0) * (0.5 + 0.5 * h(s + 3.0));
-          float distanceToSun = distance(ray, uSunDir);
-          float disc = (1.0 - smoothstep(0.013, 0.017, distanceToSun)) * uSun;
-          float halo = (1.0 - smoothstep(0.018, 0.105, distanceToSun)) * uSun;
-          c += uSunCol * halo * halo * 0.085;
-          c = mix(c, uSunCol, disc * 0.82);
-          float moon = (1.0 - smoothstep(0.011, 0.015, distance(ray, -uSunDir))) * uNight;
-          c = mix(c, vec3(0.48, 0.57, 0.75), moon * 0.8);
-          gl_FragColor = vec4(c, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
+    this.skyMat = domeMaterial({ uT: { value: 0 }, uTop: v3(), uMid: v3(), uGlow: v3(), uCloud: v3(), uStars: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uSunCol: v3(), uSun: { value: 0 }, uNight: { value: 0 } });
+    this.clouds = new Sky(this.renderer, this.skyMat.uniforms, this.graphics.fineSky);
     this.sky = new THREE.Mesh(geo, this.skyMat);
     this.sky.renderOrder = -2;
     this.scene.add(this.sky);
@@ -152,7 +116,10 @@ export class World {
     this.scene.add(g);
     const per = 8;
     this.poles = new Pool(g, poleGeo, new THREE.MeshLambertMaterial({ color: 0x3a3f4a }), per);
-    this.heads = new Pool(g, new THREE.BoxGeometry(0.95, 0.06, 0.4).translate(LAMP_IN, LAMP_Y - 0.01, 0), new THREE.MeshBasicMaterial({ color: this.hi ? new THREE.Color(3, 2.3, 1.4) : 0xffd28a }), per);
+    // the glowing lenses: one per lamp (ray tracing reads their places from here). They fade to plain glass by day, like the lamps in surface.js
+    const lens = new THREE.MeshBasicMaterial({ color: this.hi ? new THREE.Color(3, 2.3, 1.4) : 0xffd28a }), sun = this.skyMat.uniforms.uSunDir;
+    lens.onBeforeCompile = (s) => { s.uniforms.uSunDir = sun; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;').replace('#include <opaque_fragment>', 'outgoingLight *= mix(0.10, 1.0, 1.0 - smoothstep(-0.02, 0.22, uSunDir.y));\n#include <opaque_fragment>'); };
+    this.heads = new Pool(g, new THREE.BoxGeometry(0.66, 0.012, 0.25).translate(LAMP_IN + 0.04, LAMP_Y + 0.004, 0), lens, per);
     this.pools = new Pool(g, new THREE.PlaneGeometry(13, 17).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,190,110,0.5)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), per);
     this.halos = new Pool(g, new THREE.PlaneGeometry(4.2, 4.2).rotateX(Math.PI / 2).translate(LAMP_IN, LAMP_Y - 0.08, 0),
       new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,200,130,0.55)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), per);
@@ -232,7 +199,9 @@ export class World {
     this.updateLighting(null);
     // reflections for paint and glass
     if (this.hi) {
-      const env = this.envCache[m.id] || (this.envCache[m.id] = buildEnv(this.renderer, m));
+      this.clouds.update(true);
+      this.street ||= new StreetEnv(this.renderer, m);
+      const env = this.envCache[m.id] = this.street.update(this.skyMat.uniforms);
       setCarLook(env, true);
       for (const mt of this.tMats) { mt.envMap = env; mt.needsUpdate = true; }
     } else setCarLook(null, false);
@@ -471,7 +440,7 @@ export class World {
   }
 
   /** Thicker fog (fog weather, snow). mult < 1 pulls the fog in. */
-  setFog(mult) { const f = this.map.fog; this.scene.fog.near = f[0] * mult; this.scene.fog.far = f[1] * mult; }
+  setFog(mult) { const f = this.map.fog; this.scene.fog.near = f[0] * mult; this.scene.fog.far = f[1] * mult; this.haze = 1 / (mult * mult); }
 
   // ---------- traffic ----------
 
@@ -585,14 +554,24 @@ export class World {
     this.scene.fog.color.copy(from.fog).lerp(to.fog, t);
     this.scene.background.copy(this.scene.fog.color);
 
-    this.hemi.color.setRGB(lerp(0.45, 0.78, day), lerp(0.52, 0.85, day), lerp(0.83, 1, day));
-    this.hemi.intensity = this.map.hemi[2] * (0.56 + day * 0.39 - night * 0.19);
-    this.dirLight.color.setRGB(lerp(1, 0.49, night), lerp(0.63 + day * 0.26, 0.64, night), lerp(0.43 + day * 0.38, 1, night));
-    this.lightDirection.copy(u.uSunDir.value).multiplyScalar(1 - night * 2);
-    this.lightDirection.y = Math.max(0.12, Math.abs(elevation));
-    this.lightDirection.normalize();
-    this.dirLight.shadow.intensity = day * 0.8;
-    this.dirLight.intensity = 0.12 + day * 0.84 + night * 0.16;
+    // Three sources: the sun or the moon, the sky above, and what the ground throws back up.
+    const dusk = smooth(-0.16, 0.03, elevation) * (1 - smooth(0.10, 0.44, elevation)), wet = this.wet || 0, up = sunlight(elevation) * (1 - 0.8 * wet), S = this.dirLight;
+    this.clouds.dusk.value = dusk * (1 - 0.7 * wet); this.clouds.cover.value = lerp(0.50, 1, wet);
+    this.hemi.color.setRGB(lerp(lerp(0.62, 0.70, dusk), 0.62, day), lerp(lerp(0.70, 0.60, dusk), 0.79, day), lerp(1.12, 1.02, day));
+    this.hemi.groundColor.setRGB(lerp(0.30, 0.62, day), lerp(0.24, 0.55, day), lerp(0.40, 0.47, day));
+    this.hemi.intensity = lerp(lerp(0.42, 1.02, dusk), 1.62, day);
+    this.lightDirection.copy(u.uSunDir.value).multiplyScalar(elevation < -0.02 ? -1 : 1);
+    this.lightDirection.y = Math.max(0.10, Math.abs(elevation)); this.lightDirection.normalize();
+    const rise = smooth(0.02, 0.55, elevation), moon = smooth(-0.08, -0.30, elevation);
+    if (elevation > -0.02) { S.color.setRGB(1, lerp(0.50, 0.92, rise), lerp(0.20, 0.79, rise)); S.intensity = up * lerp(2.9, 3.9, rise); }
+    else { S.color.setRGB(0.50, 0.66, 1); S.intensity = moon * 0.42; }
+    light.uSunW.value.copy(this.lightDirection);
+    light.uSide.value.set(1.0, 0.44, 0.30).multiplyScalar(dusk * 0.95 * (1 - wet)).addScaledVector(DAY_SIDE, day * 0.34);
+    light.uAirSun.value.copy(u.uSunCol.value).multiplyScalar(u.uSun.value * lerp(0.95, 0.62, day) * (1 - wet));
+    light.uAir.value.x = 0.00042 * (this.haze || 1) * (1 + 1.4 * wet);
+    light.uHour.value.set(day, dusk, 1 - smooth(-0.02, 0.22, elevation), u.uT.value % 3600);
+    light.uFilm.value.set(lerp(lerp(1.22, 1.06, dusk), 0.94, day), 1.05, dusk * 0.10, 0.012);
+    this.scene.fog.color.setRGB(...['x', 'y', 'z'].map((k) => u.uMid.value[k] * 0.35 + u.uGlow.value[k] * 0.65));
     this.lampStrength = lerp(1, 0.12, day);
     this.pools.m.material.opacity = this.lampStrength;
     this.halos.m.material.opacity = this.lampStrength;
@@ -604,11 +583,6 @@ export class World {
     this.sceneTime = cycleSeconds ?? time; // online everyone shares it, so the same jet lands for all
     if (!this.road) return;
     this.updateLighting(cycleSeconds);
-    // Follow the road with a small shadow camera, centered just ahead of the car.
-    if (this.dirLight.castShadow) {
-      const p = this.road.center(s + 20, this._v);
-      this.dirLight.target.position.set(p.x, p.y, p.z);
-    }
     this.dirLight.position.copy(this.dirLight.target.position).addScaledVector(this.lightDirection, 120);
     if (!this.lamps.length) return;
     const p = this._v, m = this.map, road = this.road, k0 = Math.round(s / LAMP_GAP) - Math.floor((this.lamps.length - 1) / 2);
@@ -620,6 +594,17 @@ export class World {
       lamp.intensity = m.lamps.power * this.lampStrength;
       lamp.color.setHex(side < 0 ? 0x56dcff : m.lamps.color);
     }
+  }
+
+  /** Everything light needs before the picture is drawn: clouds, reflections of the hour, shadows. */
+  light(cam) {
+    const u = this.skyMat.uniforms, a = u.uSunDir.value, now = u.uT.value, jump = !this._lit || this._lit.dot(a) < 0.985;
+    (this._lit ||= new THREE.Vector3()).copy(a);
+    this.clouds.wind.value = 400 + now * 9;
+    this.clouds.update(jump);
+    if (this.street && (jump || now - (this._env ?? -9) > 4 || now < this._env)) { this._env = now; this.street.update(u); }
+    sortScene(this.scene);
+    if (this.sunlight) this.sunlight.update(cam.position, cam.getWorldDirection(this._ahead ||= new THREE.Vector3()), this.lightDirection, this.dirLight.intensity > 0.02 ? 1 : 0);
   }
 
   /** Keep sky and far scenery centred on the camera. */
@@ -651,49 +636,48 @@ function trapTexture() {
   return t;
 }
 
-/** A small scene in the map's colours rendered once into a reflection map for car paint and glass. */
-function buildEnv(renderer, m) {
-  const s = new THREE.Scene();
-  const sk = m.sky.twilight;
-  const col = (a) => new THREE.Vector3(...a);
-  s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: { uTop: { value: col(sk.top) }, uMid: { value: col(sk.mid) }, uGlow: { value: col(sk.glow) }, uGround: { value: col([0.028, 0.018, 0.05]) } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `varying vec3 vP; uniform vec3 uTop, uMid, uGlow, uGround; void main(){
-      float y = vP.y;
-      vec3 c = mix(uMid, uTop, smoothstep(0.0, 0.6, y));
-      c = mix(c, uGlow * 1.3, smoothstep(0.2, 0.0, y) * smoothstep(-0.12, 0.0, y));
-      c = mix(c, uGround, smoothstep(0.0, -0.15, y));
-      gl_FragColor = vec4(c, 1.0); }`,
-  })));
-  if (m.lamps) { // street lights overhead, stretched into strips so they reflect as streaks rather than dots
-    const lamp = new THREE.MeshBasicMaterial({ color: m.lamps.tint ? new THREE.Color(2.6 * m.lamps.tint[0], 2.6 * m.lamps.tint[1], 2.6 * m.lamps.tint[2]) : new THREE.Color(2.6, 1.9, 1.15) });
-    for (const x of m.lamps.both ? [-7, 7] : [7]) { const mm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 90), lamp); mm.position.set(x, 11, 0); s.add(mm); }
-  }
-  { // neon along the street: lines of pink, cyan and violet low round the horizon
-    const cols = [new THREE.Color(2.4, 0.4, 1.4), new THREE.Color(0.3, 1.9, 2.3), new THREE.Color(1.5, 0.7, 2.4), new THREE.Color(2.3, 1.7, 0.5)];
-    const r = rng(11);
+/** What paint and glass mirror on settings that do not trace rays: the real sky, over a street of dark fronts and neon. */
+class StreetEnv {
+  constructor(renderer, m) {
+    this.pm = new THREE.PMREMGenerator(renderer); this.r = renderer;
+    const s = (this.scene = new THREE.Scene()), r = rng(11);
+    const dome = new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: { uGround: (this.ground = { value: new THREE.Vector3() }) },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `varying vec3 vP; uniform vec3 uGround; ${SKY_AT} void main(){ vec3 d = normalize(vP); gl_FragColor = vec4(mix(uGround, skyAt(d, 0.0), smoothstep(-0.03, 0.01, d.y)), 1.0); }`,
+    });
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), dome));
+    this.neon = []; this.walls = [];
+    const glow = (geo, col, x, y, z) => { const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), mm = new THREE.Mesh(geo, mat); mm.position.set(x, y, z); s.add(mm); this.neon.push([mat, col]); return mm; };
+    const lamp = m.lamps.tint ? [2.6 * m.lamps.tint[0], 2.6 * m.lamps.tint[1], 2.6 * m.lamps.tint[2]] : [2.6, 1.9, 1.15];
+    for (const x of [-7, 7]) glow(new THREE.BoxGeometry(0.5, 0.15, 90), lamp, x, 11, 0); // lamps overhead, stretched so they reflect as streaks
+    const cols = [[2.4, 0.4, 1.4], [0.3, 1.9, 2.3], [1.5, 0.7, 2.4], [2.3, 1.7, 0.5]];
     for (let i = 0; i < 46; i++) {
       const a = r() * Math.PI * 2, d = 36 + r() * 9, h = r() * 7, wide = r() < 0.6;
-      const mm = new THREE.Mesh(new THREE.PlaneGeometry(wide ? 3 + r() * 7 : 0.35, wide ? 0.3 : 2 + r() * 5), new THREE.MeshBasicMaterial({ color: cols[i % 4], side: THREE.DoubleSide }));
-      mm.position.set(Math.cos(a) * d, h, Math.sin(a) * d); mm.lookAt(0, h, 0); s.add(mm);
+      glow(new THREE.PlaneGeometry(wide ? 3 + r() * 7 : 0.35, wide ? 0.3 : 2 + r() * 5), cols[i % 4], Math.cos(a) * d, h, Math.sin(a) * d).lookAt(0, h, 0);
+    }
+    for (const side of [-1, 1]) for (let i = -4; i <= 4; i++) { // fronts with gaps between them
+      const h = 5 + r() * 9, mat = new THREE.MeshBasicMaterial(), w = new THREE.Mesh(new THREE.BoxGeometry(1, h, 5 + r() * 3), mat);
+      w.position.set(side * (21 + r() * 5), h / 2 - 1, i * 9.5); s.add(w); this.walls.push([mat, 0.5 + r() * 0.5, side]);
+      if (r() < 0.6) glow(new THREE.BoxGeometry(0.2, 0.5, 5), cols[(r() * 4) | 0], w.position.x - side * 0.7, h - 2, w.position.z);
     }
   }
-  // Softboxes and gaps between buildings break up the reflection along curved fenders.
-  for (const side of [-1,1]) for (let i=-2;i<=2;i++) {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(1,12,7.6),new THREE.MeshBasicMaterial({color:0x161634}));
-    panel.position.set(side*16,4,i*10); s.add(panel);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.2,1,7.8),new THREE.MeshBasicMaterial({
-      color:side<0 ? new THREE.Color(0.38,2.4,2.5) : new THREE.Color(2.7,0.55,1.3)
-    }));
-    strip.position.set(side*15,8.7,i*10); s.add(strip);
+  /** Draw it again for this hour. The texture stays the same object, so materials never notice. */
+  update(u) {
+    const night = u.uNight.value, day = Math.max(0, Math.min(1, u.uSunDir.value.y * 2.6)), dark = Math.max(night, 1 - day);
+    this.ground.value.copy(u.uMid.value).multiplyScalar(0.30).addScalar(0.02);
+    for (const [mat, c] of this.neon) mat.color.setRGB(...c).multiplyScalar(0.05 + 0.95 * dark);
+    for (const [mat, k] of this.walls) mat.color.setRGB(u.uMid.value.x + 0.10, u.uMid.value.y + 0.06, u.uMid.value.z).multiplyScalar(k * (0.35 + 0.6 * day));
+    const tone = this.r.toneMapping; this.r.toneMapping = THREE.NoToneMapping;
+    const next = this.pm.fromScene(this.scene, 0.012);
+    if (!this.rt) this.rt = next;
+    else {
+      this.copy ||= new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor = textureLod(t, v, 0.0); }' }));
+      this.copy.material.uniforms.t.value = next.texture;
+      const was = this.r.getRenderTarget(); this.rt.viewport.set(0, 0, this.rt.width, this.rt.height); this.rt.scissorTest = false;
+      this.r.setRenderTarget(this.rt); this.copy.render(this.r); this.r.setRenderTarget(was); next.dispose();
+    }
+    this.r.toneMapping = tone;
+    return this.rt.texture;
   }
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.34, 0.38, 0.49), side: THREE.DoubleSide }));
-  panel.position.y = 30; panel.rotation.x = Math.PI / 2; s.add(panel);
-  const pm = new THREE.PMREMGenerator(renderer);
-  const env = pm.fromScene(s, 0.02).texture;
-  pm.dispose();
-  s.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
-  return env;
 }

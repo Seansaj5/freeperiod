@@ -5,46 +5,46 @@ import { CHUNK } from '../city.js';
 import { coastAt } from '../land.js';
 import { hash } from '../util.js';
 
-const GLASS = [0xffffff, 0xa9d2ff, 0xffcdb0, 0xaeeedd, 0xd6c0ff, 0xffe3a6, 0xa6cbe8, 0xffc0cf];
-const PASTEL = [0xffc4bc, 0xaee4da, 0xfbe6b4, 0xc4cff4, 0xf8f3ea, 0xf6b49c, 0xe2c6ec, 0xd4e6bc];
-const SHEDS = [0xf3e4d4, 0xe9b9a4, 0xa8d0cc, 0xf0d28c, 0xc8c4e0, 0xe8e6e2, 0xf2a7a7];
+const GLASS = [0xffffff, 0xdfe9f2, 0xf4e6da, 0xe2efe8, 0xece6f0, 0xf5ecd8, 0xd9e4ec, 0xf0e2e0];
+const PASTEL = [0xf6dcd4, 0xd8ebe4, 0xf6ead0, 0xdde3f0, 0xf8f3ea, 0xf0d2c2, 0xe9dcea, 0xe4ecd6];
+const SHEDS = [0xf3e4d4, 0xd9a58f, 0xa9c4bf, 0xe0c48e, 0xc2c0d2, 0xe8e6e2, 0xd99c94];
 
 // What lines each road. s: from station. set: metres from kerb to front door. gap: between neighbours. sy: how much taller or shorter.
 const ROWS = {
   left: [
     { s: 0, set: 13, gap: 5, sy: [0.8, 1.1], use: ['marina', 'brise', 'wedge', 'terrace', 'drum', 'bank'] },
-    { s: 420, set: 18, gap: 4, sy: [0.95, 1.3], use: ['needle', 'prisma', 'twist', 'pyramid', 'fins', 'wedge', 'exo', 'brise', 'twin'] },
-    { s: 1560, set: 13, gap: 6, sy: [0.75, 1.1], use: ['wedge', 'twin', 'bank', 'drum', 'deco', 'fins'] },
-    { s: 1990, set: 13, gap: 6, sy: [0.6, 0.95], use: ['gallery', 'marina', 'deco', 'twin', 'loft', 'terrace', 'gallery', 'deco'] },
-    { s: 2560, set: 13, gap: 7, sy: [0.6, 0.8], use: ['deco', 'loft', 'gallery', 'terrace', 'garage', 'loft'] },
+    { s: 420, set: 18, gap: 4, sy: [0.95, 1.2], use: ['needle', 'bands', 'twist', 'pyramid', 'fins', 'site', 'exo', 'theatre', 'twin', 'prisma', 'wedge', 'brise'] },
+    { s: 1560, set: 13, gap: 6, sy: [0.75, 1.1], use: ['wedge', 'rowa', 'twin', 'bank', 'theatre', 'drum', 'deco', 'bands'] },
+    { s: 1990, set: 13, gap: 6, sy: [0.6, 0.95], use: ['gallery', 'marina', 'rowb', 'twin', 'loft', 'terrace', 'rowa', 'deco'] },
+    { s: 2560, set: 13, gap: 6, sy: [0.6, 0.8], use: ['deco', 'rowa', 'loft', 'gallery', 'terrace', 'garage', 'rowb', 'loft'] },
     { s: 2960, set: 11, gap: 9, sy: [0.9, 1.1], use: ['shed', 'depot', 'brewery', 'vault', 'depot', 'shed', 'loft', 'vault'] },
     { s: 4080, set: 11, gap: 14, sy: [0.9, 1], use: ['shed', 'depot', 'vault'] },
     { s: 4240, none: true },
-    { s: 7010, set: 13, gap: 6, sy: [0.8, 1.15], use: ['pyramid', 'bank', 'skycourt', 'fins', 'garage', 'exo', 'prisma', 'marina', 'brise', 'wedge', 'drum'] },
-    { s: 8300, set: 13, gap: 6, sy: [0.8, 1.2], use: ['skycourt', 'twist', 'bank', 'marina', 'needle', 'terrace', 'fins', 'twin'] },
+    { s: 7010, set: 13, gap: 6, sy: [0.8, 1.1], use: ['pyramid', 'bank', 'skycourt', 'fins', 'garage', 'exo', 'bands', 'marina', 'site', 'brise', 'rowa', 'wedge', 'prisma', 'drum'] },
+    { s: 8300, set: 13, gap: 6, sy: [0.8, 1.15], use: ['skycourt', 'twist', 'bank', 'marina', 'needle', 'terrace', 'fins', 'twin'] },
   ],
   right: [
     { s: 0, none: true },
     { s: 1330, set: 14, gap: 12, sy: [0.8, 1.1], use: ['exo', 'marina', 'twist', 'drum'] },
     { s: 1610, none: true },
     { s: 2150, set: 13, gap: 16, sy: [0.7, 1.05], use: ['marina', 'drum', 'terrace', 'twist', 'twin', 'exo'] },
-    { s: 2620, set: 13, gap: 8, sy: [0.6, 0.8], use: ['deco', 'loft', 'garage', 'gallery'] },
+    { s: 2620, set: 13, gap: 8, sy: [0.6, 0.8], use: ['rowb', 'deco', 'loft', 'garage', 'gallery', 'rowa'] },
     { s: 2960, set: 11, gap: 10, sy: [0.9, 1.1], use: ['depot', 'vault', 'shed', 'loft', 'shed', 'brewery', 'depot'] },
     { s: 4080, none: true },
-    { s: 7010, set: 13, gap: 9, sy: [0.75, 1.1], use: ['marina', 'skycourt', 'terrace', 'bank', 'twin', 'drum', 'deco', 'exo'] },
-    { s: 8360, set: 13, gap: 12, sy: [0.75, 1.15], use: ['marina', 'exo', 'terrace', 'drum', 'twin', 'twist'] },
+    { s: 7010, set: 13, gap: 9, sy: [0.75, 1.1], use: ['marina', 'skycourt', 'terrace', 'bank', 'twin', 'bands', 'drum', 'rowb', 'deco', 'exo'] },
+    { s: 8360, set: 13, gap: 12, sy: [0.75, 1.1], use: ['marina', 'exo', 'terrace', 'drum', 'twin', 'twist'] },
     { s: 8900, none: true },
   ],
 };
-/** half width along the road, half depth, metres from the model's origin to its front edge. */
+/** half width along the road, half depth, and where the front wall is in front of the middle (a paved forecourt may reach further), and how far out from the middle things stand in front. */
 export const SIZE = {
-  marina: [22, 20], twist: [20, 20], exo: [21, 19], fins: [22, 20], prisma: [22, 21], terrace: [23, 20], skycourt: [25, 17], pyramid: [22, 20], drum: [21, 20], needle: [20, 20], brise: [24, 18], wedge: [21, 20], twin: [24, 19],
-  deco: [16, 14], garage: [21, 15], bank: [18, 14], loft: [17, 13], gallery: [18, 15], shed: [20, 13], vault: [14, 13], depot: [23, 13], brewery: [20, 13],
+  marina: [22, 19, 19], twist: [21, 20, 20], exo: [21, 19, 19], fins: [21, 19, 19], prisma: [22, 21, 21], terrace: [23, 19, 19], skycourt: [25, 16.5, 16], pyramid: [22, 20, 20], drum: [21, 20.2, 20], needle: [20, 20, 20], brise: [24, 18, 14], wedge: [21, 20, 20], twin: [24, 19, 19], bands: [22, 20, 20], site: [22, 20, 20],
+  deco: [17.4, 18.5, 12.5, 15.2], garage: [21.6, 17.5, 12, 13.2], bank: [20, 18, 13.6, 16.2], loft: [17.6, 17, 9, 10.2], gallery: [20, 17, 8, 14.2], rowa: [22, 16, 6, 7.2], rowb: [22, 16, 6, 7.2], theatre: [17, 18, 12, 13], shed: [20.6, 16.5, 11, 12.2], vault: [14, 17, 11.5, 13.2], depot: [22.6, 16.5, 10, 11.2], brewery: [21, 17, 14.5, 15.2],
 };
 const MINE = new Set(['downtown', 'dolphin', 'flagler', 'macarthur']);
-const TALL = ['marina', 'twist', 'exo', 'fins', 'prisma', 'terrace', 'skycourt', 'pyramid', 'drum', 'needle', 'brise', 'wedge', 'twin'];
+export const TALL = ['marina', 'twist', 'exo', 'fins', 'prisma', 'terrace', 'skycourt', 'pyramid', 'drum', 'needle', 'brise', 'wedge', 'twin', 'bands', 'site'];
 // which of them stand where: the bay, the banks and the flats by the water each have their own look
-const CORE = ['exo', 'fins', 'prisma', 'pyramid', 'needle', 'wedge', 'twist'], BANKS = ['fins', 'pyramid', 'skycourt', 'wedge', 'brise', 'exo'], BAY = ['marina', 'twin', 'terrace', 'drum', 'twist'];
+const CORE = ['exo', 'fins', 'prisma', 'pyramid', 'needle', 'wedge', 'twist'], BANKS = ['fins', 'pyramid', 'bands', 'wedge', 'brise', 'exo'], BAY = ['marina', 'twin', 'terrace', 'drum', 'twist'];
 const rowAt = (list, s) => { let k = list[0]; for (const r of list) if (s >= r.s) k = r; return k; };
 
 /** Calls put(name, x, y, z, ry, sx, sy, sz, color, info) for every building. keep: circles [x, z, r] already spoken for by landmarks. */
@@ -58,7 +58,7 @@ export function layout(city, put, keep) {
     for (let s = 12; s < road.len - 12;) {
       const row = rowAt(list, s); if (row.none) { s += 20; continue; }
       const h = hash(701, Math.round(s), side), use = row.use; let name = use[(n + (h < 0.25 ? 1 : 0)) % use.length]; if (name === last) name = use[(n + 2) % use.length];
-      let [w, d] = SIZE[name]; const mid = s + w, c = chunk(mid), out = row.set + d;
+      let [w, d, front] = SIZE[name]; const mid = s + w, c = chunk(mid), out = row.set + front;
       const fits = (q) => { c.spot(mid + q * w * 0.55, side, out, p); return coastAt(p.x, p.z) > d + 4 && city.clear(p.x, p.z, d * 0.9 + 3) && !foreign(p.x, p.z, out + d); };
       if (!road.isDeck(mid) && fits(-1) && fits(1)) {
         c.spot(mid, side, out, p); const r = Math.max(w, d) * 0.96;
@@ -79,7 +79,7 @@ export function layout(city, put, keep) {
     const x = i * G - 40, z = j * G + 20, e = -x; if (coastAt(x, z) < 52) continue;
     let room = 1e9, own = 0, far = 1e9; for (let k = 0; k < near.length; k += 5) { const d = Math.hypot(near[k] - x, near[k + 1] - z) - near[k + 2]; if (d < room) { room = d; own = near[k + 3]; } if (near[k + 4] && d < far) far = d; }
     if (room < (own ? 46 : 130) || clash(x, z, 40)) continue;
-    const h = hash(711, i, j), t = hash(712, i, j), q = hash(713, i, j), turn = Math.floor(hash(714, i, j) * 4) * (Math.PI / 2);
+    const homes = x > 640 && z > -1250 && z < 1520; const h = hash(711, i, j), t = hash(712, i, j), q = hash(713, i, j), turn = Math.floor(hash(714, i, j) * 4) * (Math.PI / 2);
     const core = Math.exp(-((e - 560) ** 2 + (z - 120) ** 2) / 2.2e5) * 1.15, banks = Math.exp(-((e - 150) ** 2 / 3.4e5 + (z + 1190) ** 2 / 0.9e5)) * 1.1, bay = Math.exp(-((e - 700) ** 2 / 0.6e5 + (z - 900) ** 2 / 2.4e5)) * 0.8, k = Math.max(core, banks, bay);
     if (far > 500 && k < 0.5) continue; // nobody can see it
     const tint = PASTEL[Math.floor(q * PASTEL.length)];
@@ -88,7 +88,7 @@ export function layout(city, put, keep) {
       put(name, x, 3.1, z, turn, 0.95, (0.62 + 0.62 * k) * (0.86 + t * 0.3), 0.95, GLASS[Math.floor(t * GLASS.length)], { deep: true });
     } else if (k > 0.3) put('high0', x, 3.05, z, turn, 1, 0.8 + t * 0.5, 1, tint, {});
     else if (k > 0.12 || far < 130 && t < 0.18) put(h < 0.5 ? 'mid0' : 'mid1', x, 3.05, z, turn, 1, 0.8 + t * 0.4, 1, tint, {});
-    else put(['low0', 'low1', 'low2'][Math.floor(h * 3)], x, 3.05, z, turn, 1, 0.85 + t * 0.4, 1, tint, {});
+    else put(homes ? ['homes0', 'homes1', 'homes0', 'low0', 'mid0'][Math.floor(h * 5)] : ['low0', 'low1', 'homes1', 'low0'][Math.floor(h * 4)], x, 3.05, z, turn, 1, homes ? 1 : 0.9 + t * 0.25, 1, tint, {});
   }
   return taken;
 }
@@ -114,7 +114,7 @@ export function sights(city, put) {
   for (let s = 1830; s < 2400; s += 31) for (const side of [-1, 1]) for (let out = 24; out < 124; out += 31) {
     const h = hash(741, s, out * side); road.toWorld(s, side * (road.wallAt(s, side) + out), p);
     if (h < 0.16 || coastAt(p.x, p.z) < 24 || !city.clear(p.x, p.z, 16) || SIGHTS.some(([n, id, at, sd, o]) => id === 'macarthur' && sd === side && Math.abs(at - s) < (n === 'crane' ? 12 : n === 'terminal' ? 62 : 48) && Math.abs(o - out) < (n === 'crane' ? 34 : 38))) continue;
-    put('stack' + Math.floor(h * 47) % 2, p.x, 3.05, p.z, p.h + (h < 0.5 ? 0 : Math.PI), 1, 1, 1, 0xffffff, {});
+    put(h > 0.88 ? 'straddle' : 'stack' + Math.floor(h * 47) % 2, p.x, 3.05, p.z, p.h + (h < 0.5 ? 0 : Math.PI), 1, 1, 1, 0xffffff, {});
   }
   return keep;
 }

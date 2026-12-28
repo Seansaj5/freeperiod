@@ -1,9 +1,29 @@
 // Everything beside the roads. Shared street props live here; each district's own buildings and models come from its kit.
 import * as THREE from 'three';
-import { library, loaded, propMaterial } from './prop-library.js';
+import { has, model, want } from './assets.js';
+import { surfaceMaterial } from './surface.js';
 import { Pool, mergeGeos, radialTexture } from './gfx.js';
-import { benchGeometry, farPalmGeometry, palmGeometry, planterGeometry } from './props.js';
+import { benchGeometry } from './props.js';
 import { KITS, kitFor } from './kits/index.js';
+import { hash } from './util.js';
+
+/**
+ * The palms every district shares, placed as if they were one model about 10 m tall at scale 1. What grows depends on the spot, so it is
+ * the same on every drive: coconuts and royals in stretches of one kind, cabbage palms where a small one is asked for, and the very tall
+ * thin ones between the towers.
+ */
+class Palms {
+  constructor(sc, mat) {
+    const box = (h, r, w) => mergeGeos([new THREE.BoxGeometry(r, h, r).translate(0, h / 2, 0), new THREE.BoxGeometry(w, w * 0.35, w).translate(0, h, 0)], [0x9a8f80, 0x4d7a2a]);
+    const kind = (name, scale, near, h, r, w) => { const pool = sc.pool(box(h, r, w), mat, 60, false, 760); sc.dress(pool, 'plants', name, near, 115); return [pool, scale]; };
+    this.coconut = kind('coconut', 0.98, 30, 8.2, 0.3, 5); this.royal = kind('royal', 0.82, 32, 11, 0.4, 5); this.sabal = kind('sabal', 1.24, 30, 6.4, 0.35, 3); this.fan = kind('fan_palm', 0.66, 36, 14.6, 0.3, 2.6);
+  }
+  add(slot, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0) {
+    const own = hash(Math.round(x), Math.round(z), 3), here = own < 0.8 ? hash(Math.floor(x / 70), Math.floor(z / 70), 4) : hash(Math.round(z), Math.round(x), 5);
+    const [pool, k] = sy > 1.3 ? (here < 0.55 ? this.fan : this.royal) : sy < 0.74 ? this.sabal : here < 0.62 ? this.coconut : this.royal;
+    pool.add(slot, x, y, z, ry, sx * k, sy * k, sz * k, rx);
+  }
+}
 
 export class Scenery {
   constructor(world) {
@@ -13,10 +33,7 @@ export class Scenery {
     world.scene.add(this.group);
     this.pools = []; this.mats = []; this.texs = [];
     this.kits = new Map(); // class -> instance, built the first time a district needs it
-    this.library = library; // Blender models by name, once `loaded`
-    this.surface = this.mat(propMaterial(world.skyMat.uniforms)); // the material they use
     this.buildShared();
-    loaded.then((ok) => { if (ok && !this.disposed) { this.ready = true; this.upgrade(); } });
   }
 
   get city() { return this.w.city; }
@@ -28,9 +45,18 @@ export class Scenery {
   tex(t) { t.colorSpace = THREE.SRGBColorSpace; this.texs.push(t); return t; }
   /** A light: vertex colours that glow through the bloom on better settings. */
   glow(k = 1.9) { return this.mat(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(this.hi ? k : 1), side: THREE.DoubleSide })); }
-  /** Swap in the detailed Blender model `name` near the camera, once it has loaded. */
-  detail(pool, name, distance) { const go = () => { if (!this.disposed && this.library.get(name)) { pool.detail(this.library.get(name), this.surface, distance * this.graphics.sceneryScale); } }; if (this.ready) go(); else (this.later ||= []).push(go); }
-  upgrade() { for (const go of this.later || []) go(); this.later = null; }
+  /** Dress a pool in a Blender model once its file is here. near: metres up to which the finest version is used. */
+  dress(pool, file, name, near = 60, far = 220) {
+    want(file).then((ok) => {
+      if (!ok || this.disposed || !has(file, name)) return;
+      const g = [2, 1, 0].map((l) => model(file, name, l)), k = this.graphics.sceneryScale;
+      pool.dress(g[0].userData.both ? this.leaf : this.skin, this.hi ? g : [g[1], g[1], g[2]], near * k, far * k);
+    });
+  }
+  /** The materials for models and for code-built meshes that use the kinds in surface.js. */
+  get skin() { return (this._skin ||= this.mat(surfaceMaterial(this.look))); }
+  get leaf() { return (this._leaf ||= this.mat(surfaceMaterial(this.look, { side: THREE.DoubleSide }))); }
+  get look() { return (this._look ||= { hi: this.hi, env: this.w.envCache[this.w.mapId] || null, grain: this.w.grain }); }
   /** Soft contact shadow on the ground: half width w across the road, half length l along it. */
   contact(c, s, side, out, w, l) {
     const S = (c.shadows ||= { pos: [], uv: [], idx: [] }), n = S.pos.length / 3, p = {};
@@ -40,14 +66,12 @@ export class Scenery {
 
   buildShared() {
     const street = (this.streetMat = this.mat(new THREE.MeshLambertMaterial({ vertexColors: true })));
-    this.palms = this.pool(palmGeometry(), this.mat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), 60, false, 760);
-    this.palms.thin(farPalmGeometry(), this.palms.m.material, 210 * this.near);
-    this.palms.m.castShadow = this.w.dirLight.castShadow;
-    this.beds = this.pool(planterGeometry(), street, 18, false, 420);
-    this.seats = this.pool(benchGeometry(), street, 8, false, 300);
+    this.palms = new Palms(this, street);
+    this.beds = this.pool(new THREE.BoxGeometry(2, 0.3, 0.8).translate(0, 0.15, 0), this.mat(new THREE.MeshLambertMaterial({ color: 0x4c7a38 })), 18, true, 260); this.dress(this.beds, 'plants', 'flowerbed', 32, 90); // 2 m along x, tint = flowers
+    this.seats = this.pool(benchGeometry().rotateY(-Math.PI / 2), street, 8, false, 300); this.dress(this.seats, 'street', 'bench', 26, 80); // looks along +z
     this.bollards = this.pool(mergeGeos([new THREE.CylinderGeometry(0.104, 0.14, 0.84, 8).translate(0, 0.36, 0), new THREE.CylinderGeometry(0.115, 0.115, 0.17, 8).translate(0, 0.69, 0)], [0x272337, 0xffc583]), this.mat(new THREE.MeshBasicMaterial({ vertexColors: true })), 28, false, 220);
     this.contacts = this.mat(new THREE.MeshBasicMaterial({ map: this.tex(radialTexture('rgba(14,9,32,0.81)')), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-    this.detail(this.palms, 'Palm', this.hi ? 133 : 70); this.detail(this.beds, 'Planter', 63); this.detail(this.seats, 'Bench', 58); this.detail(this.bollards, 'Bollard', 48); this.detail(this.w.poles, 'Lamp', 110);
+    this.dress(this.bollards, 'street', 'bollard', 26, 70); this.dress(this.w.poles, 'street', 'lamp_road', 40, 150);
   }
 
   // ---- for the world

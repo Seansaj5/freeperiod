@@ -1,35 +1,39 @@
-// Miami Beach: Ocean Drive (hotels and the sand), South Pointe (park, pier and condo towers), Sunset Harbour (the marina) and
+// Miami Beach: Ocean Drive (hotels, the park and the sand), South Pointe (park, pier and condo towers), Sunset Harbour (the marina) and
 // Collins Avenue (the resorts). The front row is laid out along the road; everything behind it stands on the island's own street
 // grid in world space, so blocks line up from every side and never overlap. All of it is planned once, then built chunk by chunk.
+// What stands there are models (art/city_beach.py and the shared street and plants files). Paving and lawns are laid here; the sand
+// and the sea are the world's own.
 import * as THREE from 'three';
-import { GLOSS, LAMP, Mason, NAMES, NEON, PAINT, W, WATER, WIDE_ASPECT, WIDES, beachMaterial, coarse, ring, word } from './beach-build.js';
-import { NEONS, PAL, SHIRTS, awning, church, cinema, collins, condo, deco, flats, gateSign, hedge, lights, parking, resort, shops, villa, waterTower } from './beach-hotels.js';
-import { propPools } from './beach-props.js';
+import { GLOW, Lay, PLAIN, Town, beachSkin, lit } from './beach-build.js';
+import { HOTELS, HULLS, OCHRES, PARASOLS, SHIRTS, SIZES, TINTS, WHITES, row } from './beach-hotels.js';
+import { Stage } from './beach-props.js';
 import { Sea } from './beach-sea.js';
+import { S as KIND } from '../surface.js';
+import { Chunk } from '../chunk.js';
 import { coastAt } from '../land.js';
-import { hash, rng } from '../util.js';
+import { rng } from '../util.js';
 
-const SAND = 0xf3dfbb, WALK = 0xe9c4bb, WALK2 = 0xf4dcd0, LAWN = 0x5da84f, LAWN2 = 0x6cb65a, TAR = 0x4a4851, LANE = 0x6a6268, WHITE = 0xffffff, WOOD = 0xb98a5e, CORAL = 0xffe9d2, WARM = 0xffb066, DARK = 0x2b3044;
+const { ASPHALT, BARK, CONCRETE, DECK, GRASS, METAL, PAINT, RUBBER, SAND, STONE } = KIND;
+const LAWN = 0x5c7340, TAR = 0x55565a, WALK = 0xc9beb0, TERRAZZO = 0xdcb9a8, PROM = 0xdfc3ae, CORAL = 0xe0cfae, KERB = 0xc6c0b4, LINE = 0xf2efe6, WOOD = 0xb08a62, DRIVE = 0xc9a792, TRACK = 0xc9b797;
 const FRONT = { ocean: 11.4, belle: 16, marina: 9, resort: 42 }; // front wall of the first row, metres beyond the kerb
 const DEEP = { ocean: 33, belle: 52, marina: 30, resort: 66 }; // where the first row ends and the street grid begins
+const TREES = ['almond', 'oak', 'poinciana', 'almond'];
+const any = (list, r) => list[(r() * list.length) | 0];
 
 export class Beach {
   static kits = ['ocean', 'belle', 'marina', 'resort'];
 
   constructor(ctx) {
-    this.x = ctx;
-    this.mat = beachMaterial(ctx);
-    const k = ctx.graphics.sceneryScale; coarse(k < 0.7 ? 0.6 : k < 0.9 ? 0.8 : 1);
-    this.M = new Mason(90000); this.F = this.M.twin = new Mason(90000); // the bulk of a chunk, and its fine work: a mesh each
-    this.pools = propPools(ctx, this.mat);
-    this.sea = new Sea(ctx, this.mat);
+    this.x = ctx; this.low = !ctx.hi; this.skin = beachSkin(ctx);
+    this.rich = ctx.graphics.sceneryScale > 1.2; this.town = new Town(ctx, SIZES); this.stage = new Stage(this.town, this.low);
+    this.sea = new Sea(ctx, this.skin);
     this.plan(ctx.city.byId.beach);
   }
 
   // ---------------------------------------------------------------- the site plan
 
   plan(road) {
-    const { city } = road, r = rng(2026), B = [], O = [];
+    const { city } = road, r = rng(2031), B = [], O = [];
     this.road = road; this.sites = Array.from({ length: Math.ceil(road.len / 160) }, () => []);
     for (let s = 0; s < road.len; s += 8) B.push(road.xs[s], road.zs[s], s);
     for (const q of city.roads) if (q !== road) for (let s = 0; s < q.len; s += 8) if (q.xs[s] < -2600 && q.xs[s] > -3900 && q.zs[s] > -2000 && q.zs[s] < 2100) O.push(q.xs[s], q.zs[s], q.Y[s]);
@@ -44,23 +48,22 @@ export class Beach {
   }
   site(s, o) { const x = this.road.station(s); this.sites[Math.min(this.sites.length - 1, Math.floor(x / 160))].push({ s: x, ...o }); }
 
+
   /** Fill the front of one block, from station a to b, with neighbours that never match. */
   block(a, b, r) {
     const kit = this.road.districtAt((a + b) / 2).kit, len = b - a, id = Math.round(a);
-    let last = this.lastStyle ?? 0;
-    if (kit === 'resort') { this.site((a + b) / 2, { type: 'resort', w: Math.min(94, len - 6), seed: id }); return; }
-    if (kit === 'belle') { const n = len > 90 ? 2 : 1, w = len / n; for (let i = 0; i < n; i++) this.site(a + (i + 0.5) * w, { type: 'condo', w: Math.min(34, w - 16), seed: id + i }); return; }
-    const kinds = kit === 'ocean' ? [18, 36] : [16, 28], gap = kit === 'ocean' ? 2.6 : 4;
-    const W0 = []; let left = len;
-    while (left > kinds[0] * 0.9) { let w = kinds[0] + r() * (kinds[1] - kinds[0]); if (left - w - gap < kinds[0]) w = left; W0.push(Math.min(w, kinds[1] + 5)); left -= w + gap; if (W0.length > 8) break; }
-    const sum = W0.reduce((p, q) => p + q + gap, -gap), k = (len - gap * (W0.length - 1)) / (sum - gap * (W0.length - 1));
-    let at = a;
-    for (const w0 of W0) {
-      const w = w0 * k, s = at + w / 2; at += w + gap;
-      if (kit === 'ocean') { let style = (r() * 8) | 0; while (style === last || style === this.before || (style === 7 && w < 27) || (style === 3 && w < 22)) style = (style + 1 + ((r() * 3) | 0)) % 8; this.before = last; last = style; this.site(s, { type: 'deco', w, style, seed: id + Math.round(s) * 7 }); }
-      else this.site(s, { type: r() < 0.5 ? 'shops' : 'villa', w, seed: id + Math.round(s) * 7 });
+    if (kit === 'resort') { this.resorts = ((this.resorts ?? 0) + 1) % 4; this.site((a + b) / 2, { type: 'resort', name: 'resort_' + 'abcd'[this.resorts], w: Math.min(88, len - 6), kx: Math.min(1.05, (len - 6) / 87), seed: id }); return; }
+    if (kit === 'ocean') {
+      let last = -1;
+      for (const q of row(len, r, (this.recent ||= []))) {
+        const old = HOTELS[q.name].old, list = old ? OCHRES : TINTS; let t = (r() * list.length) | 0; if (!old) { if (t === last) t = (t + 3) % list.length; last = t; }
+        this.site(a + q.at, { type: 'hotel', name: q.name, w: q.w, kx: q.kx, tint: list[t], seed: id + Math.round(q.at) * 7 });
+      }
+      return;
     }
-    this.lastStyle = last;
+    if (kit === 'belle') { const n = len > 88 ? 2 : 1, w = len / n; for (let i = 0; i < n; i++) { this.towers = ((this.towers ?? 0) + 1 + ((r() * 2) | 0)) % 4; this.site(a + (i + 0.5) * w, { type: 'condo', name: 'condo_' + 'abcd'[this.towers], w: 36, kx: Math.min(1.05, (w - 4) / 37), tint: any(WHITES, r), seed: id + i }); } return; }
+    const n = Math.max(1, Math.round(len / 26)), w = len / n, list = ['shops_a', 'villa_a', 'shops_b', 'villa_b', 'shops_c', 'villa_c'];
+    for (let i = 0; i < n; i++) { this.turn = ((this.turn ?? 0) + 1 + ((r() * 2) | 0)) % 6; const name = list[this.turn]; this.site(a + (i + 0.5) * w, { type: 'shop', name, w: SIZES[name][0] + 1, tint: any(TINTS, r), seed: id + i * 7 }); }
   }
 
   /** The island's inner blocks: lots of 46 by 48 m on a street grid that follows both shores. */
@@ -95,24 +98,15 @@ export class Beach {
   // ---------------------------------------------------------------- building a chunk
 
   fill(c) {
-    const { M, F } = this;
-    M.begin(c.base.x, c.base.z); F.begin(c.base.x, c.base.z); this.c = c;
-    this.put = (name, x, y, z, ry = 0, k = 1, color = 0xffffff) => {
-      const pool = name === 'palm' ? this.x.palms : this.pools[name];
-      const X = M.ox + M.bx + x * M.ca + z * M.sa, Z = M.oz + M.bz - x * M.sa + z * M.ca;
-      if ((name === 'palm' || name === 'royal') && !this.x.city.clear(X, Z, 3.4 * k, { skip: c.road })) return; // nothing grows through a flyover
-      pool.add(c.slot, X, M.oy + y * M.sc, Z, M.a + ry, k, k, k, 0, color);
-    };
     if (c.road.id !== 'beach') return;
-    this.coast = this.coastline(c);
+    this.c = c; this.lay = new Lay(c); this.town.begin(c); this.coast = this.coastline(c);
     const kit = c.zone.kit, ocean = this.coast[this.coast.length >> 1] > 84;
-    this.right(c, kit); if (ocean) this.sands(c, kit); else this.bay(c, kit);
+    this.right(c, kit); if (ocean) this.sands(c); else this.bay(c, kit);
     this.landmarks(c);
-    for (const lots of [false, true]) for (const q of this.sites[c.i]) if ((q.type === 'lot') === lots) this.build(c, q); // the front row has first call on the shared palms
-    if (M.n) { const m = this.mesh(M); m.castShadow = m.receiveShadow = this.x.w.dirLight.castShadow; c.meshes.push(m); }
-    if (F.n) { const m = this.mesh(F); m.userData.reach = 230; m.visible = false; c.meshes.push(m); }
+    for (const lots of [false, true]) for (const q of this.sites[c.i]) if ((q.type === 'lot' || q.type === 'green') === lots) this.build(c, q); // the front row has first call on the shared palms
+    if (this.lay.size) c.meshes.push(new THREE.Mesh(this.lay.geometry(), this.skin));
+    this.town.finish(c);
   }
-  mesh(M) { const g = M.geometry(), m = new THREE.Mesh(g, this.mat); return m; }
 
   /** Metres beyond the kerb to the water on the left, every 8 m. */
   coastline(c) {
@@ -122,323 +116,330 @@ export class Beach {
   }
   shoreAt(s) { const { c, coast } = this, u = Math.max(0, Math.min(coast.length - 1.001, (s - c.s0) / 8)), i = Math.floor(u); return coast[i] + (coast[i + 1] - coast[i]) * (u - i); }
 
-  /** Lay a strip of ground beside the road between two distances from the kerb (numbers or functions of s). */
-  strip(side, a, b, color, { s0 = this.c.s0, s1 = this.c.s1, lift = 0.09, step = 8, kind = PAINT, alt = 0, every = 1, g = 0, g0 = 0, g1 = 0, ao0 = 1, ao1 = 1, level = null, rise = 0 } = {}) {
-    const { M, c } = this, A = typeof a === 'function' ? a : () => a, B = typeof b === 'function' ? b : () => b, n = Math.max(1, Math.round((s1 - s0) / step)), { bx, bz } = M;
-    M.frame(bx, 0, bz);
-    let p = null, q = null;
-    for (let i = 0; i <= n; i++) {
-      const s = s0 + ((s1 - s0) * i) / n, u = c.spot(s, side, A(s)), v = c.spot(s, side, B(s)); if (level !== null) u.y = v.y = level;
-      if (p) { const col = alt && Math.floor(i / every) % 2 ? alt : color, o = { kind, g, g0, g1, ao0, ao1 }, X = (k) => [k.x - bx, k.y + lift + (k === v || k === q ? rise : 0), k.z - bz]; if (side > 0) M.quad(...X(u), ...X(p), ...X(q), ...X(v), col, o); else M.quad(...X(p), ...X(u), ...X(v), ...X(q), col, o); }
-      p = u; q = v;
-    }
+  /** Does a building w wide and d deep fit, its middle `out` metres beyond the kerb? */
+  fits(s, side, out, w, d) { const r = d / 2, n = Math.max(1, Math.ceil(w / d)); for (let i = 0; i < n; i++) if (!this.c.free(s + ((i + 0.5) / n - 0.5) * (w - Math.min(w, d)), side, out, r)) return false; return true; }
+  /** Set the stage at a spot beside the road, facing it. */
+  stand(s, side, out, turn = 0, y = 0) { const p = this.c.spot(s, side, out); return this.stage.at(p.x, p.y + y, p.z, p.h + (side * Math.PI) / 2 + turn); }
+  /**
+   * The skyline: tall buildings are seen from much farther away than the streets around them are built. Every frame one stretch is
+   * walked through without building it, only to learn which tall ones stand there; then Town keeps them all at their simplest.
+   */
+  survey() {
+    const { town } = this, all = (this.tall ||= []), i = all.length; if (i >= this.sites.length || !town.ready) return;
+    const c = (this.c = new Chunk(this.road, i, -1)); this.lay = new Lay(c); town.begin(c); this.dry = true;
+    this.landmarks(c); for (const q of this.sites[i]) if (q.type !== 'green') this.build(c, q);
+    this.dry = false; all.push(town.now.q[0].filter((q) => (q.name === 'lighthouse' ? 32 : SIZES[q.name]?.[2] || 0) >= (this.low ? 40 : 18)));
+    if (all.length === this.sites.length) town.skyline(all);
   }
-  /** A low wall, hedge or rail that follows the road at out(s): h high, t thick. */
-  curb(side, out, h, t, color, { s0 = this.c.s0, s1 = this.c.s1, step = 8, y = 0, kind = PAINT, g = 0, g0 = 0, level = null, M = this.M } = {}) {
-    const { c } = this, f = typeof out === 'function' ? out : () => out, n = Math.max(1, Math.round((s1 - s0) / step)), { bx, bz } = M; M.frame(bx, 0, bz);
-    let p = null;
-    for (let i = 0; i <= n; i++) {
-      const s = s0 + ((s1 - s0) * i) / n, a = c.spot(s, side, f(s) - t / 2), b = c.spot(s, side, f(s) + t / 2), ya = (level ?? a.y) + y, q = [a.x - bx, ya, a.z - bz, b.x - bx, ya, b.z - bz];
-      if (p) { const o = { kind, g, g0, g1: g0 * 0.6, ao0: 0.84 }, [ax, y0, az, dx, , dz] = side > 0 ? q : p, [ex, y1, ez, fx, , fz] = side > 0 ? p : q; M.quad(ax, y0, az, ex, y1, ez, ex, y1 + h, ez, ax, y0 + h, az, color, o); M.quad(fx, y1, fz, dx, y0, dz, dx, y0 + h, dz, fx, y1 + h, fz, color, o); M.quad(ax, y0 + h, az, ex, y1 + h, ez, fx, y1 + h, fz, dx, y0 + h, dz, color, { kind }); }
-      p = q;
-    }
-  }
-  /** Stand the masons (and put) at a spot beside the road, facing it. */
-  stand(s, side, out, turn = 0, y = 0, scale = 1) { const p = this.c.spot(s, side, out), a = p.h + (side * Math.PI) / 2 + turn; this.M.frame(p.x, p.y + y, p.z, a, scale); this.F.frame(p.x, p.y + y, p.z, a, scale); return p; }
-  fits(s, side, out, w, d) { const r = d / 2, n = Math.max(1, Math.ceil(w / d)); for (let i = 0; i < n; i++) if (!this.c.free(s + ((i + 0.5) / n - 0.5) * (w - Math.min(w, d)) , side, out, r)) return false; return true; }
+  /** A palm of the shared kind, unless it would grow through a flyover. */
+  palm(x, z, k = 1, y = 0) { if (this.dry) return; const t = this.stage, X = t.X(x, z), Z = t.Z(x, z); if (this.x.city.clear(X, Z, 3.4 * k, { skip: this.c.road })) this.x.palms.add(this.c.slot, X, t.f.y + y, Z, t.f.h + X, k); }
+  tree(x, z, k = 1, name = 'almond', o) { if (this.dry) return; const t = this.stage; if (this.x.city.clear(t.X(x, z), t.Z(x, z), 4 * k, { skip: this.c.road })) t.plant(name, x, 0, z, x + z, { k, ...o }); }
+  /** A bed of flowers, 2 m along x. */
+  bed(x, z, color, y = 0.05, turn = 0) { if (this.dry) return; const t = this.stage; this.x.beds.add(this.c.slot, t.X(x, z), t.f.y + y, t.Z(x, z), t.f.h + turn, 1, 1, 1, 0, color); }
+  bench(x, z, turn = 0, y = 0.1) { const t = this.stage; this.x.seats.add(this.c.slot, t.X(x, z), t.f.y + y, t.Z(x, z), t.f.h + turn); }
 
-  // ---- the right: pavement, parked cars, then the front row
+  // ---- the right: parked cars, pavement, then the front row
 
   right(c, kit) {
-    const { put, x, M } = this, { road } = c, deep = DEEP[kit], open = (s) => c.free(s, 1, 6, 5, 4);
+    const { stage: t, lay, x } = this, { road } = c, r = c.rnd, deep = DEEP[kit], open = (s) => c.free(s, 1, 6, 5, 4), ocean = kit === 'ocean';
     for (let s = c.s0; s < c.s1; s += 16) { // ground, laid only where no other road needs it
-      const s1 = Math.min(c.s1, s + 16), mid = (s + s1) / 2; if (!open(mid)) { for (const [a, b] of [[2.6, 11], [11, 22], [22, 34]]) { const q = c.spot(mid, 1, (a + b) / 2); if (!x.city.clear(q.x, q.z, 5.5, { skip: road, high: 9 })) break; this.strip(1, a, b, LAWN, { s0: s, s1, step: 8, alt: LAWN2, lift: 0.07 }); if (b > 11) { this.stand(mid, 1, (a + b) / 2); M.ball(0, 0, 0, 1.8, 1.1, 1.5, (s / 16) % 2 ? 0xff5f94 : 0x37864d, 7, 3, { g: 0xff5fb0, g0: 0.35 }); M.ball(3.4, 0, 1, 1.4, 0.9, 1.3, 0x3f8f52, 7, 3, { g: 0xff5fb0, g0: 0.35 }); } } continue; }
-      const far = c.free(mid, 1, deep - 9, 9) ? deep : c.free(mid, 1, 17, 8) ? 25 : 11, o = { s0: s, s1, step: 8 };
-      if (kit === 'resort') { this.strip(1, 2.6, Math.min(far, 24), LAWN, { ...o, alt: LAWN2 }); if (far > 24) this.strip(1, 24, far, 0xdccabb, o); }
-      else { this.strip(1, 0.34, 3.6, LANE, { ...o, lift: 0.05 }); this.strip(1, 3.15, 6.7, WALK, { ...o, step: 4, alt: WALK2, lift: 0.16, g: 0xff5fa8, g0: kit === 'ocean' ? 0.4 : 0.15, g1: 0.4 }); this.strip(1, 6.7, far, kit === 'marina' ? 0xdfd0bd : 0xcdbab0, { ...o, lift: 0.12, g: 0xff70b0, g0: 0.35, g1: 0.1 }); }
+      const s1 = Math.min(c.s1, s + 16), mid = (s + s1) / 2, o = { s0: s, s1, step: 8 };
+      if (!open(mid)) {
+        for (const [a, b] of [[2.6, 11], [11, 22], [22, 34]]) {
+          const q = c.spot(mid, 1, (a + b) / 2); if (!x.city.clear(q.x, q.z, 5.5, { skip: road, high: 9 })) break;
+          lay.strip(1, a, b, LAWN, GRASS, { ...o, lift: 0.07 }); if (b < 12) continue;
+          this.stand(mid, 1, (a + b) / 2); t.plant('bush_flower', 0, 0, 0, s, { tint: (s / 16) % 2 ? 0xe5538a : 0xf0a43a, lv: 0 }); t.plant('croton', 2.6, 0, 1, s, { lv: 0 }); t.plant('bush', -2.4, 0, 0.5, s, { lv: 0 });
+        }
+        continue;
+      }
+      const far = c.free(mid, 1, deep - 9, 9) ? deep : c.free(mid, 1, 17, 8) ? 25 : 11;
+      if (kit === 'resort') { lay.strip(1, 2.6, Math.min(far, 24), LAWN, GRASS, o); if (far > 24) lay.strip(1, 24, far, WALK, CONCRETE, o); continue; }
+      lay.strip(1, 0.34, 3.3, TAR, ASPHALT, { ...o, lift: 0.05 }); lay.curb(1, 3.38, 0.16, 0.2, KERB, CONCRETE, { ...o, y: 0.03 });
+      lay.strip(1, 3.46, 7.1, ocean ? TERRAZZO : WALK, ocean ? STONE : CONCRETE, { ...o, lift: 0.18, glow: ocean ? [GLOW.pink, 0.25, 0.62] : null });
+      lay.strip(1, 7.1, far, ocean ? 0xc9b6a6 : 0xbfb6aa, CONCRETE, { ...o, lift: 0.13, glow: ocean ? [GLOW.warm, 0.6, 0.3] : null });
     }
     for (const x0 of this.cross) if (x0 >= c.s0 && x0 < c.s1 && open(x0)) this.side(c, x0, kit);
     if (kit === 'resort') return;
     for (let s = c.s0 + 3.5; s < c.s1 - 2; s += 6.6) { // the parking lane
-      if (this.nearCross(s, 9) || !open(s) || road.openAt(s)) continue;
-      const lamp = Math.abs(((s / 26 + 1000.5) % 1) - 0.5) * 26 < 2.6; this.stand(s + 3.3, 1, 2);
-      this.M.quad(-0.06, 0.09, -1.1, 0.06, 0.09, -1.1, 0.06, 0.09, 1.05, -0.06, 0.09, 1.05, WHITE); void lamp;
-      this.stand(s, 1, 2.02); if (c.rnd() < (kit === 'ocean' ? 0.74 : 0.5)) put('classic', 0, 0.06, 0, -Math.PI / 2, 0.94 + c.rnd() * 0.06, CARS[(c.rnd() * CARS.length) | 0]);
+      if (this.nearCross(s, 9.5) || !open(s) || road.openAt(s)) continue;
+      const at = this.stand(s + 3.3, 1, 1.9); lay.box(at, 0, 0.055, 0, 0.1, 0.012, 2.1, LINE, PAINT); if (r() < 0.8 && !this.low) t.street('meter', 0, 0.18, -1.8, Math.PI, { near: 14, far: -1 });
+      this.stand(s, 1, 2.0); if (r() < (ocean ? 0.78 : 0.55) * (this.low ? 0.5 : 1)) t.car(0, 0.055, (r() - 0.5) * 0.2, -Math.PI / 2, r);
     }
-    for (let s = c.s0 + 6; s < c.s1; s += 13) { // palms and people on the pavement
+    for (let s = c.s0 + 6, i = 0; s < c.s1; s += 13, i++) { // palms, things and people on the pavement
       if (this.nearCross(s, 7) || !open(s)) continue;
-      const p = this.stand(s, 1, 4.0);
-      if (kit === 'ocean') { if (Math.round(s / 13) % 2) put('royal', 0, 0.1, 0, c.rnd() * 6, 0.62 + c.rnd() * 0.16); } else put('royal', 0, 0.1, 0, c.rnd() * 6, 0.78 + c.rnd() * 0.25);
-      this.F.box(0, 0.1, 0, 1.3, 0.34, 1.3, 0xf4e4d6, {}, 'u'); this.F.ball(0, 0.42, 0, 0.62, 0.36, 0.62, 0x3b8a50, 7, 3, { g: 0xff5fb0, g0: 0.7 });
-      for (let i = 0; i < 2; i++) if (c.rnd() < 0.72) put('walk', (c.rnd() - 0.5) * 9, 0.16, -0.8 - c.rnd() * 1.4, c.rnd() < 0.5 ? Math.PI / 2 : -Math.PI / 2, 0.95 + c.rnd() * 0.1, SHIRTS[(c.rnd() * SHIRTS.length) | 0]);
-      if (c.rnd() < 0.2) x.seats.add(c.slot, p.x, p.y + 0.16, p.z, p.h + Math.PI);
+      const at = this.stand(s, 1, 4.3), k = (c.i * 5 + i) % 6; this.palm(0, 0, 0.86 + r() * 0.2, 0.12);
+      lay.box(at, 0, 0.12, 0, 1.5, 0.12, 1.5, 0x8d7c6a, CONCRETE); lay.box(at, 0, 0.2, 0, 1.24, 0.06, 1.24, 0x4a3a2c, BARK); t.plant('philodendron', 0.3, 0.2, 0.2, i, { k: 0.5, near: 18, lv: 0 });
+      if (k === 0) t.street('bin', 2.6, 0.18, 0.4, 0); else if (k === 1) t.street('bike_rack', 3.4, 0.18, 0.3, 0); else if (k === 2) t.street('newsbox', 2.4, 0.18, 0.4, Math.PI);
+      else if (k === 3) for (const u of [2.8, 3.7]) t.street('scooter', u, 0.18, 0.3, 1.2, { tint: any(SHIRTS, r) }); else if (k === 4) this.bench(3, 0.3, Math.PI, 0.18); else t.street('hydrant', 2.4, 0.18, 0.6, 0);
+      if (ocean && i % 2) t.street('lamp_deco', -4.6, 0.18, 0.5, 0, { near: 20 });
+      for (let j = 0; j < 3; j++) if (r() < 0.62) t.person('walk', (r() - 0.5) * 11, 0.18, -0.7 - r() * 1.1, r() < 0.5 ? Math.PI / 2 : -Math.PI / 2, r);
+      if (r() < 0.4) { const u = 4 + r() * 2; t.person('stand', u, 0.18, -1.3, 1.3, r); t.person('stand', u + 0.95, 0.18, -1.2, -1.5, r); }
     }
   }
   nearCross(s, r) { for (const q of this.cross) if (Math.abs(q - s) < r) return true; return false; }
   /** A side street running inland between two blocks. */
   side(c, s, kit) {
-    const { M } = this, deep = DEEP[kit] + 6; let far = 0; for (const o of [8, 16, 24, 34, 44, 54, 64]) if (o < deep && c.free(s, 1, o, 6)) far = o + 6; else if (o < deep) break;
-    if (far < 10) return; this.stand(s, 1, 0);
-    M.quad(-4.6, 0.2, -far, 4.6, 0.2, -far, 4.6, 0.12, -0.4, -4.6, 0.12, -0.4, TAR);
-    for (let i = 0; i < 6; i++) M.quad(-3.9 + i * 1.45, 0.225, -4.6, -3.2 + i * 1.45, 0.225, -4.6, -3.2 + i * 1.45, 0.215, -1.9, -3.9 + i * 1.45, 0.215, -1.9, WHITE);
-    for (let z = 8; z < far; z += 5) M.quad(-0.08, 0.23, -z - 2, 0.08, 0.23, -z - 2, 0.08, 0.23, -z, -0.08, 0.23, -z, 0xffd66b);
-    for (const k of [-1, 1]) { this.put('royal', k * 5.4, 0.1, -9, 1, 0.8); if (far > 28) this.put('royal', k * 5.4, 0.1, -26, 2, 0.85); if (c.rnd() < 0.8) this.put('classic', k * 3.4, 0.2, -14 - c.rnd() * 6, k > 0 ? 0 : Math.PI, 1, CARS[(c.rnd() * CARS.length) | 0]); }
-    M.box(5.2, 0.1, -3.2, 0.12, 3.1, 0.12, 0xd8dde4); M.box(5.2, 2.75, -3.2, 1.7, 0.42, 0.07, 0x1f8f7a); // street name
+    const { stage: t, lay } = this, r = c.rnd, deep = DEEP[kit] + 6; let far = 0; for (const o of [8, 16, 24, 34, 44, 54, 64]) if (o < deep && c.free(s, 1, o, 6)) far = o + 6; else if (o < deep) break;
+    if (far < 10) return;
+    const at = this.stand(s, 1, 0); lay.flat(at, [[-4.6, -0.4], [4.6, -0.4], [4.6, -far], [-4.6, -far]], 0.205, TAR, ASPHALT);
+    for (let i = 0; i < 6; i++) lay.flat(at, [[-3.9 + i * 1.45, -1.9], [-3.2 + i * 1.45, -1.9], [-3.2 + i * 1.45, -4.6], [-3.9 + i * 1.45, -4.6]], 0.225, LINE, PAINT);
+    for (let z = 8; z < far; z += 5) lay.flat(at, [[-0.07, -z], [0.07, -z], [0.07, -z - 2], [-0.07, -z - 2]], 0.225, 0xe8b93a, PAINT);
+    for (const k of [-1, 1]) { this.palm(k * 5.6, -9, 0.85, 0.12); if (far > 28) this.palm(k * 5.6, -26, 0.9, 0.12); if (r() < 0.8) t.car(k * 3.5, 0.21, -14 - r() * 6, k > 0 ? 0 : Math.PI, r); if (r() < 0.7) t.person('walk', k * 5.4, 0.18, -4 - r() * 14, r() < 0.5 ? 0 : Math.PI, r); }
+    t.street('mailbox', -5.6, 0.18, -4.8, 0); lay.box(at, 5.4, 0.1, -3.2, 0.09, 3, 0.09, 0x9aa0a4, METAL); lay.box(at, 5.4, 2.72, -3.2, 1.5, 0.34, 0.04, 0x1f6b52, PAINT);
   }
 
   build(c, q) {
-    const { M, F, put } = this, rnd = rng(q.seed), pick = (rnd() * PAL.length) | 0, pal = PAL[pick], [neon, neon2] = NEONS[(rnd() * NEONS.length) | 0], name = (rnd() * NAMES) | 0;
-    if (q.type === 'lot') { F.mute = this.x.graphics.sceneryScale < 0.7 && q.d > 95; this.lot(c, q, rnd); F.mute = false; return; }
-    if (q.type === 'green') { // a piece of garden, 13 m square
-      M.frame(q.x, 3.05, q.z, 0); M.quad(-6.5, 0.1, 6.5, 6.5, 0.1, 6.5, 6.5, 0.1, -6.5, -6.5, 0.1, -6.5, q.wild ? 0x6f8a58 : (Math.round(q.x / 13) + Math.round(q.z / 13)) % 2 ? LAWN : LAWN2, { g: 0xff5fb0, g0: 0.08, g1: 0.08 });
-      if (q.t < 0.34) this.tree(q.k * 6 - 3, q.t * 12 - 2, 0.8 + q.k * 0.6); else if (q.t < 0.62) put('palm', q.k * 8 - 4, 0, q.t * 8 - 4, q.k * 6, 0.8 + q.k * 0.5); else if (q.t < 0.74) for (let i = 0; i < 3; i++) M.ball(i * 2.2 - 2, 0, q.k * 6 - 3, 1.5, 1, 1.3, i % 2 ? 0xff5f94 : 0x37864d, 7, 3, { g: 0xff5fb0, g0: 0.3 });
-      return;
-    }
-    const kit = c.road.districtAt(q.s).kit, front = FRONT[kit];
-    if (q.type === 'deco') {
-      const d = 18 + rnd() * 3.4; let n = 2 + ((rnd() * 3) | 0); if (q.style === 6) n = 4 + ((rnd() * 2) | 0); if (q.style === 3) n = 1 + ((rnd() * 2) | 0) + (q.w > 28 ? 1 : 0);
-      if (!this.fits(q.s, 1, front + d / 2 - 1, q.w - 2, d - 2)) return this.pocket(c, q, rnd);
-      this.stand(q.s, 1, front, 0, 0.1); deco(M, F, put, { w: q.w, d, n, style: q.style, pal, neon, neon2, name, rnd, porch: 4.5, canopy: (rnd() * 3) | 0, blade: rnd() < 0.55 });
+    const { stage: t, lay } = this, r = rng(q.seed);
+    if (q.type === 'lot') return this.lot(c, q, r);
+    if (q.type === 'green') return this.green(q);
+    const kit = c.road.districtAt(q.s).kit, front = FRONT[kit], d = (SIZES[q.name] || [0, 20])[1];
+    if (q.type === 'resort') return this.resort(c, q, r);
+    if (q.type === 'hotel') {
+      if (!this.fits(q.s, 1, front + d / 2 - 1, q.w - 2, d - 2)) return this.pocket(c, q, r);
+      this.stand(q.s, 1, front, 0, 0.1); t.put(q.name, 0, 0, 0, 0, { kx: q.kx, tint: q.tint }); this.porch(HOTELS[q.name], q, r);
     } else if (q.type === 'condo') {
-      const n = 15 + ((rnd() * 13) | 0), style = (rnd() * 4) | 0, d = 19 + rnd() * 4;
-      if (!this.fits(q.s, 1, front + d / 2 + 3, q.w + 10, d + 6)) return this.pocket(c, q, rnd);
-      this.stand(q.s, 1, front + 6, 0, 0.1); condo(M, F, { w: q.w, d, n, r: style === 1 ? 2 : style === 0 ? d * 0.48 : 5, tint: [0xcfe8f0, 0xbfe6ea, 0xe6eef4, 0xf2e2d8][style], pal: { ...pal, trim: 0xffffff }, neon, style, rnd, podium: 7 });
-      for (let i = 0; i < 4; i++) put('royal', -q.w / 2 - 2 + (i * (q.w + 4)) / 3, 0, 9.4, i, 0.9); hedge(M, -q.w / 2 - 4, 8.4, -4, 8.4, 0.9); hedge(M, 4, 8.4, q.w / 2 + 4, 8.4, 0.9); put('classic', 0, 0.05, 10.4 - 2, Math.PI / 2, 1, CARS[(rnd() * CARS.length) | 0]);
-    } else if (q.type === 'shops') { const d = 15; if (!this.fits(q.s, 1, front + d / 2, q.w - 2, d)) return this.pocket(c, q, rnd); this.stand(q.s, 1, front, 0, 0.1); shops(M, F, put, { w: q.w, d, rnd, tone: pick }); }
-    else if (q.type === 'villa') { const d = 17; if (!this.fits(q.s, 1, front + 9 + d / 2, q.w, d)) return this.pocket(c, q, rnd); this.stand(q.s, 1, front + 8, 0, 0.1); villa(M, F, put, { w: q.w - 2, d, pal, neon, rnd }); }
-    else if (q.type === 'resort') this.resort(c, q, rnd, pal, neon, neon2, name);
+      if (!this.fits(q.s, 1, front + 12, q.w + 2, 24)) return this.pocket(c, q, r);
+      const at = this.stand(q.s, 1, front, 0, 0.1); t.put(q.name, 0, 0, 0, 0, { kx: q.kx, tint: q.tint, lv: this.low ? 0 : 1 });
+      lay.flat(at, [[-9, 9.2], [9, 9.2], [9, 1], [-9, 1]], 0.06, DRIVE, STONE, { glow: lit(GLOW.warm, 0.5) });
+      for (const k of [-1, 1]) { const hue = k > 0 ? 0xf2a0c0 : 0xf6d060; for (let i = 0; i < 3; i++) this.palm(k * (11 + i * 4.6), 7.2, 1); t.hedge(k * 10, 8.6, k * 19.5, 8.6); t.hedge(k * 10, 3.4, k * 17, 3.4, 'hedge_low'); this.bed(k * 12, 5.4, hue); this.bed(k * 15, 5.4, hue); }
+      t.car(-3, 0.07, 6.6, Math.PI / 2, r); if (r() < 0.6) t.car(3.4, 0.07, 6.7, Math.PI / 2, r); t.person('stand', 5.5, 0.1, 4, 0.4, r); t.person('walk', -7, 0.1, 4.5, 1.4, r);
+    } else {
+      const villa = q.name.startsWith('villa'), z = villa ? 6 : 0; if (!this.fits(q.s, 1, front + z + d / 2, q.w - 1, d)) return this.pocket(c, q, r);
+      const at = this.stand(q.s, 1, front + z, 0, 0.1); t.put(q.name, 0, 0, 0, 0, { tint: q.tint });
+      if (villa) {
+        lay.flat(at, [[-12, 6.6], [12, 6.6], [12, 0], [-12, 0]], 0.05, LAWN, GRASS); for (const [a, b] of [[4.6, 9], [-1.2, 1.2]]) lay.flat(at, [[a, 6.8], [b, 6.8], [b, 0], [a, 0]], 0.08, DRIVE, STONE);
+        t.hedge(-12, 7, -1.8, 7); t.hedge(1.8, 7, 4, 7); t.hedge(-12, 6, -12, -9); this.palm(-9.6, 4, 0.9); this.tree(-5, 3.6, 0.62, r() < 0.5 ? 'poinciana' : 'almond'); t.plant('hibiscus', 2.8, 0.05, 1.4, 1); t.plant('bush_flower', -3, 0.05, 1.2, 1, { tint: 0xf2a23a }); t.plant('bougainvillea', -8.6, 0.05, 0.05, 0, { tint: 0xd8418a, k: 0.9 });
+        if (r() < 0.7) t.car(6.8, 0.09, 3.4, r() < 0.5 ? 0 : Math.PI, r);
+      } else {
+        const tint = any(PARASOLS, r); for (const u of [-7, -3, 3, 7]) if (r() < 0.6) { t.street('cafe_set', u, 0.06, 1.5, r() * 6, { tint }); t.street('umbrella', u, 0.06, 1.5, 0, { tint }); if (r() < 0.6) t.person('sit', u + 0.62, 0.06, 1.5, -Math.PI / 2, r); }
+        t.plant('planter', -9.6, 0.06, 0.9, 0); t.plant('planter', 9.4, 0.06, 0.9, 2); t.person('stand', 0.6, 0.06, 1.1, Math.PI, r); t.person('walk', -5, 0.06, 2.6, 1.57, r);
+      }
+    }
+  }
+  /** Tables, guests and flowers in front of a hotel, on the porch and out on the pavement. */
+  porch(H, q, r) {
+    const { stage: t } = this, tint = any(PARASOLS, r), flower = tint === 0xf4efe4 ? 0xe5538a : tint, { seats } = H, out = seats && r() < 0.62;
+    if (seats) {
+      const [a, b, ...rows] = seats;
+      for (const z of rows) for (let x = a * q.kx + 1; x < b * q.kx - 0.8; x += 2.55) {
+        if (Math.abs(x - H.gx) < 2.3 || r() < (this.low ? 0.5 : 0.12)) continue;
+        t.street('cafe_set', x, 0.46, z, r() < 0.5 ? 0 : Math.PI, { tint, near: 14, far: -1, lv: z < 2 && !this.rich ? 0 : 1 }); for (const k of [-1, 1]) if (r() < 0.36) t.person('sit', x + k * 0.64, 0.46, z, (-k * Math.PI) / 2, r, { near: 11, lv: z < 2 && !this.rich ? 0 : 1 });
+      }
+      t.person('stand', H.gx + 1.9, 0.46, 2.6, 0.5, r);
+    }
+    if (out) for (let x = -q.w / 2 + 2.4; x < q.w / 2 - 1.6; x += 3.7) {
+      if (Math.abs(x - H.gx) < 2.7 || r() < 0.14) continue;
+      t.street('umbrella', x, 0.08, 5.7, 0, { tint, near: 24 }); t.street('cafe_set', x, 0.08, 5.7, r() * 0.6, { tint, near: 16, far: -1 }); for (const k of [-1, 1]) if (r() < 0.4) t.person('sit', x + k * 0.64, 0.08, 5.7, (-k * Math.PI) / 2, r);
+    } else for (let x = -q.w / 2 + 1.8; x < q.w / 2 - 1.4; x += 2.3) {
+      if (Math.abs(x - H.gx) < 2.6) continue;
+      if (r() < 0.5) this.bed(x, 4.95, flower, 0.05); else t.plant(any(['croton', 'bush_flower', 'hibiscus', 'agave'], r), x, 0.05, 4.95, x, { k: 0.62, tint: flower, near: 20, lv: 0 });
+    }
+    for (const k of [-1, 1]) t.plant('planter', H.gx + k * 2.15, 0.08, 4.95, k, { k: 0.8, near: 22 });
   }
   /** Where a building won't fit beside a ramp: palms and flowers. */
-  pocket(c, q, rnd) { for (let i = -1; i <= 1; i++) for (const out of [6, 13]) { const s = q.s + i * q.w * 0.33; if (!c.free(s, 1, out, 3, 4)) continue; this.stand(s, 1, out); this.put('palm', 0, -0.1, 0, rnd() * 6, 0.8 + rnd() * 0.5); for (let k = 0; k < 3; k++) this.M.ball((k - 1) * 1.5, 0.2, 0.6, 1.1, 0.8, 0.9, k % 2 ? 0xff5f94 : 0x37864d, 7, 3, { g: 0xff5fb0, g0: 0.4 }); } }
+  pocket(c, q, r) {
+    for (let i = -1; i <= 1; i++) for (const out of [6, 13]) {
+      const s = q.s + i * q.w * 0.33; if (!c.free(s, 1, out, 3, 4)) continue;
+      this.stand(s, 1, out); this.palm(0, 0, 0.85 + r() * 0.35, 0.05); this.bed(-1.6, 0.6, any(PARASOLS, r)); this.stage.plant(any(['bush_flower', 'croton', 'hibiscus'], r), 1.4, 0, 0.6, i, { tint: 0xe5538a, lv: 0 });
+    }
+  }
 
   // ---- the blocks behind
 
-  lot(c, q, rnd) {
-    const { M, F, put } = this, y = 3.05, w = 46, d = Math.min(48, q.pitch - 13), pal = PAL[(rnd() * PAL.length) | 0], [neon, neon2] = NEONS[(rnd() * NEONS.length) | 0], name = (rnd() * NAMES) | 0;
-    M.frame(q.x, y, q.z, q.face);
-    if (!q.big) { // a sliver beside a ramp: a small house
-      M.frame(q.x, y, q.z, q.face); F.frame(q.x, y, q.z, q.face); M.box(0, 0, 0, 26, 0.2, 26, LAWN, NONE); M.frame(q.x + Math.sin(q.face) * 8, y + 0.1, q.z + Math.cos(q.face) * 8, q.face); F.frame(q.x + Math.sin(q.face) * 8, y + 0.1, q.z + Math.cos(q.face) * 8, q.face); if (q.gap > 38) flats(M, F, put, { w: 20, d: 16, n: 2, pal, neon, rnd }); else { this.tree(-5, 1, 1.1); this.tree(4, -5, 0.9); this.tree(6, 5, 1); } for (const k of [-1, 1]) put('palm', k * 11.5, 0, 3 + rnd() * 2, rnd() * 6, 0.8 + rnd() * 0.4); return;
-    }
-    M.quad(-31, 0.07, q.pitch / 2, 31, 0.07, q.pitch / 2, 31, 0.07, -q.pitch / 2, -31, 0.07, -q.pitch / 2, TAR); // streets round the block
-    const green = rnd() < 0.5; M.box(0, 0, 0, w + 2, 0.24, d + 2, green ? 0xd9c3b8 : 0xe0cdbf, { top: green ? LAWN : 0xcdbdb2, g: neon, g1: 0.12 });
-    for (const k of [-1, 1]) for (const j of [-1, 1]) put(rnd() < 0.5 ? 'palm' : 'royal', k * (w / 2 - 1.4), 0.2, j * (d / 2 - 1.2), rnd() * 6, 0.75 + rnd() * 0.4);
-    const at = (x, z, turn = 0) => { const a = q.face, X = q.x + x * Math.cos(a) + z * Math.sin(a), Z = q.z - x * Math.sin(a) + z * Math.cos(a); M.frame(X, y + 0.24, Z, a + turn); F.frame(X, y + 0.24, Z, a + turn); };
-    const near = q.d < 118, t = rnd(), kind = q.kind || (near ? (t < 0.62 ? 'tall' : t < 0.8 ? 'mid' : t < 0.9 ? 'garage' : 'condo') : t < 0.2 ? 'condo' : t < 0.42 ? 'tall' : t < 0.6 ? 'mid' : t < 0.92 ? 'flats' : t < 0.96 ? 'garage' : 'park');
-    if (kind === 'tall') { at(-4, d / 2 - 5); collins(M, { w: 30 + rnd() * 8, d: 17, n: 7 + ((rnd() * 8) | 0), pal, neon, neon2, style: (rnd() * 5) | 0, name, rnd }); at(8, -5); flats(M, F, put, { w: 26, d: 17, n: 2, pal: PAL[(rnd() * 12) | 0], neon: neon2, rnd }); }
-    else if (kind === 'mid') { for (const k of [-1, 1]) { at(k * 12, d / 2 - 4); collins(M, { w: 19, d: 24 + rnd() * 8, n: 3 + ((rnd() * 5) | 0), pal: PAL[(rnd() * 12) | 0], neon: k > 0 ? neon : neon2, neon2, style: (rnd() * 5) | 0, name: (name + k + NAMES) % NAMES, rnd }); } }
-    else if (kind === 'condo') { at(0, d / 2 - 14); condo(M, F, { w: 26 + rnd() * 6, d: 19, n: 15 + ((rnd() * 14) | 0), r: rnd() < 0.5 ? 8 : 3, tint: [0xcfe8f0, 0xbfe6ea, 0xf0e4dc][(rnd() * 3) | 0], pal: { ...pal, trim: 0xffffff }, neon, style: (rnd() * 4) | 0, rnd, podium: 7, back: true }); }
-    else if (kind === 'garage') { at(0, d / 2 - 5); parking(M, { w: 40, d: 26, n: 4 + ((rnd() * 3) | 0), pal, neon, rnd }); }
-    else if (kind === 'cinema') { at(-4, d / 2 - 7); cinema(M, F, put, { w: 26, d: 32, pal, neon, neon2, rnd }); }
-    else if (kind === 'church') { at(-3, d / 2 - 8); church(M, put, { w: 26, d: 28, rnd }); }
-    else if (kind === 'water') { at(6, 0); waterTower(M, { h: 27, pal }); at(-10, d / 2 - 6); flats(M, F, put, { w: 20, d: 20, n: 2, pal, neon, rnd }); }
-    else if (kind === 'mast') { at(0, 4); this.mast(); at(0, -4); flats(M, F, put, { w: 34, d: 18, n: 2, pal, neon, rnd }); }
-    else if (kind === 'park') { at(0, 0); for (let i = 0; i < 9; i++) { const x = (rnd() - 0.5) * 40, z = (rnd() - 0.5) * 38; if (i < 5) put('palm', x, 0, z, rnd() * 6, 0.8 + rnd() * 0.5); else this.tree(x, z, 1 + rnd() * 0.5); } M.quad(-9, 0.03, 6, 9, 0.03, 6, 9, 0.03, -6, -9, 0.03, -6, 0x2f8f9a); M.quad(-6, 0.05, 4, 6, 0.05, 4, 6, 0.05, -4, -6, 0.05, -4, 0x3f6fc0); M.quad(-0.06, 0.07, 4, 0.06, 0.07, 4, 0.06, 0.07, -4, -0.06, 0.07, -4, WHITE); M.box(0, 0, 0, 0.05, 1, 12, 0xf4f4f4, NONE, 'u'); }
-    else for (const [x, z, turn] of [[-12, d / 2 - 3, 0], [12, d / 2 - 3, 0], [-12, -d / 2 + 3, Math.PI], [12, -d / 2 + 3, Math.PI]]) { at(x, z, turn); if (rnd() < 0.16) { put('palm', 0, 0, -6, 1, 1); this.tree(4, -9, 1); } else flats(M, F, put, { w: 20, d: 18, n: 2 + ((rnd() * 2) | 0), pal: PAL[(rnd() * 12) | 0], neon: rnd() < 0.5 ? neon : neon2, rnd }); }
-    for (let i = 0; i < 3; i++) { M.frame(q.x, y, q.z, q.face); if (rnd() < 0.6) put('classic', (rnd() - 0.5) * 38, 0.09, d / 2 + 2.6, Math.PI / 2, 1, CARS[(rnd() * CARS.length) | 0]); }
+  /** A piece of garden, 13 m square, between the blocks. */
+  green(q) {
+    const { stage: t, lay } = this, at = t.at(q.x, 3.05, q.z, 0), o = { lv: 0, near: 0 }; lay.flat(at, [[-6.5, 6.5], [6.5, 6.5], [6.5, -6.5], [-6.5, -6.5]], 0.1, q.wild ? 0x6f7c48 : LAWN, GRASS);
+    if (q.t < 0.3) this.tree(q.k * 6 - 3, q.t * 12 - 2, 0.8 + q.k * 0.4, TREES[(q.k * 4) | 0], o); else if (q.t < 0.62) this.palm(q.k * 8 - 4, q.t * 8 - 4, 0.85 + q.k * 0.4);
+    else if (q.t < 0.76) for (let i = 0; i < 3; i++) t.plant(i % 2 ? 'bush_flower' : 'bush', i * 2.2 - 2, 0.1, q.k * 6 - 3, i, { tint: 0xe5538a, k: 1.2, ...o });
   }
-  /** Is this spot in the masons' frame clear of every other road, r metres round? */
-  clear(x, z, r) { const { M } = this; return this.x.city.clear(M.ox + M.bx + x * M.ca + z * M.sa, M.oz + M.bz - x * M.sa + z * M.ca, r, { skip: this.road }); }
-  tree(x, z, k = 1) { const { M } = this; if (!this.clear(x, z, 5 * k)) return; M.tube(x, 0, z, 0.35 * k, 3 * k, 0x7a5a44, 6, 0.24 * k, { g: 0xff5fb0, g0: 0.5 }, false); M.ball(x, 4.6 * k, z, 3.4 * k, 2.2 * k, 3.2 * k, 0x3b8548, 7, 4, { g: 0xff5fb0, g0: 0.22 }); this.F.frame(M.ox + M.bx, M.oy, M.oz + M.bz, M.a); this.F.ball(x + 1.6 * k, 5.4 * k, z + 0.8, 2.2 * k, 1.6 * k, 2.2 * k, 0x4d9a52, 7, 4); }
-  mast() { const { M } = this; let p = 2.6; for (let j = 0; j < 8; j++) { const y = j * 8, q = 2.6 - (j + 1) * 0.29; for (let i = 0; i < 3; i++) { const a = i * 2.094, b = a + 2.094; M.bar(Math.sin(a) * p, y, Math.cos(a) * p, Math.sin(a) * q, y + 8, Math.cos(a) * q, 0.16, j % 2 ? 0xffffff : 0xff4d3d); M.bar(Math.sin(a) * p, y, Math.cos(a) * p, Math.sin(b) * q, y + 8, Math.cos(b) * q, 0.08, j % 2 ? 0xffffff : 0xff4d3d); } p = q; if (j % 3 === 2) M.ball(0, y + 8, 0, 0.4, 0.4, 0.4, 0xff2a2a, 6, 4, { kind: NEON }); } M.tube(0, 64, 0, 0.1, 9, WHITE, 5, 0.04); M.ball(0, 73, 0, 0.4, 0.4, 0.4, 0xff2a2a, 6, 4, { kind: NEON }); }
+  lot(c, q, r) {
+    const { stage: t, lay } = this, y = 3.05, w = 46, d = Math.min(48, q.pitch - 13), P = (X, Z) => [[-X, Z], [X, Z], [X, -Z], [-X, -Z]], far = q.d > 95, o = { near: 50, lv: this.low || q.d > (this.rich ? 105 : 80) ? 0 : 1 }, at = { ...t.at(q.x, y, q.z, q.face) };
+    const spot = (x, z, turn = 0) => t.at(q.x + x * Math.cos(q.face) + z * Math.sin(q.face), y + 0.24, q.z - x * Math.sin(q.face) + z * Math.cos(q.face), q.face + turn), tint = () => any(TINTS, r);
+    if (!q.big) { // a sliver beside a ramp: a small house, or trees
+      lay.flat(at, P(13, 13), 0.12, LAWN, GRASS); for (const k of [-1, 1]) this.palm(k * 11.5, 3 + r() * 2, 0.85 + r() * 0.3);
+      if (q.gap > 38) { spot(0, 8); t.f.y = y + 0.1; t.put('flats_' + 'ab'[(r() * 2) | 0], 0, 0, 0, 0, { tint: tint(), near: 50, k: 0.96 }); } else { this.tree(-5, 1, 0.9, 'oak'); this.tree(5, -4, 0.8, 'almond'); }
+      return;
+    }
+    lay.flat(at, P(31, q.pitch / 2), 0.07, TAR, ASPHALT); // streets round the block
+    const garden = r() < 0.5; lay.box(at, 0, 0, 0, w + 2, 0.24, d + 2, KERB, CONCRETE, { top: garden ? LAWN : WALK, topKind: garden ? GRASS : CONCRETE });
+    for (const k of [-1, 1]) for (const j of this.rich || q.d < 80 ? [-1, 1] : [1]) this.palm(k * (w / 2 - 1.4), j * (d / 2 - 1.2), 0.8 + r() * 0.35, 0.2);
+    const a = r(), near = q.d < 118, kind = q.kind || (near ? (a < 0.5 ? 'tall' : a < 0.78 ? 'mid' : a < 0.9 ? 'garage' : 'condo') : a < 0.2 ? 'condo' : a < 0.42 ? 'tall' : a < 0.6 ? 'mid' : a < 0.92 ? 'flats' : a < 0.96 ? 'garage' : 'park');
+    if (this.low && (kind === 'flats' || kind === 'tall' || kind === 'mid')) { // the plainest setting: outlines with windows
+      if (kind === 'tall') { lay.house(at, -3, d / 2 - 2, 38, 18, 8, tint()); } else for (const k of [-1, 1]) { const n = kind === 'mid' ? 5 : 2 + ((r() * 2) | 0); lay.house(at, k * 11.8, d / 2 - 3, 20, kind === 'mid' ? 18 : 14, n, tint()); if (kind === 'flats') lay.house(at, k * 11.8, -d / 2 + 17, 20, 14, 2 + ((r() * 2) | 0), tint()); }
+    } else if (kind === 'tall') { spot(-3, d / 2 - 2); t.put('block_a', 0, 0, 0, 0, { tint: tint(), ...o }); spot(8, -9); t.put('flats_b', 0, 0, 0, Math.PI, { tint: tint(), ...o }); spot(-13, -14); this.tree(0, 0, 0.8, 'oak', { lv: 0 }); }
+    else if (kind === 'mid') for (const k of [-1, 1]) { spot(k * 12.2, d / 2 - 2); t.put(k > 0 && r() < 0.5 ? 'flats_a' : 'block_b', 0, 0, 0, 0, { tint: tint(), kx: 0.94, ...o }); }
+    else if (kind === 'condo') { spot(0, d / 2 - 11); t.put('condo_' + 'abcd'[(r() * 4) | 0], 0, 0, 0, 0, { tint: any(WHITES, r), ...o, ...(this.low ? { lv: PLAIN, far: PLAIN } : null) }); for (const k of [-1, 1]) t.hedge(k * 8, 10, k * 21, 10, 'hedge', 0, { near: 0 }); }
+    else if (kind === 'garage') { spot(0, d / 2 - 5); t.put('garage', 0, 0, 0, 0, { tint: tint(), ...o }); }
+    else if (kind === 'cinema') { spot(-4, d / 2 - 6); t.put('cinema', 0, 0, 0, 0, { tint: any(OCHRES, r), ...o }); }
+    else if (kind === 'church') { spot(-3, d / 2 - 8); t.put('church', 0, 0, 0, 0, o); this.tree(14, 2, 1, 'oak'); this.tree(-14, -8, 0.9, 'poinciana'); }
+    else if (kind === 'water') { spot(6, -6); t.put('tank', 0, 0, 0, 0, o); spot(-8, d / 2 - 3); t.put('flats_c', 0, 0, 0, 0, { tint: any(OCHRES, r), ...o }); }
+    else if (kind === 'mast') { spot(0, 6); t.put('mast', 0, 0, 0, 0, o); spot(0, -8); t.put('flats_b', 0, 0, 0, Math.PI, { tint: tint(), ...o }); }
+    else if (kind === 'park') { spot(0, 0); t.put('hoops', 0, 0.02, 0, 0, o); for (let i = 0; i < 7; i++) { const x = (i - 3) * 6.6, z = (i % 2 ? 1 : -1) * (12 + r() * 6); if (i < 3) this.palm(x, z, 0.9 + r() * 0.4); else this.tree(x, z, 0.9 + r() * 0.3, TREES[i % 4], { lv: far ? 0 : 1 }); } }
+    else for (const [x, z, turn] of [[-11.8, d / 2 - 3, 0], [11.8, d / 2 - 3, 0], [-11.8, -d / 2 + 3, Math.PI], [11.8, -d / 2 + 3, Math.PI]]) {
+      spot(x, z, turn); if (r() < 0.16) { this.palm(0, -6, 1); this.tree(4, -9, 0.9, 'oak', { lv: 0 }); continue; }
+      const n = 'abc'[(r() * 3) | 0]; t.put('flats_' + n, 0, 0, 0, 0, { tint: n === 'c' ? any(OCHRES, r) : tint(), kx: n === 'b' ? 0.86 : 1, ...o });
+    }
+    t.at(q.x, y, q.z, q.face); for (let i = 0; i < 3; i++) if (r() < 0.6) t.car((r() - 0.5) * 38, 0.08, d / 2 + 2.6, Math.PI / 2, r, { near: 0, lv: 0, far: -1 });
+  }
 
-  resort(c, q, rnd, pal, neon, neon2, name) {
-    const { M, F, put } = this, front = FRONT.resort, bend = [9, 13, -7, 11, 6][(rnd() * 5) | 0], n = 9 + ((rnd() * 5) | 0);
-    if (!this.fits(q.s, 1, front + 9 + Math.max(0, bend) * 0.6, q.w, 24)) return this.pocket(c, q, rnd);
-    this.stand(q.s, 1, front, 0, 0.1); resort(M, F, put, { w: q.w, n, bend, pal, neon, neon2, name, rnd });
-    // the drive: in at one end, past the door, out at the other; a pool of flowers in the middle. lim: how far the garden reaches at x
-    const K = this.kerbline(c, q.s, 4.2), lim = (u) => { let z = 0, s = q.s, best = 1e9; for (const k of K) { const e = Math.abs(k[0] - u); if (e < best) { best = e; z = k[1]; s = k[2]; } } return [z, s]; };
-    M.quad(-26, 0.08, 14.5, 26, 0.08, 14.5, 26, 0.08, 7.5, -26, 0.08, 7.5, 0xb9727a);
+  /** Collins Avenue: a resort behind its garden, drive, fountain and gate. */
+  resort(c, q, r) {
+    const { stage: t, lay } = this, front = FRONT.resort; if (!this.fits(q.s, 1, front + 9, q.w, 24)) return this.pocket(c, q, r);
+    const at = { ...this.stand(q.s, 1, front, 0, 0.1) }; t.put(q.name, 0, 0, 0, 0, { kx: q.kx, tint: any(WHITES, r), near: 74, lv: this.low ? 0 : 1 });
+    // the drive: in at one end, past the door, out at the other. lim: how far the garden reaches at x
+    const K = this.kerbline(c, q.s, 4.2), lim = (u) => { let z = 0, best = 1e9; for (const k of K) { const e = Math.abs(k[0] - u); if (e < best) { best = e; z = k[1]; } } return z; }, g = { glow: lit(GLOW.warm, 0.45) };
+    lay.flat(at, [[-27, 15.6], [27, 15.6], [27, 5], [-27, 5]], 0.08, DRIVE, STONE, g); lay.flat(at, Array.from({ length: 20 }, (_, i) => [Math.sin((i / 20) * 6.283) * 9.4, 24.5 + Math.cos((i / 20) * 6.283) * 8.4]), 0.06, DRIVE, STONE, g);
     for (const k of [-1, 1]) {
-      const end = lim(k * 30)[0], z0 = lim(k * 26.4)[0], z1 = lim(k * 33.6)[0], [za, zb] = k > 0 ? [z0, z1] : [z1, z0]; M.quad(k * 30 - 3.6, 0.07, za + 1.4, k * 30 + 3.6, 0.07, zb + 1.4, k * 25 + 3.2, 0.09, 9, k * 25 - 3.2, 0.09, 9, 0xb9727a);
-      for (let i = 0; i < 3; i++) put('royal', k * (23.6 - i * 0.6), 0, 19 + (i * (end - 23)) / 2, i, 0.92 + rnd() * 0.12); for (let i = 0; i < 3; i++) put('royal', k * (36 - i * 0.6), 0, 20 + (i * (end - 24)) / 2, i, 0.88 + rnd() * 0.12);
-      for (let i = 0; i < 3; i++) if (rnd() < 0.7) put('classic', k * (30 + i * 3.4), 0.05, 21 + i, k * 0.2, 1, CARS[(rnd() * CARS.length) | 0]);
-      const s1 = lim(k * 37)[1], s2 = lim(k * 46)[1]; const { ox, oy, oz, a } = M; this.curb(1, 5, 1, 0.9, 0x2f7a45, { s0: Math.min(s1, s2), s1: Math.max(s1, s2), step: 3, y: 0, g: 0x7dffb0, g0: 0.16 }); M.frame(ox + M.bx, oy, oz + M.bz, a);
+      const end = lim(k * 30), z0 = lim(k * 26.4), z1 = lim(k * 33.6), A = [k * 30 - 3.6, (k > 0 ? z0 : z1) + 1.4], E = [k * 30 + 3.6, (k > 0 ? z1 : z0) + 1.4]; lay.flat(at, [A, E, [k * 25 + 3.4, 12], [k * 25 - 3.4, 12]], 0.075, DRIVE, STONE);
+      for (let i = 0; i < 3; i++) { this.palm(k * (22.6 - i * 0.6), 19 + (i * (end - 23)) / 2, 1 + r() * 0.12); this.palm(k * (36 - i * 0.6), 20 + (i * (end - 24)) / 2, 0.96 + r() * 0.12); }
+      for (let i = 0; i < 3; i++) if (r() < 0.75) t.car(k * (34 + i * 3), 0.1, 14 + i * 0.4, 0, r);
+      t.hedge(k * 37, end - 1.2, k * 44, end - 1.2); t.hedge(k * 12, end - 1.2, k * 25.6, end - 1.2); for (let i = 0; i < 4; i++) this.bed(k * (12.6 + i * 2.2), end - 2.4, i % 2 ? 0xf4a0c0 : 0xf6cf5a);
+      this.tree(k * 41, 25, 0.8 + r() * 0.2, k > 0 ? 'poinciana' : 'almond'); t.plant('banana', k * 40, 0, 17, 1); t.plant('fern', k * 14, 0.05, 17, 1, { k: 1.4 }); t.plant('bush_flower', k * 16.4, 0.05, 18, 2, { tint: 0xe5538a, k: 1.2 });
     }
-    const g = q.seed % 3; M.disc(0, 0.12, 26, 13, 0xf0dccb, 22, PAINT, neon, 0.3, 7); M.disc(0, 0.16, 26, 11.6, g ? 0x2ccbe0 : 0x4e9e4c, 22, g ? WATER : PAINT, 0, 0, 5.8);
-    if (g) for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283, x = Math.sin(a) * 6.4, z = 26 + Math.cos(a) * 3; M.bar(x, 0.1, z, x * 0.55, 3.4, 26 + (z - 26) * 0.5, 0.05, 0xdff8ff, { kind: GLOSS, g: neon2, g0: 1, g1: 0.7 }); M.bar(x * 0.55, 3.4, 26 + (z - 26) * 0.5, 0, 0.6, 26, 0.05, 0xdff8ff, { kind: GLOSS, g: neon2, g0: 0.7, g1: 0.8 }); } else for (let i = 0; i < 13; i++) { const a = i * 2.4, e = 1.4 + i * 0.7; M.ball(Math.sin(a) * e, 0.2, 26 + Math.cos(a) * e * 0.5, 1.3, 1, 1.1, [0xff5f94, 0xffc44a, 0x3a8f54, 0xff7f5a][i % 4], 7, 3, { g: neon, g0: 0.4 }); }
-    this.stand(q.s + (rnd() < 0.5 ? -8 : 8), 1, 6.4, 0, 0.1); gateSign(M, F, put, { pal, neon, neon2, name, rnd, style: (rnd() * 3) | 0 });
-    for (const k of [-1, 1]) { this.stand(q.s + k * 40, 1, 8); for (let i = 0; i < 5; i++) M.ball((i - 2) * 2, 0.1, (i % 2) * 1.4, 1.2, 0.8 + rnd() * 0.5, 1.1, i % 2 ? 0x3f9656 : 0xff6f9f, 7, 3, { g: neon2, g0: 0.35 }); put('palm', 0, -0.1, -3, rnd() * 6, 1.05); }
+    t.put('gatehouse', 24.4, 0, lim(24) - 4.4, -0.2, { near: 40, tint: any(TINTS, r) }); t.put('fountain', 0, 0.02, 24.5, 0, { near: 50 }); t.put('gatewall', 0, 0, lim(0) - 2.6, 0, { near: 44, tint: any(TINTS, r) });
+    t.car(-6, 0.09, 12.2, -Math.PI / 2, r); t.car(5, 0.09, 12.6, -Math.PI / 2, r); for (let i = 0; i < 5; i++) t.person(i % 2 ? 'stand' : 'walk', -9 + i * 4.4 + r(), 0.17, 6 + r() * 2, r() * 6, r);
   }
 
-  /** The line `out` metres beyond the kerb near station s0, seen from where the masons stand: [x, z, station]. */
-  kerbline(c, s0, out) { const { M } = this, L = []; for (let d = -66; d <= 66; d += 3) { const p = c.spot(s0 + d, 1, out), dx = p.x - M.ox - M.bx, dz = p.z - M.oz - M.bz; L.push([dx * M.ca - dz * M.sa, dx * M.sa + dz * M.ca, s0 + d]); } return L; }
+  /** The line `out` metres beyond the kerb near station s0, seen from where the stage is: [x, z, station]. */
+  kerbline(c, s0, out) { const { f, c: C, s: S } = this.stage, L = []; for (let d = -66; d <= 66; d += 3) { const p = c.spot(s0 + d, 1, out), dx = p.x - f.x, dz = p.z - f.z; L.push([dx * C - dz * S, dx * S + dz * C, s0 + d]); } return L; }
 
-  // ---- the left, on the ocean: promenade, park, sand, sea
+  // ---- the left, on the ocean: path, park, promenade, dunes, sand
 
-  sands(c, kit) {
-    const { M, F, put, x } = this, r = c.rnd, coast = (s) => this.shoreAt(s), wave = (s) => 19.4 + 1.7 * Math.sin(s * 0.045) + 0.6 * Math.sin(s * 0.13), night = 0xff5fb0;
-    const pink = [0xffb9c8, 0xf9d9c4];
-    this.strip(-1, 2.6, 3.5, WALK2, { lift: 0.07, g: 0x6fd8ff, g0: 0.3, g1: 0.2 });
-    this.strip(-1, 3.5, (s) => wave(s) - 2.4, LAWN, { alt: LAWN2, lift: 0.1, ao1: 0.94 });
-    this.strip(-1, (s) => wave(s) - 2.4, (s) => wave(s) + 2.2, pink[0], { step: 4, alt: pink[1], lift: 0.14, g: 0x59e0ff, g0: 0.35, g1: 0.7 });
-    this.curb(-1, (s) => wave(s) + 2.6, 0.72, 0.5, CORAL, { step: 5, g: 0x59e0ff, g0: 0.8 }); this.curb(-1, (s) => wave(s) + 2.6, 0.1, 0.66, WHITE, { step: 5, y: 0.72, M: F }); this.curb(-1, (s) => wave(s) + 2.33, 0.07, 0.05, 0x35e0ff, { step: 5, y: 0.6, kind: NEON });
-    const sand = (a, b, o) => this.strip(-1, a, b, SAND, { step: 10, alt: 0xf0dab4, lift: 0.12, ...o });
-    sand((s) => wave(s) + 2.8, 34); sand(34, 48, { alt: 0xf7e6c6 }); sand(48, 62); sand(62, (s) => coast(s) - 28, { alt: 0xf7e6c6, rise: 0.18 }); sand((s) => coast(s) - 28, (s) => coast(s) - 15, { lift: 0.3 }); sand((s) => coast(s) - 15, (s) => coast(s) - 6, { lift: 0.32, ao1: 0.86 });
-    this.strip(-1, (s) => coast(s) - 6, (s) => coast(s) + 3, 0xcfb189, { step: 10, lift: 0.3, kind: GLOSS, ao0: 1, ao1: 0.78 });
-    this.sea.shore(c, [70, 78, 84, 90, 96, 102, 108, 114, 122, 134, 152, 180, 220, 270], 1);
-    // coconut palms in the park, denser towards the promenade
-    for (let s = c.s0 + 4; s < c.s1; s += 8.2) { const q = Math.round(s / 8.2) % 3, out = [6.4, 11.5, 15.2][q] + r() * 1.6; this.stand(s, -1, out); put('palm', 0, -0.05, 0, r() * 6.3, 0.82 + r() * 0.42); if (q === 0) { M.ball(0.9, 0.1, 0.3, 1.1, 0.75, 0.9, 0x3f8f52, 7, 3, { g: night, g0: 0.4 }); M.ball(-0.8, 0.1, -0.2, 0.9, 0.6, 0.8, r() < 0.5 ? 0xff5f94 : 0xffc44a, 6, 3, { g: night, g0: 0.4 }); } }
-    for (let s = c.s0 + 14; s < c.s1; s += 26) { const p = c.spot(s, -1, 2.7); x.seats.add(c.slot, p.x, p.y + 0.1, p.z, p.h + Math.PI); }
-    for (let s = c.s0 + 3; s < c.s1; s += 6) { const k = r(); if (k > 0.8) continue; this.stand(s, -1, wave(s) - 1.6 + r() * 3); put('walk', 0, 0.14, 0, k < 0.4 ? Math.PI / 2 : -Math.PI / 2, 0.94 + r() * 0.12, SHIRTS[(r() * SHIRTS.length) | 0]); }
-    // a lifeguard tower in every chunk, no two the same
-    const tower = c.s0 + 52 + (c.i % 3) * 18; this.stand(tower, -1, 57); this.guard(c.i);
-    // beach clubs: parasols in the colours of a hotel
-    const hues = [0xff5a8a, 0x2fc3d8, 0xffcf3a, 0xff7f45, 0x6ccf7a, 0x8d6bea, WHITE];
-    for (let k = 0; k < 2; k++) { const s = c.s0 + 14 + k * 78 + (c.i % 2) * 8, hue = hues[(c.i * 2 + k * 3) % 7]; for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) { if (Math.abs(s + i * 6 - tower) < 12 && j === 0 || r() < 0.07) continue; this.stand(s + i * 6, -1, 54 + j * 6.4); put('parasol', 0, 0.1, 0, Math.PI, 1, j === 1 ? WHITE : hue); if (r() < 0.55) put('lie', r() < 0.5 ? 1.05 : -1.05, 0.26, -0.2, Math.PI, 1, SHIRTS[(r() * SHIRTS.length) | 0]); } this.stand(s - 5, -1, 50); this.flag(hue); }
-    for (let i = 0; i < 10; i++) { this.stand(c.s0 + r() * 160, -1, 28 + r() * 52); if (i % 2) { put('stand', 0, 0.12, 0, r() * 6, 1, SHIRTS[(r() * 10) | 0]); if (r() < 0.6) put('walk', 1.1, 0.12, 0.4, r() * 6, 0.98, SHIRTS[(r() * 10) | 0]); } else { M.quad(-0.5, 0.17, 1.2, 0.6, 0.17, 1.2, 0.6, 0.17, -1.2, -0.5, 0.17, -1.2, hues[(r() * 7) | 0]); put('lie', 0, 0, 0, 0, 1, SHIRTS[(r() * 10) | 0]); } }
-    const it = c.i % 4; if (it === 0 || it === 2) this.volley(c, c.s0 + 118, r); if (it === 1) this.gym(c, c.s0 + 116, r); if (it === 3) this.kiosk(c, c.s0 + 128, r); if (it % 2) this.cats(c, c.s0 + 20 + r() * 30, r);
-    for (const q of this.cross) if (q >= c.s0 && q < c.s1) { // a boardwalk through the sea oats at the end of every street
-      this.strip(-1, 3.4, 60, WOOD, { s0: q - 1.4, s1: q + 1.4, step: 2.8, lift: 0.2 }); for (const k of [-1, 1]) { this.stand(q + k * 1.5, -1, 41); for (let i = 0; i < 9; i++) { F.tube(0, 0, 16 - i * 4, 0.07, 1.1, WOOD, 5, 0.07); if (i) F.bar(0, 0.95, 16 - i * 4, 0, 0.95, 20 - i * 4, 0.03, 0xf2ead8); } for (let i = 0; i < 8; i++) this.oats(k * (1.6 + r() * 3.4), 14 - i * 2.6, r); put('torch', k * 0.2, 0.1, 18, 0, 1); }
+  sands(c) {
+    const { stage: t, lay } = this, r = c.rnd, coast = (s) => this.shoreAt(s), wave = (s) => 19.4 + 1.7 * Math.sin(s * 0.045) + 0.6 * Math.sin(s * 0.13), cross = this.cross.filter((q) => q > c.s0 - 4 && q < c.s1 + 4), clear = (s, d) => !cross.some((q) => Math.abs(q - s) < d), fine = 1;
+    lay.strip(-1, 2.6, 3.5, WALK, CONCRETE, { lift: 0.07 }); lay.strip(-1, 3.5, (s) => wave(s) - 2.4, LAWN, GRASS, { lift: 0.1 });
+    lay.curb(-1, (s) => wave(s) - 2.45, 0.1, 0.14, KERB, CONCRETE, { step: 4, y: 0.06 }); lay.strip(-1, (s) => wave(s) - 2.4, (s) => wave(s) + 2.35, PROM, STONE, { step: 4, lift: 0.14, glow: [GLOW.warm, 0.42, 0.42] });
+    let a = c.s0; // the low coral wall, open at every crossing
+    for (const q of [...cross, 1e9]) { const b = Math.min(c.s1, q - 1.5); if (b > a + 1) { const o = { s0: a, s1: b, step: 5, ends: true }; lay.curb(-1, (s) => wave(s) + 2.6, 0.62, 0.46, CORAL, CONCRETE, o); lay.curb(-1, (s) => wave(s) + 2.6, 0.08, 0.6, 0xf0e6d0, STONE, { ...o, y: 0.62 }); } a = Math.max(a, q + 1.5); }
+    for (const o of [47.4, 49.2]) lay.strip(-1, (s) => o + 1.6 * Math.sin(s * 0.031), (s) => o + 0.42 + 1.6 * Math.sin(s * 0.031), TRACK, SAND, { step: 6, lift: 0.05 }); // where the lifeguards' truck drives
+    // the lawn: palms and flowers
+    for (let s = c.s0 + 4; s < c.s1; s += 9.2) {
+      const q = Math.round(s / 9.2) % 3, out = [6.6, 11.5, 14.8][q] + r() * 1.2; if (!clear(s, 2.2)) continue;
+      this.stand(s, -1, out); this.palm(0, 0, 0.86 + r() * 0.4, 0.04); if (q === 0) { this.bed(1.7, 0.3, r() < 0.5 ? 0xf08fb0 : 0xf6c850, 0.08); t.plant(any(this.low ? ['bush_flower', 'fern'] : ['croton', 'agave', 'bush_flower', 'fern'], r), -1.5, 0.08, 0, s, { tint: 0xe5538a, k: 0.8, lv: 0 }); }
     }
-    { const D = this.stand(c.s0 + 80, -1, coast(c.s0 + 80) + 46); void D; for (let i = -5; i <= 5; i++) M.ball(i * 15, 0.18 - M.oy, 0, 0.45, 0.45, 0.45, i % 2 ? 0xffffff : 0xff5a2a, 6, 4); for (let i = 0; i < 6; i++) { const X = (r() - 0.5) * 140, Z = 12 + r() * 24, col = hues[(r() * 6) | 0]; M.ball(X, 0.12 - M.oy, Z, 0.13, 0.2, 0.13, 0x8a5a3c, 6, 3); if (i % 2) for (let k = 0; k < 6; k++) { const a = k * 1.047, b = a + 1.047; M.bar(X + Math.sin(a) * 0.6, 0.16 - M.oy, Z + Math.cos(a) * 0.6, X + Math.sin(b) * 0.6, 0.16 - M.oy, Z + Math.cos(b) * 0.6, 0.2, k % 2 ? WHITE : col); } } }
-    if (c.i % 3 === 0) { const p = c.spot(c.s0 + 60, -1, coast(c.s0 + 60) + 120 + r() * 60); this.pools.sail.add(c.slot, p.x, 0, p.z, p.h + r() * 1.4 - 0.7 + Math.PI, 1, 1, 1, 0, hues[(r() * 6) | 0]); } if (c.i % 3 === 1) { const p = c.spot(c.s0 + 100, -1, coast(c.s0 + 100) + 105 + r() * 70); this.pools.yacht.add(c.slot, p.x, 0, p.z, p.h + 2.2 + r(), 1.2, 1.2, 1.2, 0, 0xffffff); }
-    void kit;
-  }
-  oats(x, z, r) { const { F } = this; for (let i = 0; i < 5; i++) { const a = r() * 6.28, q = 0.25 + r() * 0.4, h = 0.8 + r() * 0.6; F.quad(x - 0.09, 0, z, x + 0.09, 0, z, x + Math.cos(a) * q, h, z + Math.sin(a) * q, x + Math.cos(a) * q - 0.02, h, z + Math.sin(a) * q, 0x8fae5c, { ao0: 0.7, ao1: 1.15 }); F.quad(x + 0.09, 0, z, x - 0.09, 0, z, x + Math.cos(a) * q - 0.02, h, z + Math.sin(a) * q, x + Math.cos(a) * q, h, z + Math.sin(a) * q, 0xa8bd6a, { ao0: 0.7, ao1: 1.1 }); } }
-  flag(color) { const { M } = this; M.tube(0, 0, 0, 0.05, 5.4, WHITE, 5, 0.035); for (let i = 0; i < 3; i++) { const a = i * 0.62, b = a + 0.62, f = (t) => 0.12 * Math.sin(t * 4); for (const s of [1, -1]) { const p = s > 0 ? [a, b] : [b, a]; M.quad(p[0], 4.3, f(p[0]), p[1], 4.3, f(p[1]), p[1], 5.3, f(p[1]), p[0], 5.3, f(p[0]), color); } } }
-
-  /** Lifeguard towers. Local frame faces the road; the lookout faces the sea (-z). */
-  guard(i) {
-    const { M, F, put } = this, s = i % 7, [wall, roof, trim, neon] = [[0xff8fb2, 0xffe066, 0x35c4cf, 0xff2f9a], [0xffd84d, 0xff6b4a, 0xffffff, 0xff8a2a], [0x54cfd6, 0xff7fae, 0xffe9a8, 0x20dcff], [0xb08cf0, 0x6fe3c4, 0xffffff, 0xa65bff], [0xffffff, 0xff4f5e, 0x2f7fd8, 0xff4040], [0x8ee07a, 0xffb03a, 0xff5f94, 0x3dffb0], [0xff9c5a, 0x3f7fe0, 0xfff0c0, 0x28a0ff]][s], g = { g: neon, g0: 0.7, g1: 0.35 };
-    for (const a of [-1.7, 1.7]) for (const b of [-1.5, 1.5]) { M.bar(a * 1.25, 0, b * 1.2, a, 2.3, b, 0.13, trim); M.bar(a * 1.2, 0.4, b * 1.15, -a, 2.2, b, 0.06, trim); }
-    M.box(0, 2.3, 0, 5.6, 0.22, 5.2, trim, NONE, ''); M.neon(0, 2.34, 0, 5.7, 0.1, 5.3, neon, 'tu');
-    for (const [x0, z0, x1, z1] of [[-2.7, 2.5, 2.7, 2.5], [-2.7, -2.5, 2.7, -2.5], [-2.7, -2.5, -2.7, 2.5], [2.7, -2.5, 2.7, 2.5]]) { for (const h of [2.95, 3.35]) M.bar(x0, h, z0, x1, h, z1, 0.05, WHITE); for (let k = 0; k <= 4; k++) M.bar(x0 + ((x1 - x0) * k) / 4, 2.5, z0 + ((z1 - z0) * k) / 4, x0 + ((x1 - x0) * k) / 4, 3.35, z0 + ((z1 - z0) * k) / 4, 0.045, WHITE); }
-    const cabin = (R, y0, y1) => { M.wall(R, y0, y0 + 0.9, wall, g); M.wall(R, y0 + 0.9, y1, wall, { kind: W.ribbon, v0: 0.18, v1: 0.82, ...g }); };
-    if (s === 0) { cabin(ring(3.6, 3.4, 0.7, { z: 1.7, bay: 1.8 }), 2.5, 4.9); for (let k = 0; k < 6; k++) M.box(0, 4.9 + k * 0.17, 0, 5 - k * 0.55, 0.18, 4.6 - k * 0.5, k % 2 ? wall : roof, NONE, ''); }
-    else if (s === 1) { M.tube(0, 2.5, 0, 1.9, 2.4, wall, 10, 1.9, { kind: W.ribbon, bays: 6, v0: 0, v1: 1, ...g }, false); M.tube(0, 4.9, 0, 2.7, 1.5, roof, 10, 0.2); M.tube(0, 4.8, 0, 2.75, 0.14, trim, 10); }
-    else if (s === 2) { cabin(ring(3.4, 3.2, 0, { z: 1.6, bay: 1.7 }), 2.5, 4.8); for (const k of [-1, 1]) { M.quad(k > 0 ? 0 : -2.7, k > 0 ? 6.4 : 4.7, 2.4, k > 0 ? 2.7 : 0, k > 0 ? 4.7 : 6.4, 2.4, k > 0 ? 2.7 : 0, k > 0 ? 4.7 : 6.4, -2.4, k > 0 ? 0 : -2.7, k > 0 ? 6.4 : 4.7, -2.4, roof); M.quad(-1.7, 4.8, k * 1.6, 1.7, 4.8, k * 1.6, 0.05, 5.95, k * 1.6, -0.05, 5.95, k * 1.6, wall); M.quad(1.7, 4.8, k * 1.6, -1.7, 4.8, k * 1.6, -0.05, 5.95, k * 1.6, 0.05, 5.95, k * 1.6, wall); } }
-    else if (s === 3) { cabin(ring(3.6, 3.2, 1.5, { z: 1.6, bay: 1.8 }), 2.5, 4.9); const E = ring(5.2, 4.8, 2.3, { z: 2.4 }); M.wall(E, 4.9, 5.25, trim); M.roof(E, 5.25, roof); M.ball(0, 5.25, 0, 1.6, 0.9, 1.6, roof, 10, 3, NONE, 0); M.wall(ring(5.3, 4.9, 2.35, { z: 2.45 }), 5, 5.1, neon, { kind: NEON }); }
-    else if (s === 4) { M.tube(0, 2.5, 0, 1.75, 3.1, wall, 12, 1.5, g, false); for (const y of [2.5, 3.72, 4.94]) M.tube(0, y, 0, 1.77 - (y - 2.5) * 0.08, 0.62, roof, 12, 1.72 - (y - 2.5) * 0.08, g, false); M.tube(0, 5.6, 0, 2.1, 0.2, trim, 12); M.tube(0, 5.8, 0, 1, 1.2, 0xffe3a8, 8, 1, { kind: LAMP }, false); M.tube(0, 7, 0, 1.4, 1, roof, 10, 0.1); }
-    else if (s === 5) { cabin(ring(3.6, 3.2, 0, { z: 1.6, bay: 1.8 }), 2.5, 4.8); M.quad(-2.8, 4.6, 2.5, 2.8, 5.9, 2.5, 2.8, 5.9, -2.5, -2.8, 4.6, -2.5, roof); M.quad(2.8, 5.7, 2.5, -2.8, 4.4, 2.5, -2.8, 4.4, -2.5, 2.8, 5.7, -2.5, trim, { ao0: 0.7, ao1: 0.7 }); M.quad(-2.8, 4.4, 2.5, 2.8, 5.7, 2.5, 2.8, 5.9, 2.5, -2.8, 4.6, 2.5, neon, { kind: NEON }); M.quad(1.8, 4.8, 1.6, 1.8, 4.8, -1.6, 1.8, 5.5, -1.6, 1.8, 5.5, 1.6, wall); }
-    else { cabin(ring(3.4, 3.2, 0.4, { z: 1.6, bay: 1.7 }), 2.5, 4.8); M.tube(0, 4.8, 0, 2.9, 0.2, trim, 14); for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI; M.bar(0, 5, 1.75, Math.cos(a) * 2.6, 5 + Math.sin(a) * 2.4, 1.75, 0.16, k % 2 ? roof : wall); } M.tube(0, 5, 0, 0.8, 0.6, roof, 10, 0.4); }
-    for (let k = 0; k < 12; k++) M.box(3 + k * 0.36, 2.32 - k * 0.2, 1.4, 0.38, 0.1, 1.5, k % 2 ? trim : WHITE, NONE, ''); for (const z of [0.66, 2.14]) M.bar(2.8, 3.3, z, 7.3, 0.95, z, 0.05, trim); // ramp
-    M.sign(0, 2.5, 2.56, 2.2, 0.5, word('OCEAN DR'), trim); M.box(-1.9, 2.75, 2.62, 0.6, 0.6, 0.1, 0xff6633, { kind: PAINT }, ''); M.tube(-2.4, 2.5, -2.3, 0.05, 6, WHITE, 5, 0.03); M.quad(-2.4, 7.5, -2.3, -0.9, 7.3, -2.2, -0.9, 8.2, -2.2, -2.4, 8.4, -2.3, roof); M.quad(-0.9, 7.3, -2.2, -2.4, 7.5, -2.3, -2.4, 8.4, -2.3, -0.9, 8.2, -2.2, roof);
-    put('stand', 1.6, 2.5, -2, Math.PI, 1, 0xff4040); F.box(0, 0.05, 3.4, 0.8, 0.9, 0.5, 0xff5a4a); put('stand', 4.4, 0.05, 4, 1, 1, 0xff4040);
-  }
-  volley(c, s, r) {
-    const { M, put } = this; for (let n = 0; n < 2; n++) {
-      this.stand(s + n * 21, -1, 34.5); const line = 0x2f7fe0; for (const [x, z, w, d] of [[0, 8, 9, 0.12], [0, -8, 9, 0.12], [4.5, 0, 0.12, 16], [-4.5, 0, 0.12, 16]]) M.box(x, 0.12, z, w, 0.03, d, line, NONE, 'u');
-      for (const k of [-1, 1]) M.tube(k * 5, 0, 0, 0.08, 2.7, n ? 0xff5a8a : 0xffd23a, 6, 0.08); M.box(0, 2.35, 0, 10, 0.1, 0.04, WHITE); M.box(0, 1.6, 0, 10, 0.07, 0.03, WHITE); for (let i = 0; i < 12; i++) M.box(-4.6 + i * 0.84, 1.62, 0, 0.03, 0.74, 0.02, 0xd8d8d8, NONE, 'ut'); for (let i = 0; i < 2; i++) M.box(0, 1.8 + i * 0.2, 0, 9.8, 0.025, 0.02, 0xd8d8d8, NONE, 'ut');
-      for (const [x, z] of [[-2, 4], [2, 5.4], [-1.4, -3.6], [2.4, -5]]) put(r() < 0.5 ? 'walk' : 'stand', x + r(), 0.12, z + r(), z > 0 ? Math.PI : 0, 1, z > 0 ? 0xff5a8a : 0x30c4d8); M.ball(0.7, 3.6, 0.8, 0.14, 0.14, 0.14, 0xfff6c8, 6, 4);
+    for (let s = c.s0 + 14; s < c.s1; s += 26) { this.stand(s, -1, 2.95); this.bench(0, 0, 0, 0.1); if (r() < 0.5) t.person('sit', 0.4, 0.1, 0.02, 0, r); t.street('bin', 1.7, 0.1, 0, 0); }
+    // the promenade: joggers, skaters, dogs, lamps, benches that look at the sea
+    for (let s = c.s0 + 2; s < c.s1; s += 4.6) { const k = r(); if (k > 0.86) continue; this.stand(s, -1, wave(s) - 1.7 + r() * 3.2); t.person(k < 0.2 ? 'run' : k < 0.36 ? 'skate' : k < 0.42 ? 'surf' : 'walk', 0, 0.14, 0, r() < 0.5 ? Math.PI / 2 : -Math.PI / 2, r); }
+    for (let s = c.s0 + 10; s < c.s1; s += 20) {
+      if (!clear(s, 3)) continue; this.stand(s, -1, wave(s) - 2.9); t.street('lamp_deco', 0, 0.1, 0, 0, { near: 26 });
+      if (Math.round(s / 20) % 2) { this.bench(2.4, 0, Math.PI, 0.1); if (r() < 0.6) t.person('sit', 2.8, 0.1, -0.02, Math.PI, r); } else t.street('bike', 2.2, 0.1, 0.2, 1.3, { tint: any(SHIRTS, r) });
     }
+    // dunes: sea grapes and sea oats between the crossings
+    for (let s = c.s0 + 1.5; s < c.s1; s += 3.1) {
+      if (!clear(s, 4.2) || Math.sin(s * 0.021) + Math.sin(s * 0.057 + 2) < -0.75) continue;
+      this.stand(s, -1, 25.4 + r() * 1.4); if (Math.round(s / 3.1) % 2) t.plant('sea_grape', 0, 0, 0, r() * 6, { k: 0.72 + r() * 0.4, near: 22, lv: this.low ? 0 : 1 });
+      for (let i = this.low ? 2 : 0; i < 2; i++) t.plant('sea_oats', (r() - 0.5) * 3, 0, -1.6 - r() * 3.6, r() * 6, { k: 0.9 + r() * 0.5, near: 22, lv: 0, far: i || !this.rich ? -1 : 0 });
+    }
+    for (const q of cross) {
+      if (q < c.s0 || q >= c.s1) continue;
+      for (let i = 0; i < 4; i++) { this.stand(q, -1, wave(q) + 4.8 + i * 4); t.put('boardwalk', 0, 0, 0, 0, { small: true, lv: 2, near: 0 }); if (i === 1) t.person('surf', 0.3, 0.32, 0, Math.PI, r); }
+      this.stand(q, -1, wave(q) + 1); t.put('shower', 3.2, 0, -2.8, 0, { near: 24 }); const at = this.stand(q, -1, 3.4), l = wave(q) - 5.6; lay.flat(at, [[-1.4, 0], [1.4, 0], [1.4, -l], [-1.4, -l]], 0.13, PROM, STONE); if (r() < 0.8) t.person('walk', 0.4, 0.14, -4 - r() * 8, Math.PI, r);
+    }
+    // a lifeguard tower in every chunk, never two alike in a row
+    const tower = c.s0 + 52 + (c.i % 3) * 18, far = { near: 0, lv: 0 }, sand = { near: 0, lv: this.rich ? 1 : 0 }; this.stand(tower, -1, 56, Math.PI); t.put('guard_' + 'acbed'[c.i % 5], 0, 0, 0, 0, { lv: fine, near: 0 }); t.person('stand', 1.7, 2.1, 1.9, 0, r, { near: 0 }); t.person('stand', 3.6, 0, 2, 0.4, r, { near: 0, tint: 0xd23f3f });
+    // beach clubs: rows of parasols in the colours of a hotel
+    for (let k = 0; k < 2; k++) {
+      const s = c.s0 + 12 + k * 78 + (c.i % 2) * 8, hue = PARASOLS[(c.i * 2 + k * 3) % 7];
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) {
+        if ((Math.abs(s + i * 5.2 - tower) < 9 && j < 2) || r() < 0.07) continue;
+        this.stand(s + i * 5.2, -1, 53 + j * 5.6, Math.PI); t.put('beach_set', 0, 0, 0, (r() - 0.5) * 0.12, { small: true, tint: j % 2 ? 0xffffff : hue, near: 0 }); if (r() < 0.24) t.person('lie', r() < 0.5 ? 0.95 : -0.95, 0.4, 0.1, 0, r, far);
+      }
+      this.stand(s - 4, -1, 51); t.put('boards', 0, 0, 0, 0, { near: 0, small: true });
+    }
+    for (let i = 0; i < 16; i++) { // people who brought their own towel
+      this.stand(c.s0 + r() * 160, -1, 33 + r() * 45, r() * 6.28); const k = r();
+      if (k < 0.45) { t.put('towel', 0, 0, 0, 0, { small: true, tint: any(PARASOLS, r), near: 0, far: -1 }); if (r() < 0.6) t.person('lie', 1.6, 0.05, 0, 0, r, sand); } else if (k < 0.7) { t.person('stand', 0, 0, 0, 0, r, sand); t.person('stand', 0.2, 0, 1.1, Math.PI, r, sand); } else { t.person('lie', 0, 0.05, 0, 0, r, sand); t.person('lie', 1.2, 0.05, 0.1, 0.1, r, sand); }
+    }
+    const it = c.i % 4; if (it === 0 || it === 2) this.volley(c.s0 + 112, r);
+    if (it === 1) { const at = this.stand(c.s0 + 116, -1, 31.5); lay.flat(at, [[-6, 3], [8, 3], [8, -5], [-6, -5]], 0.08, 0xb77a60, RUBBER); t.put('gym', 0, 0.08, 0, 0, { near: 0, lv: fine }); for (let i = 0; i < 4; i++) t.person('stand', -3 + i * 2.8, 0.08, 1 + r(), r() * 6, r); }
+    if (it === 3) { this.stand(c.s0 + 128, -1, 33); t.put('kiosk', 0, 0, 0, 0, { tint: any(PARASOLS, r), lv: fine, near: 0 }); for (let i = 0; i < 4; i++) t.person('stand', Math.sin(i * 1.7) * 3.4, 0.15, Math.cos(i * 1.7) * 3.4, i * 1.7 + Math.PI, r); }
+    if (it % 2) for (let i = 0; i < 4; i++) { const s = c.s0 + 24 + i * 5; this.stand(s, -1, coast(s) - 17 + (i % 2) * 2, 0.5 + r() * 0.3); t.put('hobie', 0, 0, 0, 0, { tint: PARASOLS[(c.i + i * 2) % 7], near: 0 }); }
+    if (c.i % 3 < 2) { const s = c.s0 + 60, p = c.spot(s, -1, coast(s) + 110 + r() * 80); t.at(p.x, 0, p.z, p.h + r() * 6); t.put(c.i % 3 ? 'yacht_a' : 'sail_b', 0, 0, 0, 0, { near: 0, tint: any(HULLS, r) }); }
   }
-  gym(c, s, r) {
-    const { M, put } = this, P = [0x2fc3d8, 0xff5a8a, 0xffd23a]; this.stand(s, -1, 32); M.disc(0, 0.16, 0, 13, 0xe88f6a, 20, PAINT, 0xff7f5a, 0.4, 7.4);
-    for (let i = 0; i < 4; i++) { const x = -9 + i * 5.4, c0 = P[i % 3]; for (const k of [0, 2.4]) M.tube(x + k, 0.1, 0, 0.08, 2.9, c0, 6, 0.08); M.bar(x, 2.9, 0, x + 2.4, 2.9, 0, 0.06, WHITE); if (i % 2) { for (const k of [0, 2.4]) M.tube(x + k, 0.1, -3, 0.08, 2.9, c0, 6, 0.08); for (let j = 0; j <= 5; j++) M.bar(x, 2.9, -j * 0.6, x + 2.4, 2.9, -j * 0.6, 0.045, WHITE); } else { M.box(x + 1.2, 0.5, 2.4, 0.5, 0.1, 1.6, 0x3a4a88); M.box(x + 1.2, 0.1, 2.4, 0.1, 0.4, 0.8, DARK); M.bar(x, 1.2, 3, x + 2.4, 1.2, 3, 0.05, 0xc8ced6); for (const k of [0, 2.4]) M.box(x + k, 0.95, 3, 0.12, 0.5, 0.5, DARK); } put('stand', x + 1.2, 0.12, r() * 1.2 + 0.4, r() * 6, 1.04, SHIRTS[(r() * 10) | 0]); }
-    M.box(0, 0.1, -6.4, 9, 0.7, 0.5, P[1]); M.sign(0, 0.9, -6.2, 6, 1.4, word('BIKES'), 0x1d1830); M.box(0, 0.8, -6.45, 6.4, 1.6, 0.4, 0x1d1830);
-  }
-  kiosk(c, s, r) {
-    const { M, F, put } = this, o = c.i % 2 ? [0xff7fa8, 0xffffff, 'Gelato', 0xff2f9a] : [0x40c8c8, 0xffe08a, 'TIKI BAR', 0x20dcff]; this.stand(s, -1, 27.5);
-    M.box(0, 0, 0, 12, 0.25, 8, WOOD, { g: o[3], g1: 0.5 }, 'u'); M.box(0, 0.25, -1.4, 6.4, 2.7, 3, o[0], { g: o[3], g0: 0.8, g1: 0.4 }, 'u'); M.quad(-2.8, 1.25, 0.12, 2.8, 1.25, 0.12, 2.8, 2.5, 0.12, -2.8, 2.5, 0.12, WHITE, { kind: W.shop, uv: [0, 0.2, 2, 0.8] }); M.box(0, 1.12, 0.4, 6.2, 0.12, 0.7, WHITE); awning(M, -3.4, 3.4, 3.1, 0.1, 1.7, o[0], o[1], 0.6);
-    M.box(0, 2.95, -1.4, 7.4, 0.22, 4, o[1], NONE, ''); M.neon(0, 2.98, -1.4, 7.5, 0.12, 4.1, o[3], 'tu'); M.box(0, 3.17, -0.4, 5, 1.3, 0.2, 0x1d1830); M.sign(0, 3.2, -0.28, 4.8, 4.8 / WIDE_ASPECT, word(o[2]), 0x1d1830); M.sign(0, 3.2, -0.52, 4.8, 4.8 / WIDE_ASPECT, word(o[2]), 0x1d1830, 2);
-    for (const k of [-1, 1]) { put('parasolTable', k * 4.6, 0.25, 2.2, 0, 1, k > 0 ? o[0] : WHITE); put('sit', k * 4.6 - 0.8, 0.25, 2.2, Math.PI / 2, 1, SHIRTS[(r() * 10) | 0]); put('stand', k * 1.4, 0.25, 1.5, Math.PI, 1, SHIRTS[(r() * 10) | 0]); lights(F, k * 3.7, 3.1, 0.4, k * 6, 2.8, 4, 0.5); F.tube(k * 6, 0, 4, 0.05, 2.9, WOOD, 5); } lights(F, -6, 2.8, 4, 6, 2.8, 4, 0.9);
-  }
-  /** Catamarans drawn up on the sand with their sails up. */
-  cats(c, s, r) { const { M } = this; for (let i = 0; i < 4; i++) { this.stand(s + i * 5, -1, 76 + (i % 2) * 2, 0.5 + r() * 0.3); const col = [0xff5a5a, 0xffcf3a, 0x2fc3d8, 0x8d6bea][i]; for (const k of [-1, 1]) M.bar(k * 1.1, 0.4, -2.6, k * 1.1, 0.45, 2.6, 0.24, col); M.box(0, 0.6, 0, 2.3, 0.06, 2, DARK); M.tube(0, 0.6, 0.6, 0.05, 7.4, 0xe0e4e8, 5, 0.04); for (let j = 0; j < 5; j++) { const y = 1.4 + j * 1.25, w0 = 2.5 * (1 - j / 5.4), w1 = 2.5 * (1 - (j + 1) / 5.4), co = j % 2 ? WHITE : col; M.quad(0, y, 0.5, 0.3, y, 0.5 - w0, 0.3, y + 1.25, 0.5 - w1, 0, y + 1.25, 0.5, co); M.quad(0.3, y, 0.5 - w0, 0, y, 0.5, 0, y + 1.25, 0.5, 0.3, y + 1.25, 0.5 - w1, co); } } }
+  volley(s, r) { const { stage: t } = this; for (let n = 0; n < 2; n++) { this.stand(s + n * 18, -1, 38.5); t.put('volley', 0, 0.03, 0, 0, { near: 0, lv: this.low ? 1 : 2 }); for (const [x, z] of [[-2, 4], [2, 5.4], [-1.4, -3.6], [2.4, -5]]) t.person(r() < 0.5 ? 'run' : 'stand', x + r(), 0, z + r(), z > 0 ? Math.PI : 0, r, { near: 0, lv: this.rich ? 1 : 0 }); } }
 
   // ---- the left, on the bay: lawn, promenade, sea wall, boats
 
   bay(c, kit) {
-    const { M, F, put, x } = this, r = c.rnd, top = 3.12, edge = (s) => this.shoreAt(s) - 1.2, inner = (s) => edge(s) - 5.4, belle = kit === 'belle', green = kit !== 'marina', o = { level: top };
-    this.strip(-1, 2.6, 3.5, WALK2, { lift: 0.07, g: 0x6fd8ff, g0: 0.3, g1: 0.2 });
-    this.strip(-1, 3.5, 16, LAWN, { alt: LAWN2, lift: 0.1 }); this.strip(-1, 16, inner, green ? LAWN2 : 0xe2d2bf, { alt: green ? LAWN : 0xead9c6, g: WARM, g0: green ? 0 : 0.2, g1: green ? 0.12 : 0.42, ...o });
-    this.strip(-1, inner, edge, WOOD, { ...o, lift: 0.14, step: 4, alt: 0xc89a6e, g: 0xffb066, g0: 0.3, g1: 0.5 });
-    this.curb(-1, edge, 0.4, 0.5, 0xf4ece2, { level: top }); this.curb(-1, (s) => edge(s) + 0.2, 5.2, 0.3, 0xcdbfb2, { level: -2.1 }); this.curb(-1, (s) => edge(s) + 0.38, 0.1, 0.05, belle ? 0x35e0ff : 0xff5fb0, { level: top, y: -0.35, kind: NEON });
-    this.sea.shore(c, [this.lo(c) - 4, 50, 58, 66, 76, 90, 110, 140, 180, 230], 0);
-    for (let s = c.s0 + 6; s < c.s1; s += 13) { this.stand(s, -1, 6.4); put('royal', 0, 0, 0, r() * 6, 0.92 + r() * 0.16); M.ball(1.6, 0.05, 0, 1.2, 0.8, 1, r() < 0.5 ? 0xff5f94 : 0x3f8f52, 7, 3, { g: 0xff5fb0, g0: 0.4 }); M.ball(-1.4, 0.05, 0.2, 1, 0.65, 0.9, 0x357e48, 6, 3, { g: 0xff5fb0, g0: 0.4 }); }
-    for (let s = c.s0 + 10; s < c.s1; s += 20) { this.stand(s, -1, inner(s) - 1.6); M.oy = top; put('palm', 0, 0, 0, r() * 6, 0.8 + r() * 0.35); if (!c.free(s, -1, inner(s) - 1.6, 5)) continue; M.box(5, 0, 0.4, 0.14, 3.6, 0.14, DARK); M.ball(5, 3.8, 0.4, 0.26, 0.26, 0.26, 0xffdca8, 6, 4, { kind: LAMP }); if (r() < 0.7) { this.stand(s + 6, -1, inner(s) + 2.6); M.oy = top; put('walk', 0, 0.14, 0, r() < 0.5 ? 1.57 : -1.57, 1, SHIRTS[(r() * 10) | 0]); } }
-    for (let s = c.s0 + 16; s < c.s1; s += 40) { const p = c.spot(s, -1, 2.7); x.seats.add(c.slot, p.x, p.y + 0.1, p.z, p.h + Math.PI); }
-    const berth = (s, far, big) => { // a finger pier with a boat on each side
-      const e = edge(s) + 0.6; if (!c.free(s, -1, e + far + 6, 9, 4, true)) return;
-      this.stand(s, -1, e); M.oy = F.oy = 0; M.box(0, 0.75, -far / 2, 2.2, 0.22, far, WOOD, { g: 0xffb066, g1: 0.4 }, ''); M.quad(-1, 0.95, 0.4, 1, 0.95, 0.4, 1, 0.95, -0.2, -1, 0.95, -0.2, WOOD); for (let z = 3; z <= far; z += 6) for (const k of [-1, 1]) { M.tube(k * 1.15, -2, -z, 0.16, 4, 0xd8cfc4, 6, 0.16); M.tube(k * 1.15, 2, -z, 0.17, 0.12, 0x35e0ff, 6, 0.17, { kind: NEON }); }
-      for (const k of [-1, 1]) { const t = r(); if (t < 0.12) continue; if (big ? t < 0.6 : t < 0.3) put('yacht', k * 4.7, 0, -far * 0.55, k > 0 ? 0 : 0, 0.82 + r() * 0.26, HULLS[(r() * HULLS.length) | 0]); else put('moored', k * 3.8, 0, -far * 0.52, Math.PI, 0.9 + r() * 0.3, WHITE); }
-    };
-    if (kit === 'marina') { for (let s = c.s0 + 11; s < c.s1 - 4; s += 17) berth(s, 19 + ((s * 7) % 5), r() < 0.7); this.waterfront(c, r, edge, top);
-      for (let s = c.s0 + 8; s < c.s1; s += 16) { if (!c.free(s, -1, 12.5, 2)) continue; this.stand(s, -1, 12.5); M.oy = top; this.flag([0xff5a8a, 0x2fc3d8, 0xffcf3a, 0xff7f45, 0x8d6bea][Math.round(s / 16) % 5]); }
-      for (const d of [6, 14, 82, 90]) { const s = c.s0 + d, o = 20 + r() * 4; if (r() < 0.25 || !c.free(s, -1, o, 5, 4)) continue; this.stand(s, -1, o, 0.5 + r() * 0.3); M.oy = top; this.skiff(0, 0.75, 0, [0xffffff, 0xff6f91, 0x35c4cf, 0xffd45e, 0x3f5fc0][(r() * 5) | 0]); M.box(0, 0.45, -0.4, 1.7, 0.14, 5.4, 0x9aa4b2, NONE, ''); for (const k of [-1, 1]) M.wheel(k * 0.95, 0.34, -0.9, 0.34, 0.2, 0x17171d, 0xe8e8ee, 10); }
+    const { stage: t, lay } = this, r = c.rnd, top = 3.12, edge = (s) => this.shoreAt(s) - 1.2, inner = (s) => edge(s) - 5.4, green = kit !== 'marina', o = { level: top };
+    lay.strip(-1, 2.6, 3.5, WALK, CONCRETE, { lift: 0.07 }); lay.strip(-1, 3.5, 16, LAWN, GRASS, { lift: 0.1 }); lay.strip(-1, 16, inner, green ? LAWN : WALK, green ? GRASS : STONE, { ...o, glow: green ? null : [GLOW.warm, 0.3, 0.45] });
+    lay.strip(-1, inner, edge, WOOD, DECK, { ...o, lift: 0.14, step: 4, glow: [GLOW.warm, 0.4, 0.5] }); lay.curb(-1, edge, 0.36, 0.5, 0xe6decf, CONCRETE, { level: top }); lay.curb(-1, (s) => edge(s) + 0.2, 5.2, 0.3, 0xb3a996, CONCRETE, { level: -2.1 });
+    for (let s = c.s0 + 6; s < c.s1; s += 13) { this.stand(s, -1, 6.4); this.palm(0, 0, 0.96 + r() * 0.2, 0.04); this.bed(1.8, 0, r() < 0.5 ? 0xf08fb0 : 0xf6c850, 0.08); t.plant(any(['croton', 'bush_flower', 'agave', 'hibiscus'], r), -1.6, 0.08, 0.1, s, { tint: 0xe5538a, k: 0.9, lv: 0 }); }
+    for (let s = c.s0 + 10; s < c.s1; s += 20) {
+      this.stand(s, -1, inner(s) - 1.6); t.f.y = top; this.palm(0, 0, 0.85 + r() * 0.35); if (!c.free(s, -1, inner(s) - 1.6, 5)) continue;
+      t.street('lamp_deco', 5, 0.02, 0.4, 0); this.bench(8, 0.6, Math.PI, 0.02); if (r() < 0.75) { this.stand(s + 6, -1, inner(s) + 2.6); t.f.y = top; t.person(r() < 0.3 ? 'run' : 'walk', 0, 0.14, 0, r() < 0.5 ? 1.57 : -1.57, r); }
     }
-    else if (kit === 'resort') { for (const s of [c.s0 + 30, c.s0 + 118]) berth(s, 20, true); this.poolDeck(c, r, top); }
-    else { if (c.s0 > 2880) for (const s of [c.s0 + 40, c.s0 + 110]) berth(s, 20, true); this.park(c, r, top, edge); }
-    { const s = c.s0 + 70, out = edge(s) + 95 + r() * 90; if (c.free(s, -1, out, 14, 30, true)) { const p = c.spot(s, -1, out); (c.i % 2 ? this.pools.sail : this.pools.yacht).add(c.slot, p.x, 0, p.z, p.h + r() * 6, 1.1, 1.1, 1.1, 0, HULLS[(r() * HULLS.length) | 0]); } }
+    for (let s = c.s0 + 16; s < c.s1; s += 40) { this.stand(s, -1, 2.95); this.bench(0, 0, 0, 0.1); }
+    const BERTH = { yacht_a: [4.7, -16.4], yacht_b: [3.9, -10], sail_a: [3.4, -9], sport: [3.1, -8], runabout: [2.8, -7] };
+    const berth = (s, big) => { // a finger pier with a boat on each side
+      const e = edge(s) + 0.5; if (!c.free(s, -1, e + 27, 9, 4, true)) return;
+      this.stand(s, -1, e); t.f.y = 0; t.put('pier', 0, 0, 0, 0, { near: 40 }); if (r() < 0.6) t.person('stand', 0.3, 0.95, -4 - r() * 12, r() * 6, r, { near: 0 });
+      for (const k of [-1, 1]) { const a = r(); if (a < 0.1) continue; const n = big ? (a < 0.42 ? 'yacht_a' : a < 0.74 ? 'yacht_b' : a < 0.88 ? 'sail_a' : 'sport') : a < 0.3 ? 'yacht_b' : a < 0.55 ? 'sport' : a < 0.85 ? 'sail_a' : 'runabout', [x, z] = BERTH[n]; t.put(n, k * x, 0, z, r() < 0.7 ? Math.PI : 0, { near: 46, tint: any(HULLS, r) }); }
+    };
+    if (kit === 'marina') {
+      for (let s = c.s0 + 11; s < c.s1 - 4; s += 17) berth(s, r() < 0.7); this.waterfront(c, r, edge, top);
+      for (const d of [6, 14, 82, 90]) { // boats on trailers
+        const s = c.s0 + d, u = 20 + r() * 4; if (r() < 0.25 || !c.free(s, -1, u, 5, 4)) continue;
+        const at = this.stand(s, -1, u, 0.5 + r() * 0.3); at.y = top; t.put(r() < 0.5 ? 'sport' : 'runabout', 0, 1.05, 0, 0, { near: 30, tint: any(HULLS, r) }); lay.box(at, 0, 0.5, -0.3, 1.5, 0.16, 5.6, 0x8a9096, METAL); for (const k of [-1, 1]) lay.box(at, k * 0.86, 0, -1.2, 0.22, 0.66, 0.66, 0x222428, RUBBER);
+      }
+    } else if (kit === 'resort') { for (const s of [c.s0 + 30, c.s0 + 118]) berth(s, true); this.poolDeck(c, r, top); }
+    else { if (c.s0 > 2880) for (const s of [c.s0 + 40, c.s0 + 110]) berth(s, true); this.park(c, r, top, edge); }
+    const s = c.s0 + 70, out = edge(s) + 95 + r() * 90; if (c.free(s, -1, out, 14, 30, true)) { const p = c.spot(s, -1, out); t.at(p.x, 0, p.z, p.h + r() * 6); t.put(c.i % 2 ? 'sail_b' : 'yacht_a', 0, 0, 0, 0, { near: 0, tint: any(HULLS, r) }); }
   }
-  lo(c) { let m = 999; for (const v of this.coast) if (v < m) m = v; return m; void c; }
-  /** Sunset Harbour: bars on the boardwalk and racks of boats. */
+  /** Sunset Harbour: bars on the boardwalk, racks of boats, the dockmaster. */
   waterfront(c, r, edge, top) {
-    const { M, F, put } = this;
+    const { stage: t } = this;
     for (let k = 0; k < 2; k++) {
-      const s = c.s0 + 40 + k * 80, out = Math.min(26, edge(s) - 17), kind = (c.i + k * 2) % 4, [neon, neon2] = NEONS[(c.i * 3 + k) % NEONS.length]; if (!c.free(s, -1, out, 10, 12)) continue;
-      this.stand(s, -1, out); M.oy = F.oy = top; const pal = PAL[(c.i * 5 + k * 3) % PAL.length];
-      if (kind === 0 || kind === 2) { // thatched bar under strings of bulbs
-        M.box(0, 0, 0, 24, 0.3, 15, WOOD, { g: WARM, g1: 0.6 }, 'u'); M.box(0, 0.3, 0, 8, 1.1, 5, kind ? 0x9c6b45 : pal.accent, { g: WARM, g0: 0.8, g1: 0.8 }, 'u'); M.box(0, 1.4, 0, 8.6, 0.12, 5.6, 0xf6e6cf); M.box(0, 1.5, 0, 2.6, 1.5, 1.4, 0x5a3c2a, { g: 0xff9a50, g0: 0.9, g1: 0.9 }, 'u'); for (const a of [-3.8, 3.8]) for (const b of [-2.3, 2.3]) M.tube(a, 1.4, b, 0.13, 2.1, 0x8a6240, 6, 0.13);
-        M.tube(0, 3.3, 0, 6.6, 1.1, 0xc79a5a, 10, 4.2, { ao0: 0.85 }, false); M.tube(0, 4.3, 0, 4.5, 2.2, 0xd6ab68, 10, 0.2); M.tube(0, 3.22, 0, 6.6, 0.12, neon, 10, 6.6, { kind: NEON }, false);
-        for (const [a, b] of [[-11, 6.6], [11, 6.6], [-11, -6.6], [11, -6.6]]) { M.tube(a, 0, b, 0.09, 4, DARK, 5, 0.09); lights(F, a, 3.9, b, a * 0.4, 3.9, b * 0.4, 0.5); } lights(F, -11, 3.9, 6.6, 11, 3.9, 6.6, 1); lights(F, -11, 3.9, -6.6, 11, 3.9, -6.6, 1);
-        for (const a of [-9, -6.4, 6.4, 9]) for (const b of [-4.4, 0, 4.4]) { put('parasolTable', a, 0.3, b, r() * 6, 1, r() < 0.5 ? pal.accent : 0xffffff); if (r() < 0.7) put('sit', a + 0.8, 0.28, b, -1.57, 1, SHIRTS[(r() * 10) | 0]); } for (let i = 0; i < 5; i++) put('stand', -3.2 + i * 1.6, 0.3, 3.4, Math.PI, 1, SHIRTS[(r() * 10) | 0]);
-        M.box(0, 3.9, 6.7, 6, 1.5, 0.2, 0x1d1830); M.sign(0, 3.95, 6.82, 5.6, 5.6 / WIDE_ASPECT, word(kind ? 'TIKI BAR' : 'SUNSET MARINA'), 0x1d1830); M.sign(0, 3.95, 6.58, 5.6, 5.6 / WIDE_ASPECT, word(kind ? 'TIKI BAR' : 'SUNSET MARINA'), 0x1d1830, 2);
-      } else if (kind === 1) { // dry stack: motor boats on shelves
-        for (let i = 0; i < 6; i++) { const X = -11.5 + i * 4.6; for (const z of [-4, 0, 4]) M.box(X, 0, z, 0.3, 11, 0.3, 0x3f7fd8); if (i < 5) for (let j = 0; j < 3; j++) { M.box(X + 2.3, 0.6 + j * 3.4, -3.4, 4.6, 0.2, 0.24, 0xffc04a); M.box(X + 2.3, 0.6 + j * 3.4, 3.4, 4.6, 0.2, 0.24, 0xffc04a); if (r() < 0.9) this.skiff(X + 2.3, 1 + j * 3.4, 0, [0xffffff, 0xff6f91, 0x35c4cf, 0xffd45e, 0x3f5fc0][(r() * 5) | 0]); } }
-        M.box(0, 11, 0, 24.4, 0.35, 10, 0xf4f1ec, NONE, ''); M.neon(0, 11.05, 0, 24.5, 0.18, 10.1, neon, 'tu'); M.box(0, 11.4, 4.6, 14, 3.5, 0.3, 0x1d1830, NONE, 'u'); M.sign(0, 11.5, 4.78, 13, 13 / WIDE_ASPECT, word('SUNSET MARINA'), 0x1d1830); M.sign(0, 11.5, 4.42, 13, 13 / WIDE_ASPECT, word('SUNSET MARINA'), 0x1d1830, 2);
-      } else { // clubhouse
-        const R = ring(20, 11, 4, { z: 5.5, bay: 2.8 }); M.wall(R, 0, 4, pal.wall, { kind: W.lobby, g: WARM, g0: 0.6, g1: 0.5 }); const E = ring(24, 15, 6, { z: 7.5 }); M.wall(E, 4, 4.4, pal.trim); M.roof(E, 4.4, WOOD); M.ledge(R, E, 4, pal.trim, false, { ao0: 0.65, g: WARM, g0: 0.7 }); M.wall(ring(24.1, 15.1, 6.05, { z: 7.55 }), 4.12, 4.26, neon, { kind: NEON }); const R2 = ring(12, 7, 3, { z: 3, bay: 2.4 }); M.wall(R2, 4.4, 7.6, pal.wall, { kind: W.ribbon, g: neon2, g0: 0.7, g1: 0.2 }); const T = ring(15, 10, 4.4, { z: 4.6 }); M.wall(T, 7.6, 7.95, pal.trim); M.roof(T, 7.95, pal.trim); M.wall(ring(15.1, 10.1, 4.45, { z: 4.65 }), 7.7, 7.84, neon2, { kind: NEON });
-        for (const X of [-9, -5, 5, 9]) put('parasolTable', X, 4.4, 5.6, r() * 6, 1, pal.accent); M.tube(0, 7.9, -1, 0.14, 9, 0xf4f1ec, 6, 0.08); M.box(0, 13, -1, 4.6, 0.09, 0.09, 0xf4f1ec); M.sign(0, 8.2, 3.6, 8, 8 / WIDE_ASPECT, word('La Fontana'), 0x1d1830); M.box(0, 8.1, 3.42, 8.4, 2.1, 0.3, 0x1d1830);
+      const s = c.s0 + 40 + k * 80, out = Math.min(26, edge(s) - 17), kind = (c.i + k * 2) % 4; if (!c.free(s, -1, out, 10, 12)) continue;
+      this.stand(s, -1, out - 7.5); t.f.y = top; t.put(['tiki', 'drystack', 'dockhouse', 'shops_c'][kind], 0, 0.02, 0, 0, { tint: any(TINTS, r) });
+      if (kind === 0) {
+        for (const a of [-9, -6.4, 6.4, 9]) for (const b of [-3.4, -7.5, -11.6]) { t.street('cafe_set', a, 0.32, b, r() * 6, { tint: 0xf2b632 }); t.street('umbrella', a, 0.32, b, 0, { tint: a > 0 ? 0x2fa68c : 0xf0855a }); if (r() < 0.7) t.person('sit', a + 0.64, 0.32, b, -1.57, r); }
+        for (let i = 0; i < 5; i++) t.person('stand', -3.2 + i * 1.6, 0.32, -3.6, Math.PI, r);
+      } else {
+        this.palm(-14.4, -2, 0.95); t.plant('planter', -11, 0.02, 1.6, 0); t.plant('planter', 11, 0.02, 1.6, 1); t.person('stand', 3, 0.02, 2.4, r() * 6, r); t.person('walk', -4, 0.02, 3, 1.57, r);
+        if (kind === 2) { t.street('crate', 7.4, 0.02, -2, 0.3); t.street('crate', 7.9, 0.02, -2.8, 0.1); this.palm(13, -4, 0.9); }
       }
     }
   }
-  skiff(x, y, z, color) { const { M } = this; M.loft([[-3.2, 0.95, 0.9], [0, 1.05, 0.95], [2, 0.8, 1.05], [3.4, 0.05, 1.2]].map(([q, w, h]) => [[x - w, y + h, z + q], [x - w * 0.7, y + 0.15, z + q], [x + w * 0.7, y + 0.15, z + q], [x + w, y + h, z + q]]), color, { kind: GLOSS }); M.quad(x - 0.9, y + 0.85, z - 3, x + 0.9, y + 0.85, z - 3, x + 0.7, y + 0.95, z + 1.9, x - 0.7, y + 0.95, z + 1.9, 0xf4ece0); M.box(x, y + 0.9, z - 0.4, 1, 0.7, 0.9, WHITE, NONE, 'u'); M.box(x, y + 0.3, z - 3.4, 0.4, 1.2, 0.5, 0x22242e); }
-
   /** Collins Avenue, bay side: the resorts' pools, cabanas and lawns. */
   poolDeck(c, r, top) {
-    const { M, F, put } = this;
+    const { stage: t } = this;
     for (let k = 0; k < 2; k++) {
       const s = c.s0 + 42 + k * 78, out = 27; if (!c.free(s, -1, out, 13, 6) || this.shoreAt(s) < 42) continue;
-      const [neon, neon2] = NEONS[(c.i * 2 + k) % NEONS.length], hue = [0xff5a8a, 0x2fc3d8, 0xffcf3a, 0xff7f45, 0xffffff][(c.i + k * 2) % 5], shape = (c.i + k) % 3; this.stand(s, -1, out); M.oy = F.oy = top;
-      M.box(0, 0, 0, 60, 0.22, 20, 0xf2dfd0, { g: 0x35d8ff, g1: 0.35 }, 'u'); const P = shape === 0 ? ring(30, 9, 4.4, { z: 4.5 }) : shape === 1 ? ring(22, 11, 5.4, { x: -4, z: 5.5 }) : ring(34, 7, 1, { z: 3.5 }); M.wall(P, 0.22, 0.34, 0xffffff); M.roof(P, 0.33, 0x2fd0e4, WATER); if (shape === 1) { const Q = ring(10, 8, 3.9, { x: 11, z: 4 }); M.wall(Q, 0.22, 0.35, 0xffffff); M.roof(Q, 0.34, 0x2fd0e4, WATER); }
-      for (let i = 0; i < 9; i++) { const X = -26 + i * 6.5; if (i % 3 !== 1) put('cabana', X, 0.2, -8, 0, 1, i % 2 ? hue : 0xffffff); if (Math.abs(X) > 18) put('parasol', X, 0.2, 5, 0, 1, hue); if (i % 2) put('parasol', X, 0.2, 7.8, Math.PI, 1, i % 4 === 1 ? hue : 0xffffff); if (r() < 0.5) put('lie', X + 1.05, 0.36, 7.6, 0, 1, SHIRTS[(r() * 10) | 0]); if (r() < 0.4) put('stand', X, 0.22, -5, r() * 6, 1, SHIRTS[(r() * 10) | 0]); }
-      for (const X of [-22, -9, 9, 22]) put('palm', X, 0.1, -5.6, r() * 6, 0.72 + r() * 0.2); for (const X of [-29, 29]) for (const Z of [-9, 9]) put('torch', X, 0.2, Z, 0, 1.1); hedge(M, -30, 10.6, 30, 10.6, 0.9); void neon; void neon2;
-      if (k) { const a = -30, b = 30; for (const X of [a, 0, b]) F.tube(X, 0.2, 9.4, 0.06, 4, DARK, 5); lights(F, a, 4.1, 9.4, 0, 4.1, 9.4, 1.1, hue); lights(F, 0, 4.1, 9.4, b, 4.1, 9.4, 1.1, hue); }
+      const hue = PARASOLS[(c.i + k * 2) % 6], b = (c.i + k) % 2; this.stand(s, -1, out); t.f.y = top; t.put(b ? 'pooldeck_b' : 'pooldeck_a', 0, 0, 0, 0, { near: 50 });
+      for (let i = 0; i < 11; i++) {
+        const X = -26.5 + i * 5.3, z = b ? 6.6 : 7.6; if (!b && i % 2 === 0) t.put('cabana', X, 0.22, -8.2, 0, { small: true, tint: i % 4 ? hue : 0xffffff, near: 40 });
+        if (r() < 0.9) t.put('beach_set', X, 0.22, z, 0, { small: true, tint: i % 2 ? 0xffffff : hue, near: 0, lv: this.low ? 1 : 2 }); if (r() < 0.4) t.person('lie', X + 0.95, 0.62, z + 0.1, 0, r); if (r() < 0.4) t.person('stand', X, 0.22, 5.6, r() * 6, r);
+      }
+      for (const X of [-30, -20, 20, 30]) this.palm(X, 10.8, 0.86 + r() * 0.2); t.hedge(-30, 10.7, 30, 10.7, 'hedge_low'); for (const X of [-29.6, 29.6]) for (const Z of [-9, 9]) t.put('torch', X, 0, Z, 0, { near: 0 });
     }
   }
-
-  /** South Pointe: lawns, winding path, light pylons. */
+  /** South Pointe: lawns, winding path, trees and lamps. */
   park(c, r, top, edge) {
-    const { M, put } = this, path = (s) => 21 + 4 * Math.sin(s * 0.052); this.strip(-1, (s) => path(s) - 1.7, (s) => path(s) + 1.7, 0xf6e2d2, { step: 4, alt: 0xffc9d0, level: top, lift: 0.08, g: 0x59e0ff, g0: 0.5, g1: 0.5 });
-    for (let s = c.s0 + 8; s < c.s1; s += 14) { const o = 12 + r() * 22; if (Math.abs(o - path(s)) < 2.6 || o > edge(s) - 9) continue; this.stand(s, -1, o); M.oy = top; const t = r(); if (t < 0.45) put('palm', 0, 0, 0, r() * 6, 0.9 + r() * 0.4); else if (t < 0.75) { if (c.free(s, -1, o, 4)) this.tree(0, 0, 0.9 + r() * 0.4); } else M.ball(0, 0, 0, 5, 1.3, 4, LAWN2, 10, 3, NONE, 0); }
-    for (let s = c.s0 + 20; s < c.s1; s += 40) { this.stand(s, -1, path(s) + 3.4); M.oy = top; if (!this.clear(0, 0, 4)) continue; const hue = [0xff3fa0, 0x28e0ff, 0xa65bff, 0xff9a3c][Math.round(s / 40) % 4]; M.tube(0, 0, 0, 0.42, 9, 0xffffff, 8, 0.3, { g: hue, g0: 1, g1: 0.8 }, false); for (let i = 0; i < 6; i++) M.tube(0, 2.2 + i * 1.15, 0, 0.5, 0.42, hue, 8, 0.5, { kind: NEON }); M.tube(0, 9, 0, 0.7, 0.3, 0xffffff, 8, 0.7); }
-    for (let i = 0; i < 8; i++) { const s = c.s0 + r() * 160; this.stand(s, -1, path(s) + (r() - 0.5) * 2.4); M.oy = top; put('walk', 0, 0.1, 0, r() < 0.5 ? 1.57 : -1.57, 1, SHIRTS[(r() * 10) | 0]); }
+    const { stage: t, lay } = this, path = (s) => 21 + 4 * Math.sin(s * 0.052); lay.strip(-1, (s) => path(s) - 1.7, (s) => path(s) + 1.7, PROM, STONE, { step: 4, level: top, lift: 0.07, glow: [GLOW.warm, 0.42, 0.42] });
+    for (let s = c.s0 + 8; s < c.s1; s += 11) {
+      const o = 12 + r() * 22; if (Math.abs(o - path(s)) < 3 || o > edge(s) - 9) continue; this.stand(s, -1, o); t.f.y = top; const a = r();
+      if (a < 0.4) this.palm(0, 0, 0.95 + r() * 0.4); else if (a < 0.72) { if (c.free(s, -1, o, 4)) this.tree(0, 0, 0.8 + r() * 0.3, any(TREES, r)); } else { t.plant('sea_grape', 0, 0, 0, s, { k: 1 }); t.plant('bush_flower', 2.4, 0, 0.6, s, { tint: 0xf2a23a }); }
+    }
+    for (let s = c.s0 + 20; s < c.s1; s += 20) { this.stand(s, -1, path(s) + 2.6); t.f.y = top; t.street('lamp_deco', 0, 0.02, 0, 0); if (Math.round(s / 20) % 2) { this.bench(2.2, 0, 0, 0.02); if (r() < 0.6) t.person('sit', 2.5, 0.02, 0.02, 0, r); } }
+    for (let i = 0; i < 9; i++) { const s = c.s0 + r() * 160; this.stand(s, -1, path(s) + (r() - 0.5) * 2.4); t.f.y = top; t.person(any(['walk', 'run', 'skate', 'walk'], r), 0, 0.08, 0, r() < 0.5 ? 1.57 : -1.57, r); }
   }
 
   // ---- one of a kind
 
   landmarks(c) {
-    const at = (s) => s >= c.s0 && s < c.s1, { M, F, put } = this;
-    if (at(2230)) { // the fishing pier, straight out from the point
-      const s = 2230, e = this.shoreAt(s) - 3; this.stand(s, -1, e); M.oy = F.oy = 0; const L = 120, y = 3.2; M.box(0, y, -L / 2, 6, 0.4, L, WOOD, { g: WARM, g1: 0.5 }, ''); M.box(0, y, -L - 7, 18, 0.4, 16, WOOD, { g: WARM, g1: 0.5 }, '');
-      for (let z = 6; z < L; z += 12) for (const k of [-1, 1]) { M.tube(k * 2.6, -4, -z, 0.28, 7.4, 0xcfc4b8, 7, 0.28); M.box(k * 2.8, y + 0.4, -z, 0.14, 4, 0.14, DARK); M.ball(k * 2.8, y + 4.6, -z, 0.3, 0.3, 0.3, 0xffdca8, 6, 4, { kind: LAMP }); M.neon(k * 3.02, y + 0.1, -z, 0.06, 0.16, 8, z % 24 ? 0x35e0ff : 0xff4fa8, ''); }
-      for (const k of [-1, 1]) { for (const h of [0.75, 1.2]) M.box(k * 2.9, y + h, -L / 2, 0.08, 0.08, L, WHITE, NONE, ''); for (let z = 2; z < L; z += 3) F.box(k * 2.9, y + 0.4, -z, 0.06, 0.8, 0.06, WHITE); M.box(k * 8.9, y + 1.1, -L - 7, 0.1, 0.1, 16, WHITE, NONE, ''); }
-      M.tube(0, y + 0.4, -L - 7, 5, 3, 0xffffff, 12, 5, { kind: W.lobby, bays: 9, v1: 1, g: WARM, g0: 0.5, g1: 0.5 }, false); M.tube(0, y + 3.4, -L - 7, 7.4, 0.3, 0xffffff, 12); M.tube(0, y + 3.46, -L - 7, 7.5, 0.16, 0xff3fa0, 12, 7.5, { kind: NEON }, false); M.tube(0, y + 3.7, -L - 7, 6.6, 3.2, 0xff8f6a, 12, 0.6); M.tube(0, y + 6.9, -L - 7, 0.6, 1.4, 0xffe3a8, 8, 0.6, { kind: LAMP }); for (let i = 0; i < 6; i++) put('stand', (i % 2 ? 2 : -2), y + 0.4, -14 - i * 16, i % 2 ? 1.57 : -1.57, 1, SHIRTS[i]);
-    }
-    if (at(2400)) { // the lookout: a white lighthouse with a ramp winding round it
-      this.stand(2400, -1, 25); M.oy = F.oy = 3.12; const H = 24; M.tube(0, 0, 0, 10, 0.5, 0xf4e4d6, 20, 10, { g: 0x59e0ff, g1: 0.5 }); M.tube(0, 0.5, 0, 3.6, H, 0xffffff, 16, 2.3, { ao0: 0.92, g: 0xff4fa8, g0: 1, g1: 0.25 }, false); for (const [a, b] of [[4, 7.4], [11, 14.4], [18, 21.4]]) M.tube(0, 0.5 + a, 0, 3.62 - (1.3 * a) / H, b - a, 0xff7f9f, 16, 3.62 - (1.3 * b) / H, { g: 0xff4fa8, g0: 0.8, g1: 0.5 }, false);
-      let p = null; for (let i = 0; i <= 64; i++) { const a = i * 0.36, y = 0.6 + (i / 64) * (H - 3), q = 5.6 - (i / 64) * 1.5, P = [Math.sin(a) * 3.4, y, Math.cos(a) * 3.4], Q = [Math.sin(a) * q, y, Math.cos(a) * q]; if (p) { M.quad(...p[1], ...Q, ...P, ...p[0], 0xf0e2d6); M.quad(...p[0], ...P, ...Q, ...p[1], 0xe0d0c4, { ao0: 0.7, ao1: 0.7 }); const up = (v, h) => [v[0], v[1] + h, v[2]]; M.quad(...p[1], ...Q, ...up(Q, 0.9), ...up(p[1], 0.9), 0xbfe6ea, { kind: GLOSS }); M.quad(...Q, ...p[1], ...up(p[1], 0.9), ...up(Q, 0.9), 0xbfe6ea, { kind: GLOSS }); M.quad(...up(p[1], -0.12), ...up(Q, -0.12), ...Q, ...p[1], i % 16 < 8 ? 0x35e0ff : 0xff4fa8, { kind: NEON }); } p = [P, Q]; }
-      M.tube(0, H, 0, 4.6, 0.4, 0xffffff, 16, 4.6); M.tube(0, H + 0.1, 0, 4.7, 0.18, 0x35e0ff, 16, 4.7, { kind: NEON }, false); M.tube(0, H + 0.4, 0, 1.9, 3, 0xfff0c0, 10, 1.9, { kind: LAMP }, false); for (let i = 0; i < 8; i++) M.box(Math.sin(i * 0.785) * 1.95, H + 0.4, Math.cos(i * 0.785) * 1.95, 0.14, 3, 0.14, 0xffffff); M.tube(0, H + 3.4, 0, 2.7, 1.8, 0xff5f83, 12, 0.2); M.tube(0, H + 5.2, 0, 0.07, 2.4, 0xffffff, 5, 0.03);
-    }
-    if (at(6900) || at(1640)) this.arch(c, at(6900) ? 6900 : 1640);
+    const at = (s) => s >= c.s0 && s < c.s1, { stage: t } = this, r = c.rnd;
+    if (at(2230)) { this.stand(2230, -1, this.shoreAt(2230) - 3); t.f.y = 0; t.put('pier_big', 0, 0, 0, 0, { near: 90 }); for (let i = 0; i < 9; i++) t.person('stand', i % 2 ? 2.2 : -2.2, 3.55, -10 - i * 12, i % 2 ? 1.57 : -1.57, r); }
+    if (at(2400)) { this.stand(2400, -1, 25); t.f.y = 3.12; t.put('lighthouse', 0, 0, 0, 0, { near: 80 }); }
+    for (const s of [6900, 1640]) if (at(s)) this.arch(c, s);
   }
   /** OCEAN DRIVE over the road, on two art deco pylons. */
   arch(c, s) {
-    const { M } = this, { road } = c; let y = 0; if (road.openAt(s)) return;
-    for (const k of [-1, 1]) { this.stand(s, k, 1.5); y = M.oy; for (const [w, h, col] of [[2.2, 1.2, 0xffffff], [1.7, 9.6, 0xffb3c8], [1.2, 11, 0xffffff]]) M.box(0, 0, 0, w, h, w, col, { g: 0xff3fa0, g0: 1, g1: 0.4 }, 'u'); for (const z of [-0.87, 0.87]) for (const x of [-0.5, 0, 0.5]) M.neon(x * k, 1.4, z, 0.1, 8, 0.06, x ? 0x35e0ff : 0xff3fa0, 'u'); for (const x of [-0.87, 0.87]) M.neon(x, 1.4, 0, 0.06, 8, 0.12, 0xff3fa0, 'u'); M.ball(0, 11.6, 0, 0.7, 0.7, 0.7, 0x35e0ff, 10, 6, { kind: NEON }); }
-    const L = road.wallAt(s, -1) + 1.5, R = road.wallAt(s, 1) + 1.5, p = road.toWorld(s, (R - L) / 2, {}), span = L + R; M.frame(p.x, y, p.z, p.h + Math.PI);
-    const n = 14; let q = null; for (let i = 0; i <= n; i++) { const t = (i / n) * 2 - 1, X = (t * span) / 2, Y = 8.6 + 1.5 * (1 - t * t); if (q) { M.bar(q[0], q[1], 0, X, Y, 0, 0.26, 0xffffff); for (const z of [-0.3, 0.3]) M.bar(q[0], q[1] + 0.2, z, X, Y + 0.2, z, 0.07, i % 2 ? 0xff3fa0 : 0x35e0ff, { kind: NEON }); } q = [X, Y]; }
-    const w = 7.4, h = w / WIDE_ASPECT; M.box(0, 7.6, 0, w + 0.6, h + 0.5, 0.36, 0x1d1830, NONE, ''); M.sign(0, 7.85, 0.2, w, h, word('OCEAN DR'), 0x1d1830); M.sign(0, 7.85, -0.2, w, h, word('OCEAN DR'), 0x1d1830, 2); M.neon(0, 7.55, 0, w + 0.7, 0.12, 0.44, 0xff3fa0, 't'); M.neon(0, h + 8.1, 0, w + 0.7, 0.12, 0.44, 0x35e0ff, 'u');
+    const { stage: t } = this, { road } = c; let y = 0; if (road.openAt(s)) return;
+    for (const k of [-1, 1]) { this.stand(s, k, 1.5); y = t.f.y; t.put('pylon', 0, 0, 0, Math.PI / 2, { near: 80 }); }
+    const L = road.wallAt(s, -1) + 1.5, R = road.wallAt(s, 1) + 1.5, p = road.toWorld(s, (R - L) / 2, {}); t.at(p.x, y, p.z, p.h + Math.PI); t.put('archsign', 0, 0, 0, 0, { kx: (L + R) / 10, near: 0 }); t.put('archname', 0, 0, 0, 0, { near: 120 });
   }
 
-  tick(time, cam) {
-    this.mat.uT.value = time;
-    this.sea.tick(time, cam);
-  }
-  dispose() { this.sea.dispose(); }
+  tick(time, cam) { this.survey(); this.town.tick(cam); this.sea.tick(time, cam); }
+  dispose() { this.town.dispose(); this.sea.dispose(); }
 }
-const NONE = {};
-const CARS = [0xff7f9f, 0x5fd0d2, 0xf7f3ea, 0xffd45e, 0xe8483f, 0x9fd4ff, 0x8fe0b0, 0xc9a6ff, 0x2c3350, 0xff9a5a];
-const HULLS = [0xffffff, 0xffffff, 0xeef4ff, 0xffe9ee];
-void hash; void WIDES;

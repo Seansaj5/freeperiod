@@ -547,7 +547,7 @@ export class Traffic {
       const o = pick[i];
       if (o.hidden || !o.local) continue;
       if (o.road === P.road) { if (Math.abs(o.s - P.s) < 230) near[m++] = o; continue; }
-      if (Math.abs(o.fx - P.s) > 230) continue;
+      if (!(Math.abs(o.fx - P.s) <= 230)) continue; // fx is NaN on roads that are not beside the player's
       const q = copies[k] || (copies[k] = blank()); k++;
       label(q, o);
       P.road.project(o.x, o.z, o.fx, PR);

@@ -50,6 +50,16 @@ export class Pool {
     this.m.parent.add(far);
   }
 
+  /** Replace the shapes by finished models: close up, across the street, far away (see assets.js). near, far: metres. */
+  dress(mat, [close, middle, distant], near, far) {
+    for (const m of [this.near, this.far]) if (m) m.removeFromParent();
+    this.near = this.far = null;
+    this.m.geometry = middle; this.m.material = mat; this.m.userData.sorted = false;
+    if (close !== middle) this.detail(close, mat, near);
+    if (distant !== middle) this.thin(distant, mat, far);
+    this.dirty = true;
+  }
+
   // Compact live slots into the GPU buffers. Unused slots used to submit
   // every triangle with a zero matrix, even when no props were visible.
   update(camera,forward) {

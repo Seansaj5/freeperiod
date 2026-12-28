@@ -188,7 +188,7 @@ export class Road {
   }
   /** Road works on the shoulder: { j, a, b, side } stretches lined with cones. */
   worksIn(s0, s1) {
-    if (!this.loop) return [];
+    if (!this.loop || !(s1 - s0 < 1e5)) return []; // also when a station is not a number
     if (!this._works) {
       this._works = [];
       for (let j = 0; j < Math.floor(this.len / 1000); j++) {

@@ -6,6 +6,7 @@
 //   headGlow / tailGlow - soft additive flares around the lights
 // Cars face +z, sit on y = 0, and are centred on x = 0, z = 0.
 import * as THREE from 'three';
+import { carbonTexture, studioCar, studioLoad, studioReady } from './studio.js';
 import { occupant } from './occupants.js';
 import { label } from './fascia.js';
 import { rail, seq, pod } from './surfaces.js';
@@ -499,6 +500,7 @@ function flareQuads(dir, xs, y, s, hex, hl) {
  * bakeWheels: put the wheels into the body (traffic) instead of returning them separately.
  */
 export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
+  if (b.studio && studioReady(b.studio)) return studioCar(b, detail, flareQuads);
   if (b.v) return vorsaGeometry(b,detail,bakeWheels,{Builder,bake,flareQuads});
   if (b.design) return playerGeometry(b,bodyShape(b),detail,bakeWheels,{Builder,bake,flareQuads});
   const B = new Builder(), head = new Builder(), tail = new Builder();
@@ -866,6 +868,19 @@ export function slotMaterials(paint, traffic = false) {
   ];
 }
 
+/** Lacquered carbon fibre, for cars that have a fifth slot. */
+function carbonMaterial() {
+  const map = carbonTexture();
+  return HI ? new THREE.MeshPhysicalMaterial({ map, vertexColors: true, metalness: 0.2, roughness: 0.45, clearcoat: 0.55, clearcoatRoughness: 0.18, envMap: ENV, envMapIntensity: 0.55 })
+    : new THREE.MeshLambertMaterial({ map, vertexColors: true });
+}
+/** The clear cover of a lamp. */
+function lensMaterial() {
+  const m = HI ? new THREE.MeshStandardMaterial({ color: 0xdfe9f4, metalness: 0.1, roughness: 0.05, envMap: ENV, envMapIntensity: 1.5 }) : new THREE.MeshPhongMaterial({ color: 0xb9c6d4, shininess: 90, specular: 0xffffff });
+  m.transparent = true; m.opacity = 0.17; m.depthWrite = false;
+  return m;
+}
+
 /** For cars drawn as one mesh (midGeometry, distantGeometry). The alpha of the vertex colours says what a corner is:
  * 1 paint, which takes the instance colour; 0.5 matt parts; 0 glass and chrome. The last two keep their own colour. */
 export function farMaterial() {
@@ -889,8 +904,9 @@ export function flareTexture() {
   if (flareTex) return flareTex;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d');
+  // light on black, not on nothing: colours of nearly clear pixels come out of a canvas as coloured specks
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.15, 'rgba(255,255,255,0.45)'); g.addColorStop(0.45, 'rgba(255,255,255,0.1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  for (const [at, v] of [[0, 230], [0.15, 115], [0.45, 26], [1, 0]]) g.addColorStop(at, `rgb(${v},${v},${v})`);
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   flareTex = new THREE.CanvasTexture(c);
   return flareTex;
@@ -919,25 +935,36 @@ function seatView(geometry) {
 }
 
 /** A drivable car as a Group. userData: setPaint(hex), setBrake(on), spin(dt, v, steer), exhausts, dispose(). */
-export function buildCar(spec, paint) {
-  const detail = HI;
+/** far: somebody else's car. Those modelled in Blender come in a light version, so a full room stays smooth. */
+export function buildCar(spec, paint, far = false) {
+  const detail = HI && !(far && spec.body.studio);
   let variants = MODEL_CACHE.get(spec.body);
   if (!variants) MODEL_CACHE.set(spec.body, variants = new Map());
   let geo = variants.get(detail);
-  if (!geo) { geo = carGeometry(spec.body, { detail }); variants.set(detail, geo); }
+  if (!geo) {
+    geo = carGeometry(spec.body, { detail });
+    // a car from Blender may still be on its way: do not keep its stand-in
+    if (!spec.body.studio || studioReady(spec.body.studio)) variants.set(detail, geo); else studioLoad(spec.body.studio, HI);
+  }
   const group = new THREE.Group();
   const mats = slotMaterials(paint ?? spec.color);
+  if (geo.parts[4] || geo.wheel.parts[4]) mats.push(carbonMaterial());
   const slots = [];
   geo.parts.forEach((g, i) => { if (g) { const m = new THREE.Mesh(g, mats[i]); slots.push({ mesh: m, full: g }); group.add(m); } });
   const glass = HI
     ? new THREE.MeshStandardMaterial({ vertexColors:true, metalness:0.43, roughness:0.125, envMap:ENV, envMapIntensity:0.83 })
     : new THREE.MeshPhongMaterial({vertexColors:true,shininess:65,specular:0x7d86a7});
   glass.transparent=true; glass.opacity=0.64; glass.side=THREE.DoubleSide; glass.forceSinglePass=true;
+  let lens = null;
   const windows = new THREE.Mesh(geo.windows,glass);
   group.add(windows);
+  if (geo.lens) group.add(new THREE.Mesh(geo.lens, lens = lensMaterial()));
   const headMat = lightMaterial(HI ? 1.93 : 1), tailMat = lightMaterial(HI ? 1.25 : 0.86);
   const headGlowMat = glowMaterial(0.44), tailGlowMat = glowMaterial(0.4);
-  group.add(new THREE.Mesh(geo.head, headMat), new THREE.Mesh(geo.tail, tailMat), new THREE.Mesh(geo.headGlow, headGlowMat), new THREE.Mesh(geo.tailGlow, tailGlowMat));
+  const lampMeshes = [new THREE.Mesh(geo.head, headMat), new THREE.Mesh(geo.tail, tailMat)];
+  // lights on the roof or the mirrors go with them when you sit inside
+  for (const mesh of lampMeshes) if (mesh.geometry.userData.outer !== undefined) slots.push({ mesh, full: mesh.geometry });
+  group.add(...lampMeshes, new THREE.Mesh(geo.headGlow, headGlowMat), new THREE.Mesh(geo.tailGlow, tailGlowMat));
   // wheels: each spins on its own x axis; the front pair also steers
   const W = geo.wheel, wheels = [];
   for (const [x, y, z, front] of W.at) {
@@ -962,7 +989,7 @@ export function buildCar(spec, paint) {
     burn: () => {
       for (const m of mats) if (m && m.color) { m.color.lerp(CHAR, 0.82); if (m.envMapIntensity !== undefined) m.envMapIntensity = 0.12; if (m.roughness !== undefined) m.roughness = Math.max(m.roughness, 0.85); }
       headMat.color.setScalar(0.03); tailMat.color.setScalar(0.03); headGlowMat.opacity = 0; tailGlowMat.opacity = 0;
-      glass.opacity=0.94; glass.color.copy(CHAR);
+      glass.opacity=0.94; glass.color.copy(CHAR); if (lens) lens.visible = false;
       shadow.visible = false;
     },
     setBrake: (on) => { tailMat.color.setScalar(on ? (HI ? 3.7 : 1.8) : (HI ? 1.25 : 0.86)); tailGlowMat.opacity = on ? 1 : 0.4; },
@@ -974,7 +1001,7 @@ export function buildCar(spec, paint) {
       for (const w of wheels) { w.spin.rotation.x = roll; if (w.front) w.pivot.rotation.y = -steer * 0.35; }
     },
     // Body/wheel geometry is shared from MODEL_CACHE; dispose only instance-owned resources.
-    dispose: () => { shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, glass, headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
+    dispose: () => { shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, glass, ...(lens ? [lens] : []), headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
   };
   return group;
 }
@@ -988,11 +1015,11 @@ function blobTexture() {
   // grounded at the corners where a circular falloff leaves the asphalt bright.
   const c = document.createElement('canvas'); c.width = 128; c.height = 192;
   const x = c.getContext('2d');
-  x.fillStyle = '#010109';
-  x.filter = 'blur(6px)';
-  x.beginPath(); x.roundRect(14,13,100,166,18); x.fill();
-  x.filter = 'blur(3px)';
-  for (const u of [14,92]) for (const v of [27,139]) x.fillRect(u,v,22,26);
+  x.fillStyle = 'rgba(0,0,0,0.80)';
+  x.filter = 'blur(9px)';
+  x.beginPath(); x.roundRect(25,24,78,144,20); x.fill();
+  x.filter = 'blur(3px)'; x.fillStyle = 'rgba(0,0,0,0.75)';
+  for (const u of [21,91]) for (const v of [30,142]) x.fillRect(u,v,16,20);
   blob = new THREE.CanvasTexture(c);
   return blob;
 }

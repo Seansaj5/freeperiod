@@ -7,6 +7,12 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'cc-city-remade', date: '2026-12-28', game: 'close-call', title: 'Close Call: Miami, rebuilt',
+    text: 'Every street is remade in Blender, with new skies, water and people. Ray tracing is on in the top graphics setting.',
+    href: 'play.html?g=close-call' },
+  { id: 'cc-solstice-r', date: '2026-12-28', game: 'close-call', title: 'Close Call: a new Solstice R',
+    text: 'The Solstice R is rebuilt from scratch, inside and out, with an open engine bay, live dials and a sunset touchscreen.',
+    href: 'play.html?g=close-call' },
   { id: 'cc-open-city', date: '2026-12-27', game: 'close-call', title: 'Close Call: the whole city',
     text: 'Drive 71 km of Miami, from Ocean Drive to the Everglades and the Keys. Take any exit: get close and it pulls you in.',
     href: 'play.html?g=close-call' },
