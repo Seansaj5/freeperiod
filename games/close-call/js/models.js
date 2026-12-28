@@ -6,7 +6,7 @@
 //   headGlow / tailGlow - soft additive flares around the lights
 // Cars face +z, sit on y = 0, and are centred on x = 0, z = 0.
 import * as THREE from 'three';
-import { carbonTexture, studioCar, studioLoad, studioReady } from './studio.js';
+import { carbonTexture, Finest, studioBest, studioCar, studioLoad, studioReady } from './studio.js';
 import { occupant } from './occupants.js';
 import { label } from './fascia.js';
 import { rail, seq, pod } from './surfaces.js';
@@ -875,8 +875,8 @@ function carbonMaterial() {
     : new THREE.MeshLambertMaterial({ map, vertexColors: true });
 }
 /** The clear cover of a lamp. */
-function lensMaterial() {
-  const m = HI ? new THREE.MeshStandardMaterial({ color: 0xdfe9f4, metalness: 0.1, roughness: 0.05, envMap: ENV, envMapIntensity: 1.5 }) : new THREE.MeshPhongMaterial({ color: 0xb9c6d4, shininess: 90, specular: 0xffffff });
+function lensMaterial(tint = 0xdfe9f4) {
+  const m = HI ? new THREE.MeshStandardMaterial({ color: tint, metalness: 0.1, roughness: 0.05, envMap: ENV, envMapIntensity: 1.5 }) : new THREE.MeshPhongMaterial({ color: 0xb9c6d4, shininess: 90, specular: 0xffffff });
   m.transparent = true; m.opacity = 0.17; m.depthWrite = false;
   return m;
 }
@@ -929,6 +929,7 @@ function seatView(geometry) {
     view.setIndex(geometry.index);
     view.boundingSphere = geometry.boundingSphere;
     view.setDrawRange(0, geometry.userData.outer);
+    view.userData.light = geometry.userData.light;
     SEAT_VIEWS.set(geometry, view);
   }
   return view;
@@ -958,7 +959,7 @@ export function buildCar(spec, paint, far = false) {
   let lens = null;
   const windows = new THREE.Mesh(geo.windows,glass);
   group.add(windows);
-  if (geo.lens) group.add(new THREE.Mesh(geo.lens, lens = lensMaterial()));
+  if (geo.lens) group.add(new THREE.Mesh(geo.lens, lens = lensMaterial(geo.lensTint)));
   const headMat = lightMaterial(HI ? 1.93 : 1), tailMat = lightMaterial(HI ? 1.25 : 0.86);
   const headGlowMat = glowMaterial(0.44), tailGlowMat = glowMaterial(0.4);
   const lampMeshes = [new THREE.Mesh(geo.head, headMat), new THREE.Mesh(geo.tail, tailMat)];
@@ -967,15 +968,20 @@ export function buildCar(spec, paint, far = false) {
   group.add(...lampMeshes, new THREE.Mesh(geo.headGlow, headGlowMat), new THREE.Mesh(geo.tailGlow, tailGlowMat));
   // wheels: each spins on its own x axis; the front pair also steers
   const W = geo.wheel, wheels = [];
+  const places = [['half', group], ['half', group, true], ['mid', group], ['halfshell', group], ['halfshell', group, true], ['midshell', group]]; // what goes where in the finest version (studio.js)
   for (const [x, y, z, front] of W.at) {
-    const pivot = new THREE.Group(), spin = new THREE.Group();
+    const pivot = new THREE.Group(), spin = new THREE.Group(), E = !front && W.rear || W; // rear: wheels of their own for the back axle
     pivot.position.set(x, y, z);
-    W.parts.forEach((g, i) => { if (g) spin.add(new THREE.Mesh(g, mats[i])); });
+    (x < 0 && E.partsFar || E.parts).forEach((g, i) => { if (g) spin.add(new THREE.Mesh(g, mats[i])); });
     if (x < 0) pivot.scale.x = -1; // mirrored so the outer face points out (three.js flips the winding)
-    pivot.add(spin,new THREE.Mesh(x < 0 && W.brakesFar || W.brakes,mats[TRIM])); // brakesFar: lettering that reads the right way round once mirrored
+    pivot.add(spin);
+    // brakesFar, standFar, partsFar: lettering that reads the right way round once mirrored
+    if (E.stand) (x < 0 ? E.standFar : E.stand).forEach((g, i) => { if (g) pivot.add(new THREE.Mesh(g, mats[GLASS + i])); }); else pivot.add(new THREE.Mesh(x < 0 && W.brakesFar || W.brakes,mats[TRIM]));
     group.add(pivot);
+    const end = front ? 'f' : 'r', side = x < 0 ? 'far' : 'near'; places.push([end + 'turn', spin], [end + 'turn' + side, spin], [end + 'still', pivot], [end + side, pivot]);
     wheels.push({ pivot, spin, front });
   }
+  const plain = []; group.traverse((o) => { if (o.isMesh && o.material !== headGlowMat && o.material !== tailGlowMat) plain.push(o); });
   // a soft dark blob under the car grounds it on the road
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(spec.body.W + 0.7, spec.body.L + 0.9), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.9 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.033;
@@ -985,6 +991,9 @@ export function buildCar(spec, paint, far = false) {
     hl: geo.hl, hw: geo.hw, exhausts: geo.exhausts, roofH: geo.roofH,
     wheels: wheels.map((w) => w.pivot), wheelR: W.r, paintMat: mats[PAINT],
     setPaint: (c) => mats[PAINT].color.setHex(c),
+    // the finest version of this car (studio.js), once it has been fetched: see main.js for when it is shown
+    finest: null,
+    dress: (list) => { const slot = { paint: mats[PAINT], gloss: mats[GLASS], trim: mats[TRIM], metal: mats[METAL], carbon: mats[4] ?? mats[GLASS], glass, lens: lens ?? glass, head: headMat, tail: tailMat }; group.userData.finest = new Finest(list, places, (k) => slot[k] ?? mats[TRIM], plain); },
     // blown up: everything scorched, lights dead, no shadow blob (it would tumble with the body)
     burn: () => {
       for (const m of mats) if (m && m.color) { m.color.lerp(CHAR, 0.82); if (m.envMapIntensity !== undefined) m.envMapIntensity = 0.12; if (m.roughness !== undefined) m.roughness = Math.max(m.roughness, 0.85); }
@@ -1003,6 +1012,7 @@ export function buildCar(spec, paint, far = false) {
     // Body/wheel geometry is shared from MODEL_CACHE; dispose only instance-owned resources.
     dispose: () => { shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, glass, ...(lens ? [lens] : []), headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
   };
+  const best = !far && spec.body.studio && studioBest(spec.body.studio); if (best) group.userData.dress(best);
   return group;
 }
 

@@ -7,6 +7,9 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'cc-r8', date: '2026-12-28', game: 'close-call', title: 'Close Call: the R8, rebuilt',
+    text: 'New from nose to tail: a V10 under glass, honeycomb with real depth, and a stitched leather cabin with live dials.',
+    href: 'play.html?g=close-call' },
   { id: 'cc-city-remade', date: '2026-12-28', game: 'close-call', title: 'Close Call: Miami, rebuilt',
     text: 'Every street is remade in Blender, with new skies, water and people. Ray tracing is on in the top graphics setting.',
     href: 'play.html?g=close-call' },

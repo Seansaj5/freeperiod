@@ -87,7 +87,9 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   have their own builders: `js/vorsa.js` (bodies), `js/vorsa-cabin.js` and `js/vorsa-gauges.js` (interiors). The Solstice R is modelled in
   Blender: `art/solstice.py` builds and packs it (its first lines say how to run it) into `art/solstice.bin.gz`, and
   `js/studio.js`, `js/solstice.js` and `js/solstice-screens.js` load it, its cabin and its live screens. Until the file has
-  arrived the car made in code stands in. After a rebuild, raise the `?v=` in `js/studio.js`. A new car id
+  arrived the car made in code stands in. After a rebuild, raise the `?v=` in `js/studio.js`. The R8 is made the same
+  way in several files (`art/r8.py`, `art/r8_*.py`; shared measurements in `art/r8_spec.py`; `js/r8.js`, `js/r8-screens.js`).
+  It has a third, very fine version in `art/r8-best.bin.gz`, fetched last and only on the two top graphics settings. A new car id
   also goes in the `fleet` list in `server/index.js`, or other players online see a Marlin. The migration in
   `js/garage.js` keeps previous records, maps each old car to a successor and carries over the best stage
   for each part. The garage supports an orbit camera, three fixed angles and each car’s cockpit.

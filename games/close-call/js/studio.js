@@ -1,12 +1,22 @@
-// Cars modelled in Blender (art/solstice.py). The packed file arrives in the background: until it does, and wherever it
-// cannot be fetched, the car made in code (coachwork.js) stands in.
+// Cars modelled in Blender (art/solstice.py, art/r8.py). The packed file arrives in the background: until it does, and wherever
+// it cannot be fetched, the car made in code (coachwork.js) stands in.
 import * as THREE from 'three';
+import { contents, fetched, lumps, whole } from './unpack.js';
 
 const FILES = { solstice: new URL('../art/solstice.bin.gz?v=r1', import.meta.url) };
-const got = new Map(), asked = new Map();
+const PARTS = { r8: new URL('../art/r8.bin.gz?v=r1', import.meta.url) }; // packed tighter, unpacked in a worker
+const BEST = { r8: new URL('../art/r8-best.bin.gz?v=r1', import.meta.url) }; // a second file with millions of triangles, for the top settings
+const got = new Map(), asked = new Map(), best = new Map(), bestAsked = new Map();
 
 /** Ask for a car's model. Resolves to true once it can be used. detail: which version to have unpacked by then. */
 export function studioLoad(id, detail = true) {
+  if (PARTS[id] && typeof fetch === 'function' && typeof DecompressionStream === 'function') {
+    if (!asked.has(id)) {
+      const parts = new Parts();
+      asked.set(id, apart(PARTS[id], { whole: detail ? [1, 0] : [0] }, (level, m) => parts.put(level, m)).then((extra) => { Object.assign(parts, extra); got.set(id, parts); return true; }).catch((e) => { console.warn('Using the lighter ' + id + '.', e); return false; }));
+    }
+    return asked.get(id);
+  }
   if (!FILES[id] || typeof fetch !== 'function' || typeof DecompressionStream !== 'function') return Promise.resolve(false);
   if (!asked.has(id)) {
     asked.set(id, fetch(FILES[id]).then(async (r) => {
@@ -23,9 +33,50 @@ export function studioLoad(id, detail = true) {
   return asked.get(id);
 }
 /** Use these (unpacked) bytes for a car. */
-export function studioPut(id, bytes) { got.set(id, new Model(bytes)); return true; }
+export function studioPut(id, bytes) { got.set(id, PARTS[id] ? Parts.from(new Uint8Array(bytes)) : new Model(bytes)); return true; }
 export const studioReady = (id) => got.has(id);
 export const studioModel = (id) => got.get(id) ?? null;
+
+/** The finest version of a car, once it is here (see Finest). Ask for it after the lighter one is in use. */
+export const studioBest = (id) => best.get(id) ?? null;
+export function studioFetchBest(id) {
+  if (!BEST[id] || typeof fetch !== 'function' || typeof DecompressionStream !== 'function') return Promise.resolve(false);
+  if (!bestAsked.has(id)) {
+    const list = [];
+    bestAsked.set(id, apart(BEST[id], { lumps: [2], options: { priority: 'low' } }, (level, m) => list.push(lump(m))).then(() => { best.set(id, list); return true; }).catch((e) => { console.warn('Staying with the lighter ' + id + '.', e); return false; }));
+  }
+  return bestAsked.get(id);
+}
+
+/** Fetch and unpack a file away from the game's own thread. each(level, mesh) is called as they come. Resolves to what else is in the file. */
+function apart(url, ask, each) {
+  return new Promise((done, fail) => {
+    const here = async () => { // no worker to be had: do it here, with room for a frame after every piece
+      const bytes = await fetched(url, ask.options), head = contents(bytes);
+      for (const [levels, read] of [[ask.whole ?? [], whole], [ask.lumps ?? [], lumps]]) for (const level of levels) for (const m of read(bytes, head, level)) { each(level, m); await new Promise((r) => setTimeout(r, 4)); }
+      const { mesh, ...extra } = head; return extra;
+    };
+    let w = null, first = true;
+    try { w = new Worker(new URL('./unpack.js' + new URL(import.meta.url).search, import.meta.url), { type: 'module' }); } catch { here().then(done, fail); return; }
+    w.onmessage = ({ data }) => { first = false; if (data.m) { each(data.level, data.m); return; } w.terminate(); if (data.done) done(data.extra); else fail(Error(data.failed)); };
+    w.onerror = (e) => { e.preventDefault?.(); w.terminate(); if (first) here().then(done, fail); else fail(Error(e.message)); };
+    w.postMessage({ url: String(url), ...ask });
+  });
+}
+
+/** What unpack.js makes of the first file, under the same names as in Model: level 1 is 'high', level 0 'low'. */
+class Parts {
+  constructor() { this.made = new Map(); }
+  static from(bytes) { const p = new Parts(), head = contents(bytes); for (const level of [1, 0]) for (const m of whole(bytes, head, level)) p.put(level, m); return Object.assign(p, { mirror: head.mirror }); }
+  put(level, m) {
+    const g = new THREE.BufferGeometry();
+    for (const [k, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) if (m[k]) g.setAttribute(k, new THREE.BufferAttribute(m[k], size));
+    g.setIndex(new THREE.BufferAttribute(m.index, 1)); g.userData.outer = m.outer; g.computeBoundingSphere();
+    this.made.set(`${level ? 'high' : 'low'}/${m.group}/${m.slot}`, g);
+  }
+  mesh(model, group, slot) { return this.made.get(`${model}/${group}/${slot}`) ?? null; }
+  slots(model, group) { const p = `${model}/${group}/`; return [...this.made.keys()].filter((k) => k.startsWith(p)).map((k) => k.slice(p.length)); }
+}
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const SCALE = { carbon: 87, soft: 8, leather: 8 }; // texture tiles per metre, as in cabin-kit.js
@@ -88,10 +139,46 @@ export class Model {
   }
 }
 
+/** One lump of the finest version as geometry. Its numbers are whole ones: -1 .. 1 stands for `size` metres either way. */
+function lump({ group, slot, data, uv, index, step, ball }) {
+  const g = new THREE.BufferGeometry(), all = new THREE.InterleavedBuffer(data, 12);
+  ['position', 'normal', 'color'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(all, 3, i * 4, true)));
+  if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ball[0], ball[1], ball[2]).divideScalar(32767), ball[3] / 32767);
+  return { group, slot, geometry: g, size: step * 32767, warm: false };
+}
+
+/**
+ * The finest version beside the meshes it stands in for. places: [group in the file, what to hang it on, mirrored?]; plain: the meshes to
+ * hide meanwhile. They leave only the picture: shadows and ray tracing go on using them. It takes a moment to get ready: one lump a frame
+ * goes to the graphics card, by drawing a single triangle of it, so that nothing stutters when the whole is shown.
+ */
+export class Finest {
+  constructor(list, places, material, plain) {
+    this.meshes = []; this.plain = plain; this.at = 0; this.on = false;
+    for (const [group, parent, mirrored] of places) for (const l of list) if (l.group === group) {
+      const m = new THREE.Mesh(l.geometry, material(l.slot)); m.scale.set(mirrored ? -l.size : l.size, l.size, l.size); m.visible = false; m.userData.noShadow = m.userData.finest = m.userData.shared = true; m.userData.lump = l; parent.add(m); this.meshes.push(m);
+    }
+  }
+  get ready() { return this.at >= this.meshes.length; }
+  /** Once a frame. want: may it be seen? */
+  update(want) {
+    if (want && !this.ready) {
+      while (!this.ready && this.meshes[this.at].userData.lump.warm) this.at++;
+      if (!this.ready) { const m = this.meshes[this.at++], l = m.userData.lump; l.warm = true; m.geometry.setDrawRange(0, 3); m.frustumCulled = false; m.visible = true; return; }
+    }
+    const on = want && this.ready; if (on === this.on) return; this.on = on;
+    for (const m of this.meshes) { m.geometry.setDrawRange(0, Infinity); m.visible = on; m.frustumCulled = true; }
+    for (const m of this.plain) if (on) m.layers.disable(0); else m.layers.enable(0);
+  }
+}
+
 const NAMES = ['paint', 'gloss', 'trim', 'metal', 'carbon']; // in the order of the materials in models.js
 
 /** The outside, in the shape buildCar expects (see playerGeometry in coachwork.js). */
 export function studioCar(b, detail, flareQuads) {
+  if (b.studio === 'r8') return r8Car(b, detail, flareQuads);
   const M = studioModel(b.studio), q = detail ? 'high' : 'low', hl = b.L / 2;
   const some = (group) => NAMES.map((s) => M.mesh(q, group, s));
   const lettered = (side) => merge([M.mesh(q, 'still', 'trim'), M.mesh(q, side, 'trim')]);
@@ -103,6 +190,30 @@ export function studioCar(b, detail, flareQuads) {
   };
 }
 
+/** The R8: its front and rear wheels differ, and its lamps, pipes and axles are where art/r8_spec.py has them. */
+function r8Car(b, detail, flareQuads) {
+  const M = studioModel(b.studio), q = detail ? 'high' : 'low', hl = b.L / 2;
+  const some = (group) => NAMES.map((s) => M.mesh(q, group, s));
+  const wheel = (end) => {
+    // near, far: lettering for a wheel on the left, and for one on the right, which is mirrored. Some of it turns with the tyre
+    const lettered = (group, letters, names) => names.map((s) => merge([M.mesh(q, end + group, s), M.mesh(q, end + letters, s)]) ?? null);
+    return { parts: lettered('turn', 'turnnear', NAMES), partsFar: lettered('turn', 'turnfar', NAMES), stand: lettered('still', 'near', STILL), standFar: lettered('still', 'far', STILL) };
+  };
+  const car = {
+    parts: some('car'), windows: M.mesh(q, 'car', 'glass'), lens: M.mesh(q, 'car', 'lens'), head: M.mesh(q, 'car', 'head'), tail: M.mesh(q, 'car', 'tail'),
+    headGlow: flareQuads(1, [-0.72, 0.72], 0.575, 0.36, 0xcce5ff, 2.0), tailGlow: flareQuads(-1, [-0.70, 0.70], 0.71, 0.36, 0xff1b25, 2.06),
+    lensTint: 0x1c2228, // clear covers over deep dark lamps: the usual light tint would lie on them like mist
+    wheel: { ...wheel('f'), rear: wheel('r'), r: b.wheel, at: [[0.814, -1.373], [0.810, 1.276]].flatMap(([x, z], i) => [-1, 1].map((s) => [s * x, b.wheel, z, !!i])) },
+    exhausts: [[-0.615, 0.29, -hl], [0.615, 0.29, -hl]], hl, hw: b.W / 2, roofH: b.cab.h,
+  };
+  if (detail) { // what ray tracing uses instead (rt/scene.js): it has room for 130,000 triangles
+    const low = r8Car(b, false, flareQuads), all = (c) => [...c.parts, c.head, c.tail, ...[c.wheel, c.wheel.rear].flatMap((w) => [...w.parts, ...w.partsFar, ...w.stand, ...w.standFar])], L = all(low);
+    all(car).forEach((g, i) => { if (g) g.userData.light = L[i]; });
+  }
+  return car;
+}
+const STILL = ['gloss', 'trim', 'metal'];
+
 /** Join indexed geometries that carry the same attributes. */
 function merge(list) {
   const all = list.filter(Boolean);
@@ -113,9 +224,9 @@ function merge(list) {
     for (const q of all) { out.set(q.attributes[name].array, o); o += q.attributes[name].array.length; }
     g.setAttribute(name, new THREE.BufferAttribute(out, 3));
   }
-  const idx = []; let base = 0;
-  for (const q of all) { for (const v of q.index.array) idx.push(v + base); base += q.attributes.position.count; }
-  g.setIndex(idx); g.computeBoundingSphere();
+  const many = all.reduce((s, q) => s + q.attributes.position.count, 0), idx = new (many < 65536 ? Uint16Array : Uint32Array)(all.reduce((s, q) => s + q.index.count, 0)); let base = 0, o = 0;
+  for (const q of all) { for (const v of q.index.array) idx[o++] = v + base; base += q.attributes.position.count; }
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
   return g;
 }
 

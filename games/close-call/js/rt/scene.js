@@ -140,7 +140,7 @@ export class RayScene {
   /** The player's own car, every solid piece of it. */
   model(car) {
     const list = []; let paint = null; car.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(car.matrixWorld).invert();
-    car.traverse((o) => { if (!o.isMesh) return; const q = RayScene.look(o.material); if (!q) return; if (!paint) paint = o.material.color; list.push([o.geometry, q, new Float32Array(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld).elements)]); });
+    car.traverse((o) => { if (!o.isMesh || o.userData.finest) return; const q = RayScene.look(o.material); if (!q) return; if (!paint) paint = o.material.color; list.push([o.geometry.userData.light ?? o.geometry, q, new Float32Array(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld).elements)]); });
     return { key: 'p' + list[0][0].uuid + list.length, parts: () => list.map(([g, q, mats]) => ({ ...this.partOf(g, q), mats, scale: q.kind === GLOW ? 1 : undefined })), paint: () => [paint.r, paint.g, paint.b] };
   }
   partOf(g, q) { const a = g.attributes, surface = !!a.aux; return { pos: a.position.array, count: a.position.count, idx: g.index ? g.index.array : Uint32Array.from({ length: a.position.count }, (_, i) => i), col: a.color?.array, size: a.color?.itemSize, aux: surface ? a.aux.array : null, uv: surface ? a.uv.array : null, ...q }; }

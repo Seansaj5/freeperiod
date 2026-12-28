@@ -15,7 +15,7 @@ import { loadGarage, fleet } from './garage.js';
 import { setupShowroom, routePreview } from './showroom.js';
 import { CARS, DEFAULT_CAR, carById } from './cars.js';
 import { buildCar } from './models.js';
-import { studioLoad, studioReady } from './studio.js';
+import { studioBest, studioFetchBest, studioLoad, studioReady } from './studio.js';
 import { Fx } from './fx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -142,6 +142,12 @@ function adaptResolution(dt) {
   const pr = renderer.getPixelRatio();
   // frames that come late now and then: turn by turn a few rays fewer and a slightly smaller picture, never a blurry one
   heavyFor = fpsAvg < 56 || late > 0.08 ? heavyFor + dt : 0;
+  // first the car's millions of triangles, which nobody misses at speed. They come back after a while, for it may have been the city; the third time they stay away
+  if (!fineDriving && fineTries < 3 && (fineBack -= dt) <= 0) fineDriving = true;
+  if (heavyFor > 1.5 && fineTries < 3 && carMesh.userData.finest) {
+    if (fineDriving) { if (carMesh.userData.finest.on) { fineDriving = false; fineBack = 8 * ++fineTries; heavyFor = slowFor = late = 0; frameAvg = 1 / 60; return; } }
+    else { fineDriving = true; fineTries = 9; } // no better without them: it is not the car
+  }
   if (heavyFor > 1.5) {
     const smaller = () => pr > 1.5 && (setSharpness(Math.max(1.5, pr - 0.25)), true), fewer = () => !!rays?.ease?.();
     if (eased++ & 1 ? smaller() || fewer() : fewer() || smaller()) { heavyFor = slowFor = late = 0; frameAvg = 1 / 60; return; }
@@ -170,12 +176,15 @@ const HEAD = { hi: 22, low: 80 }; // brighter than this and a white car ahead bu
 const headlight = hi ? new THREE.SpotLight(0xfff0d0, HEAD.hi, 130, 0.46, 0.6, 1.5) : new THREE.SpotLight(0xfff0d0, HEAD.low, 120, 0.46, 0.6, 1.2);
 const hlTarget = new THREE.Object3D();
 
+const FINEST = !!(graphics.corners || graphics.rays);
+let fineTries = 0, fineBack = 0, fineDriving = true; // may the finest version be shown while driving? In the garage, and for everything else that stands still, it always is
 function setCarModel(s, paint) {
   if (carMesh) { carMesh.removeFromParent(); carMesh.userData.dispose(); }
   headlight.intensity = hi ? HEAD.hi : HEAD.low;
   carMesh = buildCar(s, paint); carMesh.userData.fleet = 'own';
   shown = [s, paint];
   if (s.body.studio && !studioReady(s.body.studio)) studioLoad(s.body.studio, hi).then((ok) => ok && studioArrived(s.body.studio));
+  else if (FINEST && s.body.studio && !carMesh.userData.finest) fetchFinest(s.body.studio);
   if (graphics.shadowSize) carMesh.traverse(mesh => {
     if (mesh.isMesh && !mesh.material.transparent && !mesh.material.isMeshBasicMaterial) {
       mesh.castShadow = true;
@@ -192,6 +201,11 @@ function setCarModel(s, paint) {
   cockpit.setCar(s, paint ?? s.color);
   sound.setEngine(s.engine?.voice || 'i4', s.engine?.pitch || 1);
   applyTuneSound(s);
+}
+/** The finest version of a car (millions of triangles) comes last, while the game runs on, and only on the two top settings. */
+async function fetchFinest(id) {
+  await new Promise((r) => setTimeout(r, 1500));
+  if (await studioFetchBest(id) && shown[0].body.studio === id && studioReady(id) && !wreck && !carMesh.userData.finest) carMesh.userData.dress(studioBest(id));
 }
 setCarModel(spec, paintOf(spec.id));
 
@@ -1326,6 +1340,7 @@ function frame() {
   }
   if (seat) cockpit.update(frozen ? 0 : dt, { sim, input: inputNow, world, camera, now: now / 1000, mph: save.settings.units === 'mph', demo, spec: demo ? CARS[gIdx] : sim.spec, weather: weatherKind, flash: weather.flash, crash: shake });
   if (seat && !frozen) cockpit.rearView(renderer, scene, now);
+  carMesh.userData.finest?.update(!inside && (fineDriving || mode !== 'play'));
   if (lawn) lawn.update(camera.position);
   world.light(camera);
   if (rays) rays.update(camera, carMesh);
@@ -1581,7 +1596,7 @@ if (framed && /^[A-Z]{4}$/.test(joinCode)) {
 }
 
 // handy for testing in the console
-window.__cc = { cockpit, qte, setManual, shift, nextCam, openGarage, openTune, setCar: (id) => { spec = carById(id); sim.setSpec(driveSpec()); setCarModel(spec, paintOf(id)); }, get camMode() { return camMode; }, set camMode(v) { camMode = v; }, get spec() { return spec; }, sim, scorer, world, save, persist, sound, setRoute, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; }, weather, get fps() { return fpsAvg; }, get mode() { return mode; }, startSolo, quitToMenu, get net() { return net; }, account, get lives() { return lives; }, get wreck() { return wreck; }, blowUp, loseLife, driveAgain, fire, smoke,
+window.__cc = { cockpit, get car() { return carMesh; }, qte, setManual, shift, nextCam, openGarage, openTune, setCar: (id) => { spec = carById(id); sim.setSpec(driveSpec()); setCarModel(spec, paintOf(id)); }, get camMode() { return camMode; }, set camMode(v) { camMode = v; }, get spec() { return spec; }, sim, scorer, world, save, persist, sound, setRoute, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; }, weather, get fps() { return fpsAvg; }, get mode() { return mode; }, startSolo, quitToMenu, get net() { return net; }, account, get lives() { return lives; }, get wreck() { return wreck; }, blowUp, loseLife, driveAgain, fire, smoke,
   /** For testing: put the car on any road, at a station and lane, at a speed (km/h). clock = seconds into the day. */
   at(id, s, lane = 0, kmh = 100, clock = null) { const r = world.city.byId[id]; world.road = r; sim.reset(s, r.laneCenter(lane), kmh / 3.6, r); sim.ghost = 1; camD = sim.d; prevS = s; camFix.k = 0; if (clock !== null) playTime = clock; return r.len; },
   /** Draw calls and triangles of one whole frame, every pass included. */

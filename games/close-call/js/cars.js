@@ -226,7 +226,7 @@ export const CARS = [
     id:'r8',name:'Vorsa R8',cls:'Mid-engine supercar',motor:'5.2 L V10',trait:'Best car in the game',
     price:189000,top:398,accel:15.7,brake:32,grip:1.46,color:0xd7dade,
     engine:{voice:'v8',pitch:1.58},
-    body:{
+    body:{ studio:'r8',
       ...road,design:'vr8',L:4.43,W:1.99,clear:0.095,wheel:0.35,axle:[0.19,0.788],
       nose:0.12,tail:0.1,flare:[0.02,0.02],tumble:0.03,hoodCrown:0.008,crown:0.02,
       top:[[0,0.8],[0.06,0.83],[0.19,0.87],[0.35,0.85],[0.55,0.8],[0.77,0.765],[0.89,0.655],[1,0.56]],

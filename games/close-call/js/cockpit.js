@@ -12,6 +12,7 @@ import { drawCluster } from './gauges.js';
 import { buildDashboard } from './dashboard.js';
 import { vorsaConsole, vorsaDashboard, vorsaDoor, vorsaSeat, vorsaWheel } from './vorsa-cabin.js';
 import { solsticeCabin, solsticeReady } from './solstice.js';
+import { r8Cabin, r8Mirror, r8Ready } from './r8.js';
 import { Driver, POSE, blendPose, handQuat } from './driver.js';
 import { clamp, damp, smooth } from './util.js';
 import { GEAR_TOPS, REDLINE, singleSpeed } from './physics.js';
@@ -84,7 +85,7 @@ export class Cockpit {
     if (this.cab) {
       this.scene.remove(this.cab.group);
       this.cab.driver.dispose();
-      this.cab.group.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) { o.geometry.dispose(); if (o.material.map && o.userData.own && !o.material.map.isRenderTargetTexture) o.material.map.dispose(); if (o.userData.own) o.material.dispose(); } });
+      this.cab.group.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.shared) { o.geometry.dispose(); if (o.material.map && o.userData.own && !o.material.map.isRenderTargetTexture) o.material.map.dispose(); if (o.userData.own) o.material.dispose(); } });
       disposeMaterials(this.cab.mats);
     }
     this.cab = buildCabin(spec, paint, this.hi);
@@ -206,6 +207,8 @@ export class Cockpit {
       cab.leds.forEach((m, k) => m.color.setHex(flash ? (Math.floor(now * 16) % 2 ? 0x4a90ff : 0x101622) : k < lit ? (k < n * 0.45 ? 0x3dff6a : k < n * 0.75 ? 0xffd23a : 0xff3020) : 0x16181d).multiplyScalar(this.hi && (flash || k < lit) ? 1.8 : 1));
     }
 
+    cab.refine?.();
+
     // --- dials: redrawn every other frame
     if ((this.frame % 2 === 0 || !cab.initialized) && cab.cluster) {
       const mph = st.mph, k = mph ? 2.237 : 3.6, sp = st.spec;
@@ -232,6 +235,7 @@ export class Cockpit {
     // --- light: the sky and sun (or moon) as the world has them, street lamps sweeping over, the dials' own glow
     const m = world.map, wh = world.hemi, wd = world.dirLight;
     this.hemi.color.copy(wh.color); this.hemi.groundColor.copy(wh.groundColor); this.hemi.intensity = wh.intensity * 0.55 + (st.demo ? 0.62 : 0.12); // the garage turns the cabin light on
+    this.hemi.intensity *= 1 + ((this.cab.light ?? 1) - 1) * Math.min(1, wh.intensity / 1.6); // a cabin all in black needs more daylight to show its shapes
     this.dir.color.copy(wd.color); this.dir.intensity = wd.intensity * 0.31;
     Q2.copy(car.quaternion).invert();
     this.dir.position.copy(world.lightDirection).applyQuaternion(Q2).multiplyScalar(8);
@@ -283,7 +287,7 @@ function buildCabin(spec, paint, hi) {
   X += 0.04;
   const rf1 = sh.section(cab.f1).pts, rx = rf1[7][0], yr = rf1[7][1] + lift;
 
-  if (b.studio && solsticeReady()) return studioCabin({ spec, R, b, G, group, mats, paint, hi, eye, hw, yb, yr, zf: tZ(cab.f1), zb, xin });
+  if (b.studio && (b.studio === 'r8' ? r8Ready() : solsticeReady())) return studioCabin({ spec, R, b, G, group, mats, paint, hi, eye, hw, yb, yr, zf: tZ(cab.f1), zb, xin });
 
   // ---- floor, back wall
   G.box(0, floorY - 0.02, (zRear + zb) / 2, hw * 2 + 0.1, 0.04, zb - zRear + 0.3, R.carpet, 'soft');
@@ -453,18 +457,18 @@ function buildCabin(spec, paint, hi) {
 }
 
 /** A cabin modelled in Blender: only the mirrors, the screens, the driver's arms and the moving parts are made here. */
-function studioCabin({ R: base, G, group, mats, paint, hi, eye, hw, yb, yr, zf, zb, xin }) {
-  const R = { ...base, cluster: { ...base.cluster, kind: 'dusk' } };
-  const mirror = buildMirrors({ G, group, paint, hw, yb, yr, zf, zm: Math.max(eye.z + 0.53, zb - 0.217), xin });
+function studioCabin({ b, R: base, G, group, mats, paint, hi, eye, hw, yb, yr, zf, zb, xin }) {
+  const R = { ...base, cluster: { ...base.cluster, kind: b.studio === 'r8' ? 'v10' : 'dusk' } };
+  const mirror = buildMirrors({ G, group, paint, hw, yb, yr, zf, zm: Math.max(eye.z + 0.53, zb - 0.217), xin, doors: b.studio === 'r8' ? r8Mirror() : null });
   for (const m of G.meshes(mats)) group.add(m);
   const pivot = steeringPivot(eye.x, eye.y - 0.32, eye.z + 0.473, 0.3);
   group.add(pivot);
-  const made = solsticeCabin(group, mats, pivot, hi);
+  const made = (b.studio === 'r8' ? r8Cabin : solsticeCabin)(group, mats, pivot, hi);
   const driver = new Driver(mats, { accent: R.accent, suit: R.suit }, hi);
   group.add(driver.group);
   group.traverse((o) => { o.frustumCulled = false; });
   const shoulders = [1, -1].map((s) => new THREE.Vector3(eye.x + s * 0.19, eye.y - 0.2, eye.z - 0.07));
-  return { group, mats, mirror, R, eye, driver, shoulders, lever: null, leverLen: 0, ...made };
+  return { group, mats, mirror, R, eye: made.lift ? eye.clone().setY(eye.y + made.lift) : eye, driver, shoulders, lever: null, leverLen: 0, ...made };
 }
 
 /** The frame a steering wheel turns in: x to the driver's right, y up the wheel, z towards the driver. */
@@ -475,8 +479,18 @@ function steeringPivot(x, y, z, rake) {
   return pivot;
 }
 
+/** The view behind on a door mirror's own glass. pts: its edge, on the left door; side 1 left, -1 right. */
+function doorGlass(pts, side) {
+  const lo = [9, 9], hi = [-9, -9]; for (const p of pts) for (const k of [0, 1]) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+  const c = [0, 1, 2].map((k) => pts.reduce((s, p) => s + p[k], 0) / pts.length), pos = [], uv = [], idx = [], n = pts.length;
+  for (const [x, y, z] of [c, ...pts]) { pos.push(side * x, y, z); uv.push(0.5 - side * 0.304 - side * (2 * x - lo[0] - hi[0]) / (hi[0] - lo[0]) * 0.178, 0.51 + (2 * y - lo[1] - hi[1]) / (hi[1] - lo[1]) * 0.355); }
+  let area = 0; for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; area += (p[0] - c[0]) * (q[1] - c[1]) - (q[0] - c[0]) * (p[1] - c[1]); }
+  const back = area * side < 0; for (let i = 0; i < n; i++) idx.push(0, 1 + (back ? i : (i + 1) % n), 1 + (back ? (i + 1) % n : i)); // to be seen from behind
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+
 /** The mirror under the header and the two on the doors. Returns the first: its material shows the view behind. */
-function buildMirrors({ G, group, paint, hw, yb, yr, zf, zm, xin }) {
+function buildMirrors({ G, group, paint, hw, yb, yr, zf, zm, xin, doors = null }) { // doors: the edge of the left one's glass, when the car's own model has the rest of it
   // Three mirrors share a single low-resolution rear pass. The door mirrors use
   // the outer edges of the field of view and have their own shaped glass.
   const blackMirror=0x101116;
@@ -515,6 +529,7 @@ function buildMirrors({ G, group, paint, hw, yb, yr, zf, zm, xin }) {
     G.box(0.058,-0.024,0.002,0.003,0.001,0.001,0x61fbb7,'glow');
     G.tube([[0,0,-0.017],[0,0.019,-0.059],[0,0.078,-0.042]],0.011,10,blackMirror,'soft');
   });
+  if (doors) { for (const side of [-1,1]) group.add(new THREE.Mesh(doorGlass(doors,side),glass)); return mirror; }
   for(const side of [-1,1]) {
     const {mesh,outline}=reflection(0.176,0.08,side);
     const z=zm;
