@@ -859,11 +859,16 @@ export function lacquer(paint) {
   return { color, metalness: THREE.MathUtils.lerp(0.56, 0.20, solid), roughness: 0.29 };
 }
 
-/** Bare brushed steel instead of lacquer (a car with finish:'steel', as long as it has its own colour): dull, no clear coat, and a little warm, so the blue sky does not make it look like pale blue paint. */
-const BARE = { metalness: 0.94, roughness: 0.46, clearcoat: 0, envMapIntensity: 1.12 }, PAINTED = { clearcoat: 1, envMapIntensity: 1.15 };
+/** Cars whose own colour is not metallic lacquer (finish in cars.js); any other colour a player picks is. steel: bare and brushed, dull, no clear coat, and a little warm, so the
+ * blue sky does not make it look like pale blue paint. solid: plain colour under clear coat, for a red that stays red under a blue sky. low: how it looks on low graphics. */
+const FINISH = {
+  steel: { hex: 0xb3a797, low: 0x8b8d8e, shine: 0x3c3d3e, look: { metalness: 0.94, roughness: 0.46, clearcoat: 0, envMapIntensity: 1.12 } },
+  solid: { hex: 0xc80e12, low: 0xc80e12, shine: 0x4a4b52, look: { metalness: 0.04, roughness: 0.45, clearcoat: 1, envMapIntensity: 0.8 } },
+}, LACQUER = { clearcoat: 1, envMapIntensity: 1.15 };
 function dressPaint(m, spec, paint) {
-  if (!HI) { const own = paint === spec.color; m.color.setHex(own ? 0x8b8d8e : paint); m.specular.setHex(own ? 0x3c3d3e : 0x676879); return; }
-  if (paint === spec.color) { m.setValues(BARE); m.color.setHex(0xb3a797); } else m.setValues({ ...PAINTED, ...lacquer(paint) });
+  const own = paint === spec.color ? FINISH[spec.finish] : null;
+  if (!HI) { m.color.setHex(own ? own.low : paint); m.specular.setHex(own ? own.shine : 0x676879); return; }
+  if (own) { m.setValues(own.look); m.color.setHex(own.hex); } else m.setValues({ ...LACQUER, ...lacquer(paint) });
 }
 
 /** Materials for the four slots. For traffic, paint is white and instance colours paint it. */
@@ -970,8 +975,8 @@ export function buildCar(spec, paint, far = false) {
   }
   if (packed && !here) studioLoad(id, detail);
   const group = new THREE.Group();
-  const mats = slotMaterials(paint ?? spec.color), steel = spec.finish === 'steel';
-  if (steel) dressPaint(mats[PAINT], spec, paint ?? spec.color);
+  const mats = slotMaterials(paint ?? spec.color);
+  if (spec.finish) dressPaint(mats[PAINT], spec, paint ?? spec.color);
   if (geo.parts[4] || geo.wheel.parts[4]) mats.push(carbonMaterial());
   const slots = [];
   const cut = spec.body.flap && geo.parts[4] && cutFlap(geo.parts[4], spec.body.flap), flap = cut ? new Flap(group, spec.body.flap) : null; // a wing with a flap that moves
@@ -1018,7 +1023,7 @@ export function buildCar(spec, paint, far = false) {
     hover: hover && ((fold, alt, power, t) => hover.set(fold, alt, power, t)), // only on a car that flies
     hl: geo.hl, hw: geo.hw, exhausts: geo.exhausts, roofH: geo.roofH,
     wheels: wheels.map((w) => w.pivot), wheelR: W.r, paintMat: mats[PAINT],
-    setPaint: (c) => { if (steel) dressPaint(mats[PAINT], spec, c); else mats[PAINT].color.setHex(c); },
+    setPaint: (c) => { if (spec.finish) dressPaint(mats[PAINT], spec, c); else mats[PAINT].color.setHex(c); },
     // the finest version of this car (studio.js), once it has been fetched: see main.js for when it is shown
     finest: null,
     outdated: () => packed && !here && studioReady(id, detail), // a stand-in, and the real one has come

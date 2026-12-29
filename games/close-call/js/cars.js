@@ -283,7 +283,7 @@ export const CARS = [
   },
   {
     id:'gt2rs',name:'Zuffen GT2 RS',cls:'Twin turbo monster',motor:'3.8 L twin turbo flat six',trait:'Fastest car in the game',
-    price:239000,top:416,accel:16.7,brake:33.2,grip:1.48,color:0xd81e24,
+    price:239000,top:416,accel:16.7,brake:33.2,grip:1.48,color:0xd81e24, finish:'solid',
     engine:{voice:'i6',pitch:1.18,turbo:true},
     body:{ studio:'gt2rs',
       ...road, design:'six', L:4.549, W:1.88, clear:0.112, wheel:0.355, axle:[0.2399,0.7792],
