@@ -194,130 +194,172 @@
   </style>
   <link rel="stylesheet" href="neon.css?v=graphics2">
   <link rel="stylesheet" href="hud.css?v=hud1">
-  <link rel="stylesheet" href="showroom.css?v=city8">
+  <link rel="stylesheet" href="showroom.css?v=city9">
   <script type="importmap">
     { "imports": {
       "three": "../../lib/three.module.min.js",
       "three/addons/": "../../lib/addons/",
-      "./js/graphics.js": "./js/graphics.js?v=city8",
-      "./js/assets.js": "./js/assets.js?v=city8",
-      "./js/world.js": "./js/world.js?v=city8",
-      "./js/thrift.js": "./js/thrift.js?v=city8",
-      "./js/pace.js": "./js/pace.js?v=city8",
-      "./js/warm.js": "./js/warm.js?v=city8",
-      "./js/physics.js": "./js/physics.js?v=city8",
-      "./js/tuning.js": "./js/tuning.js?v=city8",
-      "./js/qte.js": "./js/qte.js?v=city8",
-      "./js/cockpit.js": "./js/cockpit.js?v=city8",
-      "./js/score.js": "./js/score.js?v=city8",
-      "./js/hud.js": "./js/hud.js?v=city8",
-      "./js/audio.js": "./js/audio.js?v=city8",
-      "./js/net.js": "./js/net.js?v=city8",
-      "./js/garage.js": "./js/garage.js?v=city8",
-      "./js/showroom.js": "./js/showroom.js?v=city8",
-      "./js/cars.js": "./js/cars.js?v=city8",
-      "./js/models.js": "./js/models.js?v=city8",
-      "./js/studio-cars.js": "./js/studio-cars.js?v=city8",
-      "./js/fx.js": "./js/fx.js?v=city8",
-      "./js/exhaust.js": "./js/exhaust.js?v=city8",
-      "./js/rush.js": "./js/rush.js?v=city8",
-      "./js/film.js": "./js/film.js?v=city8",
-      "./js/lawn.js": "./js/lawn.js?v=city8",
-      "./js/rt/corners.js": "./js/rt/corners.js?v=city8",
-      "./js/rt/light.js": "./js/rt/light.js?v=city8",
-      "./js/city.js": "./js/city.js?v=city8",
-      "./js/traffic.js": "./js/traffic.js?v=city8",
-      "./js/maps.js": "./js/maps.js?v=city8",
-      "./js/weather.js": "./js/weather.js?v=city8",
-      "./js/util.js": "./js/util.js?v=city8",
-      "./js/config.js": "./js/config.js?v=city8",
-      "./js/wreck.js": "./js/wreck.js?v=city8",
-      "./js/account.js": "./js/account.js?v=city8",
-      "./js/shade.js": "./js/shade.js?v=city8",
-      "./js/sky.js": "./js/sky.js?v=city8",
-      "./js/surface.js": "./js/surface.js?v=city8",
-      "./js/sunlight.js": "./js/sunlight.js?v=city8",
-      "./js/chunk.js": "./js/chunk.js?v=city8",
-      "./js/roadway.js": "./js/roadway.js?v=city8",
-      "./js/terrain.js": "./js/terrain.js?v=city8",
-      "./js/scenery.js": "./js/scenery.js?v=city8",
-      "./js/horizon/index.js": "./js/horizon/index.js?v=city8",
-      "./js/gfx.js": "./js/gfx.js?v=city8",
-      "./js/cabin-kit.js": "./js/cabin-kit.js?v=city8",
-      "./js/interiors.js": "./js/interiors.js?v=city8",
-      "./js/gauges.js": "./js/gauges.js?v=city8",
-      "./js/dashboard.js": "./js/dashboard.js?v=city8",
-      "./js/vorsa-cabin.js": "./js/vorsa-cabin.js?v=city8",
-      "./js/solstice.js": "./js/solstice.js?v=city8",
-      "./js/r8.js": "./js/r8.js?v=city8",
-      "./js/studio-cabin.js": "./js/studio-cabin.js?v=city8",
-      "./js/driver.js": "./js/driver.js?v=city8",
-      "./js/road.js": "./js/road.js?v=city8",
-      "./js/studio.js": "./js/studio.js?v=city8",
-      "./js/occupants.js": "./js/occupants.js?v=city8",
-      "./js/fascia.js": "./js/fascia.js?v=city8",
-      "./js/surfaces.js": "./js/surfaces.js?v=city8",
-      "./js/coachwork.js": "./js/coachwork.js?v=city8",
-      "./js/vorsa.js": "./js/vorsa.js?v=city8",
-      "./js/traffic-models.js": "./js/traffic-models.js?v=city8",
-      "./js/studio-files.js": "./js/studio-files.js?v=city8",
-      "./js/flames.js": "./js/flames.js?v=city8",
-      "./js/rt/view.js": "./js/rt/view.js?v=city8",
-      "./js/rt/trace.js": "./js/rt/trace.js?v=city8",
-      "./js/rt/scene.js": "./js/rt/scene.js?v=city8",
-      "./js/drivers.js": "./js/drivers.js?v=city8",
-      "./js/crowd-draw.js": "./js/crowd-draw.js?v=city8",
-      "./js/land.js": "./js/land.js?v=city8",
-      "./js/ground.js": "./js/ground.js?v=city8",
-      "./js/signs.js": "./js/signs.js?v=city8",
-      "./js/props.js": "./js/props.js?v=city8",
-      "./js/kits/index.js": "./js/kits/index.js?v=city8",
-      "./js/fairy.js": "./js/fairy.js?v=city8",
-      "./js/crowd.js": "./js/crowd.js?v=city8",
-      "./js/horizon/data.js": "./js/horizon/data.js?v=city8",
-      "./js/horizon/far.js": "./js/horizon/far.js?v=city8",
-      "./js/horizon/near.js": "./js/horizon/near.js?v=city8",
-      "./js/horizon/plan.js": "./js/horizon/plan.js?v=city8",
-      "./js/gfx-slots.js": "./js/gfx-slots.js?v=city8",
-      "./js/vorsa-gauges.js": "./js/vorsa-gauges.js?v=city8",
-      "./js/solstice-screens.js": "./js/solstice-screens.js?v=city8",
-      "./js/r8-screens.js": "./js/r8-screens.js?v=city8",
-      "./js/glove.js": "./js/glove.js?v=city8",
-      "./js/unpack.js": "./js/unpack.js?v=city8",
-      "./js/wheels.js": "./js/wheels.js?v=city8",
-      "./js/rt/build.js": "./js/rt/build.js?v=city8",
-      "./js/crowd-moves.js": "./js/crowd-moves.js?v=city8",
-      "./js/crowd-plan.js": "./js/crowd-plan.js?v=city8",
-      "./js/sandbars.js": "./js/sandbars.js?v=city8",
-      "./js/street.js": "./js/street.js?v=city8",
-      "./js/kits/plain.js": "./js/kits/plain.js?v=city8",
-      "./js/kits/beach.js": "./js/kits/beach.js?v=city8",
-      "./js/kits/downtown.js": "./js/kits/downtown.js?v=city8",
-      "./js/kits/west.js": "./js/kits/west.js?v=city8",
-      "./js/kits/keys.js": "./js/kits/keys.js?v=city8",
-      "./js/crowd-solid.js": "./js/crowd-solid.js?v=city8",
-      "./js/horizon/survey.js": "./js/horizon/survey.js?v=city8",
-      "./js/kits/west-stock.js": "./js/kits/west-stock.js?v=city8",
-      "./js/kits/beach-build.js": "./js/kits/beach-build.js?v=city8",
-      "./js/kits/beach-hotels.js": "./js/kits/beach-hotels.js?v=city8",
-      "./js/kits/beach-props.js": "./js/kits/beach-props.js?v=city8",
-      "./js/kits/beach-sea.js": "./js/kits/beach-sea.js?v=city8",
-      "./js/kits/downtown-mass.js": "./js/kits/downtown-mass.js?v=city8",
-      "./js/kits/downtown-art.js": "./js/kits/downtown-art.js?v=city8",
-      "./js/kits/downtown-plan.js": "./js/kits/downtown-plan.js?v=city8",
-      "./js/kits/downtown-sights.js": "./js/kits/downtown-sights.js?v=city8",
-      "./js/kits/downtown-street.js": "./js/kits/downtown-street.js?v=city8",
-      "./js/kits/west-site.js": "./js/kits/west-site.js?v=city8",
-      "./js/kits/west-marsh.js": "./js/kits/west-marsh.js?v=city8",
-      "./js/kits/west-atlas.js": "./js/kits/west-atlas.js?v=city8",
-      "./js/kits/west-field.js": "./js/kits/west-field.js?v=city8",
-      "./js/kits/west-havana.js": "./js/kits/west-havana.js?v=city8",
-      "./js/kits/west-airport.js": "./js/kits/west-airport.js?v=city8",
-      "./js/kits/west-suburb.js": "./js/kits/west-suburb.js?v=city8",
-      "./js/kits/west-glades.js": "./js/kits/west-glades.js?v=city8",
-      "./js/kits/west-farms.js": "./js/kits/west-farms.js?v=city8",
-      "./js/kits/keys-build.js": "./js/kits/keys-build.js?v=city8",
-      "./js/kits/keys-sea.js": "./js/kits/keys-sea.js?v=city8"
+      "./js/graphics.js": "./js/graphics.js?v=city9",
+      "./js/assets.js": "./js/assets.js?v=city9",
+      "./js/world.js": "./js/world.js?v=city9",
+      "./js/thrift.js": "./js/thrift.js?v=city9",
+      "./js/pace.js": "./js/pace.js?v=city9",
+      "./js/warm.js": "./js/warm.js?v=city9",
+      "./js/physics.js": "./js/physics.js?v=city9",
+      "./js/tuning.js": "./js/tuning.js?v=city9",
+      "./js/qte.js": "./js/qte.js?v=city9",
+      "./js/cockpit.js": "./js/cockpit.js?v=city9",
+      "./js/score.js": "./js/score.js?v=city9",
+      "./js/hud.js": "./js/hud.js?v=city9",
+      "./js/audio.js": "./js/audio.js?v=city9",
+      "./js/net.js": "./js/net.js?v=city9",
+      "./js/garage.js": "./js/garage.js?v=city9",
+      "./js/showroom.js": "./js/showroom.js?v=city9",
+      "./js/cars.js": "./js/cars.js?v=city9",
+      "./js/models.js": "./js/models.js?v=city9",
+      "./js/studio-cars.js": "./js/studio-cars.js?v=city9",
+      "./js/fx.js": "./js/fx.js?v=city9",
+      "./js/exhaust.js": "./js/exhaust.js?v=city9",
+      "./js/rush.js": "./js/rush.js?v=city9",
+      "./js/film.js": "./js/film.js?v=city9",
+      "./js/lawn.js": "./js/lawn.js?v=city9",
+      "./js/rt/corners.js": "./js/rt/corners.js?v=city9",
+      "./js/rt/light.js": "./js/rt/light.js?v=city9",
+      "./js/city.js": "./js/city.js?v=city9",
+      "./js/traffic.js": "./js/traffic.js?v=city9",
+      "./js/maps.js": "./js/maps.js?v=city9",
+      "./js/weather.js": "./js/weather.js?v=city9",
+      "./js/util.js": "./js/util.js?v=city9",
+      "./js/config.js": "./js/config.js?v=city9",
+      "./js/wreck.js": "./js/wreck.js?v=city9",
+      "./js/account.js": "./js/account.js?v=city9",
+      "./js/shade.js": "./js/shade.js?v=city9",
+      "./js/sky.js": "./js/sky.js?v=city9",
+      "./js/surface.js": "./js/surface.js?v=city9",
+      "./js/sunlight.js": "./js/sunlight.js?v=city9",
+      "./js/chunk.js": "./js/chunk.js?v=city9",
+      "./js/roadway.js": "./js/roadway.js?v=city9",
+      "./js/terrain.js": "./js/terrain.js?v=city9",
+      "./js/scenery.js": "./js/scenery.js?v=city9",
+      "./js/horizon/index.js": "./js/horizon/index.js?v=city9",
+      "./js/gfx.js": "./js/gfx.js?v=city9",
+      "./js/cabin-kit.js": "./js/cabin-kit.js?v=city9",
+      "./js/interiors.js": "./js/interiors.js?v=city9",
+      "./js/gauges.js": "./js/gauges.js?v=city9",
+      "./js/dashboard.js": "./js/dashboard.js?v=city9",
+      "./js/vorsa-cabin.js": "./js/vorsa-cabin.js?v=city9",
+      "./js/solstice.js": "./js/solstice.js?v=city9",
+      "./js/r8.js": "./js/r8.js?v=city9",
+      "./js/studio-cabin.js": "./js/studio-cabin.js?v=city9",
+      "./js/driver.js": "./js/driver.js?v=city9",
+      "./js/road.js": "./js/road.js?v=city9",
+      "./js/studio.js": "./js/studio.js?v=city9",
+      "./js/occupants.js": "./js/occupants.js?v=city9",
+      "./js/fascia.js": "./js/fascia.js?v=city9",
+      "./js/surfaces.js": "./js/surfaces.js?v=city9",
+      "./js/coachwork.js": "./js/coachwork.js?v=city9",
+      "./js/vorsa.js": "./js/vorsa.js?v=city9",
+      "./js/traffic-models.js": "./js/traffic-models.js?v=city9",
+      "./js/studio-files.js": "./js/studio-files.js?v=city9",
+      "./js/flames.js": "./js/flames.js?v=city9",
+      "./js/rt/view.js": "./js/rt/view.js?v=city9",
+      "./js/rt/trace.js": "./js/rt/trace.js?v=city9",
+      "./js/rt/scene.js": "./js/rt/scene.js?v=city9",
+      "./js/drivers.js": "./js/drivers.js?v=city9",
+      "./js/crowd-draw.js": "./js/crowd-draw.js?v=city9",
+      "./js/land.js": "./js/land.js?v=city9",
+      "./js/ground.js": "./js/ground.js?v=city9",
+      "./js/signs.js": "./js/signs.js?v=city9",
+      "./js/props.js": "./js/props.js?v=city9",
+      "./js/kits/index.js": "./js/kits/index.js?v=city9",
+      "./js/fairy.js": "./js/fairy.js?v=city9",
+      "./js/crowd.js": "./js/crowd.js?v=city9",
+      "./js/horizon/data.js": "./js/horizon/data.js?v=city9",
+      "./js/horizon/far.js": "./js/horizon/far.js?v=city9",
+      "./js/horizon/near.js": "./js/horizon/near.js?v=city9",
+      "./js/horizon/north.js": "./js/horizon/north.js?v=city9",
+      "./js/horizon/plan.js": "./js/horizon/plan.js?v=city9",
+      "./js/gfx-slots.js": "./js/gfx-slots.js?v=city9",
+      "./js/vorsa-gauges.js": "./js/vorsa-gauges.js?v=city9",
+      "./js/solstice-screens.js": "./js/solstice-screens.js?v=city9",
+      "./js/r8-screens.js": "./js/r8-screens.js?v=city9",
+      "./js/glove.js": "./js/glove.js?v=city9",
+      "./js/unpack.js": "./js/unpack.js?v=city9",
+      "./js/wheels.js": "./js/wheels.js?v=city9",
+      "./js/rt/build.js": "./js/rt/build.js?v=city9",
+      "./js/crowd-moves.js": "./js/crowd-moves.js?v=city9",
+      "./js/crowd-plan.js": "./js/crowd-plan.js?v=city9",
+      "./js/sandbars.js": "./js/sandbars.js?v=city9",
+      "./js/street.js": "./js/street.js?v=city9",
+      "./js/kits/plain.js": "./js/kits/plain.js?v=city9",
+      "./js/kits/beach.js": "./js/kits/beach.js?v=city9",
+      "./js/kits/downtown.js": "./js/kits/downtown.js?v=city9",
+      "./js/kits/west.js": "./js/kits/west.js?v=city9",
+      "./js/kits/keys.js": "./js/kits/keys.js?v=city9",
+      "./js/kits/fl-shore.js": "./js/kits/fl-shore.js?v=city9",
+      "./js/kits/fl-olas.js": "./js/kits/fl-olas.js?v=city9",
+      "./js/kits/fl-city.js": "./js/kits/fl-city.js?v=city9",
+      "./js/kits/fl-port.js": "./js/kits/fl-port.js?v=city9",
+      "./js/kits/fl-i95.js": "./js/kits/fl-i95.js?v=city9",
+      "./js/kits/fl-a1a.js": "./js/kits/fl-a1a.js?v=city9",
+      "./js/crowd-solid.js": "./js/crowd-solid.js?v=city9",
+      "./js/horizon/survey.js": "./js/horizon/survey.js?v=city9",
+      "./js/kits/beach-build.js": "./js/kits/beach-build.js?v=city9",
+      "./js/kits/downtown-mass.js": "./js/kits/downtown-mass.js?v=city9",
+      "./js/kits/west-stock.js": "./js/kits/west-stock.js?v=city9",
+      "./js/horizon/models.js": "./js/horizon/models.js?v=city9",
+      "./js/horizon/builder.js": "./js/horizon/builder.js?v=city9",
+      "./js/kits/beach-hotels.js": "./js/kits/beach-hotels.js?v=city9",
+      "./js/kits/beach-props.js": "./js/kits/beach-props.js?v=city9",
+      "./js/kits/beach-sea.js": "./js/kits/beach-sea.js?v=city9",
+      "./js/kits/downtown-art.js": "./js/kits/downtown-art.js?v=city9",
+      "./js/kits/downtown-plan.js": "./js/kits/downtown-plan.js?v=city9",
+      "./js/kits/downtown-sights.js": "./js/kits/downtown-sights.js?v=city9",
+      "./js/kits/downtown-street.js": "./js/kits/downtown-street.js?v=city9",
+      "./js/kits/west-site.js": "./js/kits/west-site.js?v=city9",
+      "./js/kits/west-marsh.js": "./js/kits/west-marsh.js?v=city9",
+      "./js/kits/west-atlas.js": "./js/kits/west-atlas.js?v=city9",
+      "./js/kits/west-field.js": "./js/kits/west-field.js?v=city9",
+      "./js/kits/west-havana.js": "./js/kits/west-havana.js?v=city9",
+      "./js/kits/west-airport.js": "./js/kits/west-airport.js?v=city9",
+      "./js/kits/west-suburb.js": "./js/kits/west-suburb.js?v=city9",
+      "./js/kits/west-glades.js": "./js/kits/west-glades.js?v=city9",
+      "./js/kits/west-farms.js": "./js/kits/west-farms.js?v=city9",
+      "./js/kits/keys-build.js": "./js/kits/keys-build.js?v=city9",
+      "./js/kits/keys-sea.js": "./js/kits/keys-sea.js?v=city9",
+      "./js/kits/fl-shore-atlas.js": "./js/kits/fl-shore-atlas.js?v=city9",
+      "./js/kits/fl-shore-glow.js": "./js/kits/fl-shore-glow.js?v=city9",
+      "./js/kits/fl-shore-hotels.js": "./js/kits/fl-shore-hotels.js?v=city9",
+      "./js/kits/fl-shore-marina.js": "./js/kits/fl-shore-marina.js?v=city9",
+      "./js/kits/fl-shore-plan.js": "./js/kits/fl-shore-plan.js?v=city9",
+      "./js/kits/fl-shore-sand.js": "./js/kits/fl-shore-sand.js?v=city9",
+      "./js/kits/fl-shore-skin.js": "./js/kits/fl-shore-skin.js?v=city9",
+      "./js/kits/fl-olas-signs.js": "./js/kits/fl-olas-signs.js?v=city9",
+      "./js/kits/fl-olas-plot.js": "./js/kits/fl-olas-plot.js?v=city9",
+      "./js/kits/fl-olas-glow.js": "./js/kits/fl-olas-glow.js?v=city9",
+      "./js/kits/fl-olas-isles.js": "./js/kits/fl-olas-isles.js?v=city9",
+      "./js/kits/fl-olas-street.js": "./js/kits/fl-olas-street.js?v=city9",
+      "./js/kits/fl-city-art.js": "./js/kits/fl-city-art.js?v=city9",
+      "./js/kits/fl-city-town.js": "./js/kits/fl-city-town.js?v=city9",
+      "./js/kits/fl-city-walk.js": "./js/kits/fl-city-walk.js?v=city9",
+      "./js/kits/fl-city-i95.js": "./js/kits/fl-city-i95.js?v=city9",
+      "./js/kits/fl-port-fixed.js": "./js/kits/fl-port-fixed.js?v=city9",
+      "./js/kits/fl-port-basin.js": "./js/kits/fl-port-basin.js?v=city9",
+      "./js/kits/fl-port-field.js": "./js/kits/fl-port-field.js?v=city9",
+      "./js/kits/fl-port-road.js": "./js/kits/fl-port-road.js?v=city9",
+      "./js/kits/fl-port-shore.js": "./js/kits/fl-port-shore.js?v=city9",
+      "./js/kits/fl-port-green.js": "./js/kits/fl-port-green.js?v=city9",
+      "./js/kits/fl-port-atlas.js": "./js/kits/fl-port-atlas.js?v=city9",
+      "./js/kits/fl-i95-art.js": "./js/kits/fl-i95-art.js?v=city9",
+      "./js/kits/fl-i95-light.js": "./js/kits/fl-i95-light.js?v=city9",
+      "./js/kits/fl-i95-fixed.js": "./js/kits/fl-i95-fixed.js?v=city9",
+      "./js/kits/fl-i95-plan.js": "./js/kits/fl-i95-plan.js?v=city9",
+      "./js/kits/fl-a1a-lot.js": "./js/kits/fl-a1a-lot.js?v=city9",
+      "./js/kits/fl-a1a-lots.js": "./js/kits/fl-a1a-lots.js?v=city9",
+      "./js/kits/fl-a1a-plan.js": "./js/kits/fl-a1a-plan.js?v=city9",
+      "./js/kits/fl-port-plan.js": "./js/kits/fl-port-plan.js?v=city9",
+      "./js/kits/fl-i95-map.js": "./js/kits/fl-i95-map.js?v=city9",
+      "./js/kits/fl-i95-paths.js": "./js/kits/fl-i95-paths.js?v=city9"
     } }
   </script>
 </head>
@@ -386,16 +428,17 @@
   <!-- Neon Keys run settings -->
   <section id="route" class="screen menu-bg hidden">
     <div class="panel">
-      <header class="r-heading"><h2>Drive solo</h2><span>Miami &nbsp; / &nbsp; Neon Keys</span></header>
+      <header class="r-heading"><h2>Drive solo</h2><span>Miami &nbsp; / &nbsp; Fort Lauderdale</span></header>
       <div id="r-preview">
-        <svg viewBox="0 0 148 141" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
-          <path fill="#24516a" d="M98.2 0.0L98.4 17.8L97.5 35.5L98.3 52.5L95.8 62.3L85.1 63.5L66.6 63.5L49.6 62.3L30.3 65.1L17.0 69.6L0.0 70.3L0.0 0.0Z"/>
+        <svg viewBox="0 -107 148 246" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+          <path fill="#24516a" d="M0 -107L0 70.3L17 69.6L30.3 65.1L49.6 62.3L66.6 63.5L85.1 63.5L95.8 62.3L97.8 58.4L98.4 53.1L98.4 44.3L97.5 36.3L98.4 22.1L98.1 -5.3L102.6 -15.9L110.6 -27.4L118.8 -37.2L121.8 -46.9L121.8 -59.3L122.4 -64.6L126.5 -67.3L127.1 -75.2L127.1 -85.8L126.8 -86.7L120.9 -87.6L119.1 -88.5L112.9 -93.8L91.6 -94.7L91 -95.6L102.9 -96.5L105.2 -97.3L119.1 -98.2L119.1 -106.2L119.1 -107Z"/>
+          <path fill="#24516a" d="M138.2 11.2L139.1 -10L138.8 -53.4L134.6 -54.3L134.6 -60.5L140 -61.4L140 -69.3L138.5 -83.5L138.8 -106.5L130.5 -106.5L130.2 -69.3L132.6 -61.4L134.6 -60.5L134.6 -54.3L133.2 -53.4L131.4 -45.4L130.8 -40.1L130.2 -33.9L129.9 -14.5L127.8 0.6L127.8 11.2Z"/>
           <path stroke="#24516a" stroke-width="9" fill="#24516a" d="M136.7 31L136.1 39.5L136.8 52.5L135.8 59.5L133.7 62.2L129.3 62.5L127.6 61.5L126.9 59.3L127.4 49.5L126.3 36L127.1 15L128.2 13.3L130.4 12.7L133.9 13.2L135.9 14.8L137.1 25L136.7 31Z"/>
           <path stroke="#24516a" stroke-width="7" d="M117.7 104.3L117.6 92.2L116.9 89.7L114.7 87.7L105.9 84.2L99.8 83.2L80.9 84.4L70.2 87.8L67.8 90.7L66.2 101.8L69.9 117L68.8 126.7L69.4 129.3L72.8 131.8L81.3 134.6L85.7 135.1L102.2 133.2L112.7 128.6L114.8 126.9L115.7 124.8L117.6 110.7L117.7 104.5Z"/>
-          <path stroke="#8ba0be" stroke-width="1.3" d="M126.5 38.3L127.7 33.3L126.7 31.1L125.1 30.6L115.7 32.1L110.5 34.2L106.3 37L102.1 42.7L99.8 44L98.4 43.9L97.6 43.1L96.2 37.4M96.4 29.7L97.4 26.3L98.7 24.8L102.2 23.3L107.5 22.8L133.8 23.3L136.1 25L136.8 29M57.8 28L59.3 22.7L63.3 20.4L65.3 20.7L67.9 22.5L69.2 24.8L69.5 26.9M69.7 41.9L68.3 46.9L65.9 48.5L63.8 48.8L59.9 45.8L58.5 40.1M87.4 60.7L89.4 60.9L91.2 62L93.9 68.2L94.4 81.5L93.4 82.9L90.8 83.6M80.6 84.3L78.8 84.2L77.4 83.2L74.7 77.6L73.2 65.3L73.4 63.5L74.5 62.2L77.2 61L79.3 61M101.7 83.2L98 81.6L97.6 77.8L98.6 74.8L102.8 70.6L106.7 68.6L123.6 65.3L129.2 60.6L129.8 58.6L129.4 53.9L127.3 47.7M136.6 48.7L135.4 53.8L134.3 68.5L132.6 72.6L126.4 79.6L113.1 86L110.8 86M36.8 58.8L39.7 59L41.4 60.2L43.9 67.8L48.7 78.6L63.7 92.4L66.2 96.5L66.4 98.5M67.8 109.7L67.7 112L65.9 114.6L59.7 116.4L49 111.5L45.3 108.4L23.3 77.3L20.3 68L20.5 63.6L22.1 61.2L26.9 59.9"/>
-          <path stroke="#8ba0be" stroke-width="2.6" d="M136.7 31L136.1 39.5L136.8 52.5L135.8 59.5L133.7 62.2L129.3 62.5L127.6 61.5L126.9 59.3L127.4 49.5L126.3 36L127.1 15L128.2 13.3L130.4 12.7L133.9 13.2L135.9 14.8L137.1 25L136.7 31ZM96.5 54L96.9 46.3L95.8 34.5L96.6 24.2L95.2 17L92.6 15.2L84.4 14.2L74.6 15.1L72.4 15.9L70.7 18.6L69.5 28.6L70 43.6L69.3 54L70 56.5L72 58.2L78.4 60.6L87.5 60.5L94.6 58.5L96 56.7L96.5 54.1ZM39.8 58.2L55 55.7L57.8 53.3L58.4 42.4L57.6 28.8L58.2 16.7L57.5 14.2L54.8 12.1L43.7 8.9L26 10.4L14 13.7L11.7 17L10.5 29.4L13.7 45.3L12.8 53.5L13.3 56.1L16.3 58.3L26.3 59.8L39.8 58.2ZM117.7 104.3L117.6 92.2L116.9 89.7L114.7 87.7L105.9 84.2L99.8 83.2L80.9 84.4L70.2 87.8L67.8 90.7L66.2 101.8L69.9 117L68.8 126.7L69.4 129.3L72.8 131.8L81.3 134.6L85.7 135.1L102.2 133.2L112.7 128.6L114.8 126.9L115.7 124.8L117.6 110.7L117.7 104.5Z"/>
-          <g stroke="currentColor" stroke-width="3.6"><path class="pt2" d="M136.7 31L136.1 39.5L136.8 52.5L135.8 59.5L133.7 62.2L129.3 62.5L127.6 61.5L126.9 59.3L127.4 49.5L126.3 36L127.1 15L128.2 13.3L130.4 12.7L133.9 13.2L135.9 14.8L137.1 25L136.7 31Z"/><path class="pt3" d="M39.8 58.2L55 55.7L57.8 53.3L58.4 42.4L57.6 28.8L58.2 16.7L57.5 14.2L54.8 12.1L43.7 8.9L26 10.4L14 13.7L11.7 17L10.5 29.4L13.7 45.3L12.8 53.5L13.3 56.1L16.3 58.3L26.3 59.8L39.8 58.2Z"/><path class="pt4" d="M96.5 54L96.9 46.3L95.8 34.5L96.6 24.2L95.2 17L92.6 15.2L84.4 14.2L74.6 15.1L72.4 15.9L70.7 18.6L69.5 28.6L70 43.6L69.3 54L70 56.5L72 58.2L78.4 60.6L87.5 60.5L94.6 58.5L96 56.7L96.5 54.1Z"/></g>
-          <g stroke="#fff" stroke-width="1.6" fill="#ff4789"><circle class="pt2" cx="136.4" cy="35.4" r="4"/><circle class="pt3" cx="44.2" cy="57.6" r="4"/><circle class="pt4" cx="96.8" cy="49.6" r="4"/></g>
+          <path stroke="#8ba0be" stroke-width="1.3" d="M80 14.4L77.9 14.3L75.9 13.7L74.8 12.8L74.1 11.2L73.5 3.2L74.3 -6.2L75 -9L79.5 -18.6L89.8 -32.3L97.4 -44.3L100.1 -53L101 -58.5L101.5 -59.8L103.1 -61.1L106.6 -61.7M96.6 -72.3L96.2 -70.3L93.1 -63.6L91.9 -53L91.4 -30L93.7 2L93.9 12.1L93.6 13.2L92.6 14.2L90 14.8M127.1 18.9L127.3 17.2L128.7 14.6L129.9 6.7L131.2 2.8L134 -3.4L136.2 -10.7L136.7 -44.9L138 -57.5L138.2 -68.1L138 -70.8L136.9 -75M115.1 -62.2L117.5 -62L118.7 -61.3L119.2 -60.3L119.7 -57.1L120.4 -55.5L123.8 -51L130 -46L132.2 -42.5L132.9 -40.3L133 -12.8L133.8 -1.4L131.9 7.6L131.4 12.3L131.5 28.8L131.2 29.9L130.5 30.5L128.2 30.5L127.3 29.4L127 26.8M126.5 38.3L127.7 33.3L126.7 31.1L125.1 30.6L115.7 32.1L110.5 34.2L106.3 37L102.1 42.7L99.8 44L98.4 43.9L97.6 43.1L96.2 37.4M96.4 29.7L97.4 26.3L98.7 24.8L102.2 23.3L107.5 22.8L133.8 23.3L136.1 25L136.8 29M57.8 28L59.3 22.7L63.3 20.4L65.3 20.7L67.9 22.5L69.2 24.8L69.5 26.9M69.7 41.9L68.3 46.9L65.9 48.5L63.8 48.8L59.9 45.8L58.5 40.1M87.4 60.7L89.4 60.9L91.2 62L93.9 68.2L94.4 81.5L93.4 82.9L90.8 83.6M80.6 84.3L78.8 84.2L77.4 83.2L74.7 77.6L73.2 65.3L73.4 63.5L74.5 62.2L77.2 61L79.3 61M101.7 83.2L98 81.6L97.6 77.8L98.6 74.8L102.8 70.6L106.7 68.6L123.6 65.3L129.2 60.6L129.8 58.6L129.4 53.9L127.3 47.7M136.6 48.7L135.4 53.8L134.3 68.5L132.6 72.6L126.4 79.6L113.1 86L110.8 86M36.8 58.8L39.7 59L41.4 60.2L43.9 67.8L48.7 78.6L63.7 92.4L66.2 96.5L66.4 98.5M67.8 109.7L67.7 112L65.9 114.6L59.7 116.4L49 111.5L45.3 108.4L23.3 77.3L20.3 68L20.5 63.6L22.1 61.2L26.9 59.9"/>
+          <path stroke="#8ba0be" stroke-width="2.6" d="M136.7 -78.8L136.1 -89.1L136.4 -97.6L135.8 -99.6L134.2 -100.9L132.2 -101.4L126.6 -101.7L115.8 -100.7L104.9 -101.7L99.3 -101L97.8 -100.1L96.9 -98.9L96.4 -96.9L95.8 -89.3L96.9 -76.1L96.5 -66.3L97.1 -64.1L98.5 -62.7L100.8 -62.1L106.1 -61.8L131.8 -63.4L133.8 -63.8L135.4 -65.1L136.2 -67L136.8 -75.2L136.7 -78.8ZM136.7 31L136.1 39.5L136.8 52.5L135.8 59.5L133.7 62.2L129.3 62.5L127.6 61.5L126.9 59.3L127.4 49.5L126.3 36L127.1 15L128.2 13.3L130.4 12.7L133.9 13.2L135.9 14.8L137.1 25L136.7 31ZM96.5 54L96.9 46.3L95.8 34.5L96.6 24.2L95.2 17L92.6 15.2L84.4 14.2L74.6 15.1L72.4 15.9L70.7 18.6L69.5 28.6L70 43.6L69.3 54L70 56.5L72 58.2L78.4 60.6L87.5 60.5L94.6 58.5L96 56.7L96.5 54.1ZM39.8 58.2L55 55.7L57.8 53.3L58.4 42.4L57.6 28.8L58.2 16.7L57.5 14.2L54.8 12.1L43.7 8.9L26 10.4L14 13.7L11.7 17L10.5 29.4L13.7 45.3L12.8 53.5L13.3 56.1L16.3 58.3L26.3 59.8L39.8 58.2ZM117.7 104.3L117.6 92.2L116.9 89.7L114.7 87.7L105.9 84.2L99.8 83.2L80.9 84.4L70.2 87.8L67.8 90.7L66.2 101.8L69.9 117L68.8 126.7L69.4 129.3L72.8 131.8L81.3 134.6L85.7 135.1L102.2 133.2L112.7 128.6L114.8 126.9L115.7 124.8L117.6 110.7L117.7 104.5Z"/>
+          <g stroke="currentColor" stroke-width="3.6"><path class="pt5" d="M136.7 -78.8L136.1 -89.1L136.4 -97.6L135.8 -99.6L134.2 -100.9L132.2 -101.4L126.6 -101.7L115.8 -100.7L104.9 -101.7L99.3 -101L97.8 -100.1L96.9 -98.9L96.4 -96.9L95.8 -89.3L96.9 -76.1L96.5 -66.3L97.1 -64.1L98.5 -62.7L100.8 -62.1L106.1 -61.8L131.8 -63.4L133.8 -63.8L135.4 -65.1L136.2 -67L136.8 -75.2L136.7 -78.8Z"/><path class="pt2" d="M136.7 31L136.1 39.5L136.8 52.5L135.8 59.5L133.7 62.2L129.3 62.5L127.6 61.5L126.9 59.3L127.4 49.5L126.3 36L127.1 15L128.2 13.3L130.4 12.7L133.9 13.2L135.9 14.8L137.1 25L136.7 31Z"/><path class="pt3" d="M39.8 58.2L55 55.7L57.8 53.3L58.4 42.4L57.6 28.8L58.2 16.7L57.5 14.2L54.8 12.1L43.7 8.9L26 10.4L14 13.7L11.7 17L10.5 29.4L13.7 45.3L12.8 53.5L13.3 56.1L16.3 58.3L26.3 59.8L39.8 58.2Z"/><path class="pt4" d="M96.5 54L96.9 46.3L95.8 34.5L96.6 24.2L95.2 17L92.6 15.2L84.4 14.2L74.6 15.1L72.4 15.9L70.7 18.6L69.5 28.6L70 43.6L69.3 54L70 56.5L72 58.2L78.4 60.6L87.5 60.5L94.6 58.5L96 56.7L96.5 54.1Z"/></g>
+          <g stroke="#fff" stroke-width="1.6" fill="#ff4789"><circle class="pt2" cx="136.4" cy="35.4" r="4"/><circle class="pt3" cx="44.2" cy="57.6" r="4"/><circle class="pt4" cx="96.8" cy="49.6" r="4"/><circle class="pt5" cx="136.4" cy="-83.2" r="4"/></g>
         </svg>
         <div aria-live="polite"><strong id="r-start"></strong><p id="r-detail"></p></div>
       </div>
@@ -404,6 +447,7 @@
         <button class="btn small" data-l="2">Ocean Drive<small>2 lanes</small></button>
         <button class="btn small" data-l="3">Little Havana<small>3 lanes</small></button>
         <button class="btn small" data-l="4">Downtown<small>4 lanes</small></button>
+        <button class="btn small" data-l="5">Fort Lauderdale<small>3 lanes</small></button>
       </div>
       <span class="lbl">Mode</span>
       <div class="row lanes modes"><button class="btn small" data-gm="free">Free drive <small>endless</small></button><button class="btn small" data-gm="lives">Two lives <small>x1.5</small></button><button class="btn small" data-gm="hard">Hardcore <small>x2</small></button><button class="btn small" data-gm="time">Time attack <small>x1.25</small></button><button class="btn small" data-gm="zen">Zen cruise <small>x0.5</small></button></div>
@@ -421,8 +465,8 @@
       <h2>Multiplayer</h2>
       <span class="lbl" style="margin-top:0">Your name</span>
       <input class="field" id="mp-name" maxlength="16" spellcheck="false" autocomplete="off" />
-      <span class="lbl">Miami · Start <span style="text-transform:none;letter-spacing:0;font-weight:600">(for quick play and new rooms)</span></span>
-      <div class="seg" style="margin-top:6px" id="mp-lanes"><button class="btn small" data-ml="2">Ocean Dr</button><button class="btn small" data-ml="3">Havana</button><button class="btn small" data-ml="4">Downtown</button></div>
+      <span class="lbl">Start <span style="text-transform:none;letter-spacing:0;font-weight:600">(for quick play and new rooms)</span></span>
+      <div class="seg" style="margin-top:6px" id="mp-lanes"><button class="btn small" data-ml="2">Ocean Dr</button><button class="btn small" data-ml="3">Havana</button><button class="btn small" data-ml="4">Downtown</button><button class="btn small" data-ml="5">Lauderdale</button></div>
       <div class="seg" style="margin-top:6px" id="mp-modes"><button class="btn small" data-mlv="0">Free drive</button><button class="btn small" data-mlv="1">Two lives · x1.5 cash</button></div>
       <div class="stack" style="width:100%;margin-top:16px">
         <button class="btn primary" id="mp-quick">Quick play <small>join anyone</small></button>
@@ -555,7 +599,7 @@
   <div class="wallet" id="wallet"><button class="pill acct" id="w-acct" title="Your Free Period account"><i></i><span id="w-acct-name">Sign in</span><span class="role hidden" id="w-acct-role">Owner</span><small id="w-acct-sync"></small></button><div class="pill"><span class="k">Cash</span><b id="w-cash">$0</b></div><div class="pill"><span class="k">Best combo</span><span id="w-best">0</span></div></div>
   <div class="keys" id="keys"><kbd>W</kbd><kbd>S</kbd> gas / brake &nbsp; <kbd>A</kbd><kbd>D</kbd> steer &nbsp; <kbd>Shift</kbd> nitro &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>H</kbd> manual &nbsp; <kbd>Q</kbd><kbd>E</kbd> shift &nbsp; <kbd>Esc</kbd> pause</div>
 
-  <div id="loading" class="hidden" role="status"><b>Building Miami</b><i><s id="l-bar"></s></i></div>
+  <div id="loading" class="hidden" role="status"><b>Building the city</b><i><s id="l-bar"></s></i></div>
 
   <!-- in-game HUD -->
   <div id="hud" class="hidden">
@@ -604,6 +648,6 @@
     <div class="tz sh" id="t-down">−</div><div class="tz sh" id="t-up">+</div><div class="tz sm" id="t-gb">AUTO</div><div class="tz sm" id="t-cam">CAM</div>
   </div>
 
-  <script type="module" src="js/main.js?v=city8"></script>
+  <script type="module" src="js/main.js?v=city9"></script>
 </body>
 </html>

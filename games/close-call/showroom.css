@@ -120,13 +120,15 @@
   display:flex; align-items:center; gap:15px; margin:14px 0 0; padding-right:10px;
   background:#101c32; border:1px solid var(--edge); border-radius:9px; overflow:hidden;
 }
-#r-preview svg { width:34%; background:#102c43; flex:none; color:var(--sea); }
-#r-preview :is(.pt2,.pt3,.pt4) { opacity:0; }
-#r-preview[data-start="2"] .pt2,#r-preview[data-start="3"] .pt3,#r-preview[data-start="4"] .pt4 { opacity:1; }
+#r-preview svg { width:34%; max-height:172px; background:#102c43; flex:none; color:var(--sea); }
+#r-preview :is(.pt2,.pt3,.pt4,.pt5) { opacity:0; }
+#r-preview[data-start="2"] .pt2,#r-preview[data-start="3"] .pt3,#r-preview[data-start="4"] .pt4,#r-preview[data-start="5"] .pt5 { opacity:1; }
 #r-preview strong { font-size:16px; }
 #r-preview p { margin:4px 0 0; font-size:13px; color:var(--mist); line-height:1.35; }
 #r-best { color:var(--sea); font-size:12px; margin-top:6px; }
 #route .row { gap:7px; }
+#route .starts { display:grid; grid-template-columns:1fr 1fr; }
+#route .starts .btn { text-align:center; line-height:1.1; }
 #route .lanes .btn { gap:3px; flex-direction:column; height:51px; font-size:13px; padding:0 3px; }
 #route .lanes small { margin:0; font-size:11px; letter-spacing:.06em; }
 #r-note { margin:12px 0; min-height:36px; font-size:13px; }
@@ -153,6 +155,9 @@
   #menu .tag { margin:1.8vh 0; }
   #route .panel { padding:16px; }
   #route .lanes .btn { height:42px; font-size:12px; }
+  #route .starts .btn { height:32px; }
+  #route .starts small { display:none; } /* the text by the map says how many lanes */
+  #r-preview svg { max-height:112px; }
   #route .lbl { margin:10px 0 5px; }
 }
 @media (max-height:510px) and (min-aspect-ratio:49/50) {
@@ -173,11 +178,12 @@
   #menu .btn,#menu .btn.primary,#menu .btn.small { height:clamp(30px,9.7vh,48px); font-size:12px; }
   #show-car { bottom:3vh; padding-block:5px; }
   #route .panel { width:min(420px,85vw); padding:12px; }
-  #route .lanes .btn { height:35px; font-size:12px; }
+  #route .lanes .btn { height:35px; font-size:12px; gap:1px; line-height:1.05; }
+  #route .starts .btn { height:27px; }
   #route .row:last-child .btn { height:34px; }
   #route .r-heading { display:none; }
   #r-preview { margin-top:0; }
-  #r-preview svg { width:24%; }
+  #r-preview svg { width:24%; max-height:82px; }
   #r-preview p { font-size:11px; margin-top:2px; }
 }
 @media (max-aspect-ratio:49/50) {
@@ -198,6 +204,7 @@
   #g-compare { margin-top:5px; }
   #g-count { margin-bottom:10px; }
   #fleet { grid-auto-columns:minmax(99px,1fr); }
+  #mp-lanes { display:grid; grid-template-columns:1fr 1fr; }
   #route { align-items:center; }
   #route .panel { padding:16px; }
   #route .lanes .btn { font-size:clamp(10px,3.05vw,13px); }

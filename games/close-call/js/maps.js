@@ -1,7 +1,7 @@
 import { smooth } from './util.js';
 
 // Neon Keys uses the same road seed and lane width in solo and multiplayer.
-export const LANE_MODES = [2, 3, 4];
+export const LANE_MODES = [2, 3, 4, 5]; // starting points, see ENTRY in city.js
 /** Fewer lanes is harder, so it pays more. */
 export const CASH_MULT = { 1: 1.75, 2: 1.5, 3: 1.25, 4: 1 };
 

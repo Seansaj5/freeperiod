@@ -57,7 +57,7 @@ export class West {
 
 // ---------------------------------------------------------------- points of light
 
-function dotGeometry(d) {
+export function dotGeometry(d) {
   const n = d.length / 9, g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), c = new Float32Array(n * 3), a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { p[i * 3 + j] = d[i * 9 + j]; c[i * 3 + j] = d[i * 9 + 3 + j]; a[i * 3 + j] = d[i * 9 + 6 + j]; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aDot', new THREE.BufferAttribute(a, 3));
@@ -65,7 +65,7 @@ function dotGeometry(d) {
   return g;
 }
 /** Lamps, runway lights and fireflies: soft round points that never shrink below two pixels. aDot = size, blink, wander. */
-function dotMaterial(uT, uNight, far, hi) {
+export function dotMaterial(uT, uNight, far, hi) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uT, uNight, uH: { value: 400 }, uFar: { value: far } },

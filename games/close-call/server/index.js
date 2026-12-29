@@ -38,7 +38,7 @@ const MAPS = ['keys'];
 const cleanMap = () => MAPS[0];
 const fleet = new Set(['mango', 'marlin', 'barracuda', 'current', 'solstice', 'cove', 'atlas', 'vela', 'rs3', 'rs5', 'rs7', 'r8']);
 const cleanCar = (id) => fleet.has(id) ? id : 'marlin';
-const cleanLanes = (l) => ([2, 3, 4].includes(l) ? l : 4);
+const cleanLanes = (l) => ([2, 3, 4, 5].includes(l) ? l : 4);
 
 function makeRoom(isPublic, map, lanes) {
   const room = { code: makeCode(), public: isPublic, seed: Math.floor(Math.random() * 1e9), density: 1, start: Date.now(), players: new Map(), map: cleanMap(map), lanes: cleanLanes(lanes) };

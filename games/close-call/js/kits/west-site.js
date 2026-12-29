@@ -52,6 +52,12 @@ export class Site {
   }
   /** The point (x, y, z) of a model standing at p, in the world. */
   on(p, x, y, z, res = {}) { const c = Math.cos(p.ry), s = Math.sin(p.ry), k = p.k ?? 1; res.x = p.x + (c * x + s * z) * k; res.y = p.y + y * k; res.z = p.z + (c * z - s * x) * k; res.ry = p.ry; return res; }
+  /** A string of lights between two points of a model at p (fairy.js). floor: how high the ground under it is on the model. */
+  hang(p, a, b, sag = 0.4, kind = 'warm', floor = 0, o = null) { const A = this.on(p, ...a), B = this.on(p, ...b); this.w.x.fairy?.string(this.slot, A.x, A.y, A.z, B.x, B.y, B.z, sag, kind, floor === null ? null : p.y + floor, o); }
+  /** A slim post for it at (x, z) of a model at p, h metres high. */
+  post(p, x, z, h, tint = 0x3a3632) { const q = this.on(p, x, 0, z); this.w.x.fairy?.post(this.slot, q.x, q.y, q.z, h, tint, p.ry); }
+  /** Small lights round the trunk of a palm that has just been put down. */
+  wind(p, name) { const k = p?.k ?? 1; if (p) this.w.x.fairy?.trunk(this.slot, { name, x: p.x, y: p.y, z: p.z, ry: p.ry, sx: k, sy: k, sz: k }); }
   /** Something small standing on or by a model at p. */
   by(name, p, x, y, z, o = {}) { const q = this.on(p, x, y, z); q.ry += o.turn || 0; return this.place(name, q, o); }
   /** A picture from the atlas on a model at p: middle x, lower edge y, just in front of z. glow: how bright after dark. */

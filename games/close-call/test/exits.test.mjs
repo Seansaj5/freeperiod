@@ -25,7 +25,7 @@ function drive(spec, road, s, d, v, steer, hz, stop) {
 const line = (r) => r.lanes * LANE_W - r.L; // left edge of the exit lane
 
 test('drive into an exit lane with no other input and it takes you, in every car, at any speed and frame rate', () => {
-  assert.equal(exits.length, 10);
+  assert.equal(exits.length, 14);
   for (const [i, spec] of CARS.entries()) for (const { main, ramp, at } of exits) for (const [hz, v] of [[20, 24], [60, 55], [120, Math.min(105, spec.top / 3.6)]]) {
     if (i % 3 !== hz % 7 % 3 && hz !== 60) continue; // every car at 60 Hz, a third of them at the other two
     const { roads, walls } = drive(spec, main, at - AUX.exit + AUX.open + 6, line(main) + LANE_W / 2, v, 0, hz, (c) => c.road === ramp && c.s > 110);

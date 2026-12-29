@@ -96,7 +96,7 @@ test('cars never jump: each one drives its whole circuit at the speed it shows, 
       assert.ok(Math.abs(o.roll) <= 0.29 && Math.abs(o.pitch) < 0.05 && o.braking >= 0 && o.braking <= 1);
     }
   }
-  assert.equal(seen.size, 20, 'all ten links are entered and left');
+  assert.equal(seen.size, 28, 'all fourteen links are entered and left');
 });
 
 test('no two cars ever overlap, on any road, in any merge, at any density', () => {

@@ -28,7 +28,7 @@ import { FilmPass, Glow } from './film.js';
 import { Lawn } from './lawn.js';
 import { Corners } from './rt/corners.js';
 import { RayLight } from './rt/light.js';
-import { startName, START, AUX } from './city.js';
+import { startName, cityOf, START, AUX } from './city.js';
 import { laneKmh, KINDS } from './traffic.js';
 const KIND_IDS = KINDS.map((k) => k.id);
 import { LANE_MODES, CASH_MULT, WEATHER_GRIP } from './maps.js';
@@ -667,7 +667,7 @@ function beginPlay() {
   run.routeHud = null;
   updateRouteHud();
   const sub = { lives: 'Two lives · crash twice and you blow up', hard: 'Hardcore · one crash and you blow up', time: `Time attack · reach the checkpoints · ${TA.start}s on the clock`, zen: 'Zen cruise · crashes never cost the combo' }[gm];
-  banner('GO', sub || `${world.road.districtAt(sim.s).name} · Miami`, '#ffb020');
+  banner('GO', sub || `${world.road.districtAt(sim.s).name} · ${cityOf(world.road)}`, '#ffb020');
 }
 let zoneShown = null;
 function updateRouteHud() {

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { survey } from './survey.js';
 
-const V = 'h1', at = (f) => new URL(`../../art/${f}?v=${V}`, import.meta.url);
+const V = 'h4', at = (f) => new URL(`../../art/${f}?v=${V}`, import.meta.url);
 
 async function bytes(url) {
   const r = await fetch(url); if (!r.ok) throw Error('HTTP ' + r.status);

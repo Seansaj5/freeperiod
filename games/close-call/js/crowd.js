@@ -4,7 +4,7 @@
 // Nobody ever leaves their way, and no way touches a road: they are out of reach.
 import { want } from './assets.js';
 import { BACK, CLIPS, STYLES, handAt, strideOf } from './crowd-moves.js';
-import { BODY, Casting, PEAK, PROP, dress, fullness, pastime, Way, company, stays, strip, walkers } from './crowd-plan.js';
+import { BODY, Casting, PEAK, PROP, dress, fullness, keepOff, pastime, Way, company, stays, strip, walkers } from './crowd-plan.js';
 import { FIELDS, Folk } from './crowd-draw.js';
 import { footprint } from './crowd-solid.js';
 import { GRAPHICS } from './graphics.js';
@@ -12,6 +12,8 @@ import { light } from './shade.js';
 import { clamp, damp } from './util.js';
 
 const PI = Math.PI, TAU = PI * 2, wrap = (a) => a - Math.round(a / TAU) * TAU;
+/** The districts of Fort Lauderdale, all on roads of several districts: whose models are they? */
+const HOMES = { ftbeach: 'shore', isles: 'olas', olas: 'olas', riverwalk: 'flcity', broward: 'flcity', ftport: 'port', inlet: 'port', i95: 'i95', a1a: 'a1a' };
 const SEEN = 205; // metres to the farthest person drawn
 /** By setting: share of the people that come, most at once, metres for the finest bodies, metres for the middle ones, metres to a stretch that is woken. */
 const RANGE = { low: [0.42, 240, 0, 34, 195], medium: [0.65, 320, 12, 48, 225], high: [1, 470, 14, 55, 250], extreme: [1.15, 520, 17, 65, 250], blackwell: [1.25, 560, 20, 78, 250] };
@@ -33,7 +35,7 @@ const v0 = { x: 0, y: 0, z: 0 };
 
 export class Crowd {
   constructor(ctx) {
-    this.x = ctx; this.blocks = new Map(); this.list = []; this.seen = { x: 0.5, z: 0.5, fx: 0.5, fz: 0.5 }; this.files = new Map(typeof document === 'undefined' ? ['beach', 'downtown', 'west', 'keys'].map((k) => [k, true]) : []); this.noRays = true; this.time = 0; this.count = this.moving = 0; this.on = true;
+    this.x = ctx; this.blocks = new Map(); this.list = []; this.seen = { x: 0.5, z: 0.5, fx: 0.5, fz: 0.5 }; this.files = new Map(typeof document === 'undefined' ? ['beach', 'downtown', 'west', 'keys', ...Object.values(HOMES)].map((k) => [k, true]) : []); this.noRays = true; this.time = 0; this.count = this.moving = 0; this.on = true;
     [this.share, this.most, this.near, this.mid, this.here] = RANGE[Object.keys(GRAPHICS).find((k) => GRAPHICS[k] === ctx.graphics)] || RANGE.low;
     this.car = { x: 0, z: 0, v: 0, wx: 0, wz: 0 }; this.horn = { x: 0, z: 0, t: -99 }; this.skip = 0; this.eye = { x: 1e9, z: 1e9 }; this.ms = 0;
     if (typeof document !== 'undefined') want('crowd').then((ok) => { if (ok && !ctx.disposed) { this.folk = new Folk(ctx, this.most); this.start(); } });
@@ -49,6 +51,8 @@ export class Crowd {
   begin(c) { this.block(c.slot, c); }
   /** A strip where people walk, beside chunk c: from a to b metres beyond the kerb, dy above the ground. See strip() in crowd-plan.js for the rest. */
   walk(c, side, a, b, dy, o) { if (c.slot < 0) return; this.block(c.slot, c).ways.push(strip(c, side, a, b, dy, { ...o, id: c.i, key: (o?.key ?? 0) * 2 + (side > 0 ? 1 : 0) })); }
+  /** A strip with a course of its own, away from the road: points [x, y, z, ...] a pace apart. See Way in crowd-plan.js for the rest. */
+  path(c, points, width, o) { if (c.slot < 0 || points.length < 30) return; const w = new Way(points, width, { ...o, id: c.i }); w.key = 100 + (o?.key ?? 0); keepOff(w, c.road.city); this.block(c.slot, c).ways.push(w); }
   /**
    * A model is about to be put down. True: it is somebody who lives and moves, so leave the still model out. Everything else is
    * remembered as something to walk round.
@@ -99,7 +103,7 @@ export class Crowd {
     this.fill(b, true);
   }
   /** Whose models the bare names of a stretch mean. */
-  home(b) { const id = b.c ? b.c.road.id : 'keys'; return id === 'beach' || id === 'west' || id === 'keys' ? id : 'downtown'; }
+  home(b) { const own = HOMES[b.c?.zone?.kit]; if (own) return own; const id = b.c ? b.c.road.id : 'keys'; return id === 'beach' || id === 'west' || id === 'keys' ? id : 'downtown'; }
   /** Are the models of its district here? Until then nobody knows how big things are. */
   known(b) { const h = this.home(b), at = this.files.get(h); if (at === undefined) { this.files.set(h, false); Promise.all(['street', 'plants', h].map(want)).then(() => this.files.set(h, true)); } return at === true; }
   /** Those who were made walking (or jogging, or with a dog). */

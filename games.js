@@ -4,7 +4,7 @@ window.GAMES = [
   {
     id: 'close-call',
     title: 'Close Call',
-    tagline: 'Dodge traffic across a huge open Miami, take any exit and tune all twelve cars.',
+    tagline: 'Dodge traffic from Miami to Fort Lauderdale, take any exit and tune all twelve cars.',
     url: 'games/close-call/',
     thumb: 'assets/close-call.jpg?v=miami1',
     hero: 'assets/close-call-hero.jpg',

@@ -3,6 +3,8 @@ import { has, model } from './assets.js';
 
 const LOW = 0.16, HIGH = 1.9, known = new Map();
 /** Things nobody has to walk round, though they have some height. */
+/** Districts that also borrow from another one's file. */
+const ALSO = { shore: 'beach', a1a: 'beach', flcity: 'west' };
 const SOFT = /^(grass|sea_oats|boardwalk|awning|flower)/;
 
 /** Of a triangle soup: { x, z, hx, hz } (middle and half size, in the model's own frame), or null when nothing is in the way. */
@@ -17,7 +19,7 @@ export function slab(pos, index, stride = 3, low = LOW, high = HIGH) {
 /** name: a model, or file/model. home: the file of the district, for a bare name that is not in the shared ones (a heron is a bird in one and a saloon in another). */
 export function footprint(name, home = '') {
   const cut = name.indexOf('/'), key = cut < 0 ? home + '/' + name : name; if (known.has(key)) return known.get(key); let file = cut < 0 ? '' : name.slice(0, cut); name = name.slice(cut + 1); if (SOFT.test(name)) { known.set(key, null); return null; }
-  file ||= ['street', 'plants', home].find((f) => has(f, name)); if (!file || !has(file, name)) return { x: 0, z: 0, hx: 0.3, hz: 0.3 };
+  file ||= ['street', 'plants', home, ALSO[home]].find((f) => f && has(f, name)); if (!file || !has(file, name)) return { x: 0, z: 0, hx: 0.3, hz: 0.3 };
   let g = model(file, name, 1); if (g.index.count > 24000) g = model(file, name, 0); if (!g.boundingBox) g.computeBoundingBox();
   const tree = file === 'plants' && g.boundingBox.max.y > 3, f = slab(g.attributes.position.array, g.index.array, 3, tree ? 0.3 : LOW, tree ? 0.9 : HIGH); known.set(key, f); return f;
 }

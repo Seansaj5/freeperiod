@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { has, model, want } from './assets.js';
 import { surfaceMaterial } from './surface.js';
-import { Pool, mergeGeos, radialTexture } from './gfx.js';
+import { CHUNK, Pool, mergeGeos, radialTexture } from './gfx.js';
 import { benchGeometry } from './props.js';
 import { KITS, kitFor } from './kits/index.js';
 import { Fairy } from './fairy.js';
@@ -84,7 +84,12 @@ export class Scenery {
   // ---- for the world
   kit(name) { const K = kitFor(name); let k = this.kits.get(K); if (!k) this.kits.set(K, (k = new K(this))); return k; }
   /** Build one kit that isn't ready yet, so the first drive into a district doesn't stutter. True while there are more. */
-  prepare() { const K = KITS.find((q) => !this.kits.has(q)); if (K) this.kits.set(K, new K(this)); return !!K; }
+  prepare() { const K = KITS.find((q) => !this.kits.has(q) && (!q.lazy || this.closeTo(q))); if (K) this.kits.set(K, new K(this)); return !!K; }
+  /** Is a district of this kit within `r` metres? Looked up for one stretch of road at a time, all of them within a few seconds. */
+  closeTo(K, r = 2800) {
+    const { w } = this, L = ((this.where ||= new Map()).get(K) || this.where.set(K, w.plan().filter((c) => { const road = w.city.roads[c.road]; return K.kits.includes(road.districtAt(Math.min(road.len, (c.i + 0.5) * CHUNK)).kit); })).get(K));
+    return L.some((c) => Math.hypot(c.x - w.eye.x, c.z - w.eye.z) < r);
+  }
   fill(c) {
     this.crowd.begin(c); this.kit(c.zone.kit).fill(c);
     if (c.shadows) {

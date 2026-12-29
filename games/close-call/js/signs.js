@@ -7,18 +7,22 @@ import { block, footing, girder, tube } from './street.js';
 import { hash, lerp } from './util.js';
 
 const STEEL = [0.52, 0.55, 0.58], DARK = [0.17, 0.19, 0.21], BACK = [0.40, 0.43, 0.45], RIB = [0.30, 0.32, 0.34], WOOD = [0.44, 0.33, 0.24];
-const HIGHWAY = new Set(['express', 'airport', 'keys', 'farms', 'glades', 'overseas', 'causeway', 'interchange', 'port', 'islands', 'suburb']); // these get a full gantry
+const HIGHWAY = new Set(['express', 'airport', 'keys', 'farms', 'glades', 'overseas', 'causeway', 'interchange', 'port', 'islands', 'suburb', 'broward', 'ftport', 'i95', 'inlet']); // these get a full gantry
 const ARCH = { ocean: [[1, 0.62, 0.68], [0.2, 1, 0.92]], belle: [[0.98, 0.86, 0.66], [1, 0.3, 0.62]], marina: [[0.72, 0.90, 0.92], [0.2, 0.9, 1]], resort: [[0.98, 0.80, 0.70], [1, 0.5, 0.3]], downtown: [[0.72, 0.76, 0.86], [0.3, 0.7, 1]],
-  arts: [[0.80, 0.70, 0.90], [0.8, 0.35, 1]], wynwood: [[0.98, 0.74, 0.40], [1, 0.25, 0.55]], brickell: [[0.76, 0.84, 0.86], [0.2, 1, 0.85]], havana: [[0.98, 0.72, 0.50], [1, 0.75, 0.2]], keywest: [[0.70, 0.90, 0.82], [1, 0.45, 0.6]] };
+  arts: [[0.80, 0.70, 0.90], [0.8, 0.35, 1]], wynwood: [[0.98, 0.74, 0.40], [1, 0.25, 0.55]], brickell: [[0.76, 0.84, 0.86], [0.2, 1, 0.85]], havana: [[0.98, 0.72, 0.50], [1, 0.75, 0.2]], keywest: [[0.70, 0.90, 0.82], [1, 0.45, 0.6]],
+  ftbeach: [[0.96, 0.95, 0.92], [0.2, 0.75, 1]], olas: [[0.96, 0.86, 0.70], [1, 0.72, 0.35]], isles: [[0.94, 0.90, 0.82], [0.3, 0.9, 0.95]], riverwalk: [[0.74, 0.80, 0.86], [0.25, 0.8, 1]], a1a: [[0.98, 0.84, 0.72], [1, 0.45, 0.55]] };
 // welcome boards: [sky top, sky bottom, sun, letters]
 const ART = { ocean: ['#ff5fa2', '#ffc27a', '#fff0b8', '#fff'], belle: ['#3fb8c9', '#ffd9a0', '#fff4c8', '#fff'], marina: ['#1f6fa8', '#7fe0dc', '#ffe9b0', '#fff'], resort: ['#ff8a5c', '#ffd58a', '#fff6d0', '#fff'], downtown: ['#1c2a6b', '#b04fc4', '#ffb26b', '#fff'],
   arts: ['#5b2a9c', '#ff6fae', '#ffd76b', '#fff'], wynwood: ['#0fa3a3', '#ff7a45', '#ffe14d', '#fff'], express: ['#23418f', '#ff9470', '#ffe6a3', '#fff'], brickell: ['#0f3b5e', '#3fc8c0', '#ffd98a', '#fff'], havana: ['#c22f3d', '#ffb347', '#ffe9a8', '#fff'], airport: ['#2d6fd2', '#a9dcff', '#fff0c0', '#fff'],
   suburb: ['#3b9a5f', '#d8eca0', '#fff2b0', '#fff'], glades: ['#2f5d3a', '#e8a552', '#ffdf94', '#fff'], farms: ['#7a4a24', '#f0b85a', '#fff0b8', '#fff'], keywest: ['#ff6b8a', '#7fdcd0', '#fff0b0', '#fff'], keys: ['#0f86b5', '#8fe8d8', '#fff2b8', '#fff'],
-  overseas: ['#0a5fa0', '#59d0dc', '#fff0b0', '#fff'], causeway: ['#224a9c', '#ff8fb0', '#ffe2a0', '#fff'], islands: ['#1590a8', '#ffd0a0', '#fff2c0', '#fff'], port: ['#22406b', '#f08a5a', '#ffd890', '#fff'], interchange: ['#27406f', '#8fb4e0', '#ffe6b0', '#fff'] };
+  overseas: ['#0a5fa0', '#59d0dc', '#fff0b0', '#fff'], causeway: ['#224a9c', '#ff8fb0', '#ffe2a0', '#fff'], islands: ['#1590a8', '#ffd0a0', '#fff2c0', '#fff'], port: ['#22406b', '#f08a5a', '#ffd890', '#fff'], interchange: ['#27406f', '#8fb4e0', '#ffe6b0', '#fff'],
+  ftbeach: ['#0c7fc0', '#8fe6e0', '#fff3c0', '#fff'], isles: ['#127a96', '#ffd9a8', '#fff2c4', '#fff'], olas: ['#b5476b', '#ffc27a', '#fff0c0', '#fff'], riverwalk: ['#1b3f78', '#f28a6a', '#ffdf9a', '#fff'], broward: ['#23418f', '#7fc4e8', '#ffe9b0', '#fff'],
+  ftport: ['#1d4a78', '#f0a070', '#ffe0a0', '#fff'], i95: ['#23418f', '#ffa070', '#ffe6a3', '#fff'], a1a: ['#ff6f7f', '#ffd08a', '#fff2c4', '#fff'], inlet: ['#0a5fa0', '#7fdcdc', '#fff0b0', '#fff'] };
 // made-up route numbers: [kind, number]
-const ROUTE = { beach: ['sr', '817'], downtown: ['us', '9'], west: ['us', '47'], keys: ['us', '15'], macarthur: ['sr', '841'], venetian: ['sr', '22'], dolphin: ['toll', '838'], flagler: ['sr', '68'], rickenbacker: ['sr', '917'], overtown: ['sr', '71'], fisher: ['toll', '88'], overseas: ['us', '15'], cardsound: ['sr', '906'], krome: ['sr', '197'] };
+const ROUTE = { beach: ['sr', '817'], downtown: ['us', '9'], west: ['us', '47'], keys: ['us', '15'], macarthur: ['sr', '841'], venetian: ['sr', '22'], dolphin: ['toll', '838'], flagler: ['sr', '68'], rickenbacker: ['sr', '917'], overtown: ['sr', '71'], fisher: ['toll', '88'], overseas: ['us', '15'], cardsound: ['sr', '906'], krome: ['sr', '197'], lauderdale: ['sr', '842'], i95n: ['i', '95'], i95s: ['i', '95'], a1an: ['sr', '1A'], a1as: ['sr', '1A'] };
 const STREETS = ['Flamingo St', 'Hibiscus Ave', '5th St', 'Pelican Ave', 'Mango St', '9th St', 'Coral St', 'Royal Palm Ave', 'Conch St', '14th St', 'Tarpon Ave', 'Seagrape St', 'Domino Ave', '21st St', 'Marlin Ave', 'Papaya St'];
-const TITLE = (z) => ({ ocean: 'South Beach', belle: 'South Pointe', marina: 'Sunset Harbour', resort: 'Mid Beach', downtown: 'Downtown Miami', arts: 'Edgewater', wynwood: 'Wynwood', brickell: 'Brickell', havana: 'Little Havana', airport: 'Miami Airport', suburb: 'Hialeah', glades: 'The Everglades', farms: 'The Redland', keywest: 'Key West' }[z.kit] || z.name);
+const TITLE = (z) => ({ ocean: 'South Beach', belle: 'South Pointe', marina: 'Sunset Harbour', resort: 'Mid Beach', downtown: 'Downtown Miami', arts: 'Edgewater', wynwood: 'Wynwood', brickell: 'Brickell', havana: 'Little Havana', airport: 'Miami Airport', suburb: 'Hialeah', glades: 'The Everglades', farms: 'The Redland', keywest: 'Key West',
+  ftbeach: 'Fort Lauderdale', isles: 'Las Olas Isles', olas: 'Las Olas', riverwalk: 'Downtown Fort Lauderdale', broward: 'Broward', ftport: 'Port Everglades' }[z.kit] || z.name);
 
 export class Signs {
   constructor(roadway) {

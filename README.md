@@ -69,13 +69,16 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   `games/close-call/server/`, deployed to Render by `render.yaml` (service `freeperiod-closecall`).
   Test locally: `node games/close-call/server/index.js` (port 8787) and open
   `games/close-call/?server=ws://localhost:8787`.
-  Neon Keys is one fixed city of about 71 km: four one-way loops (Miami Beach, Downtown, the west and the Everglades, the
-  Florida Keys) joined by ten causeways, flyovers and ramps. `js/city.js` holds the whole map as points in metres; `js/road.js`
+  Neon Keys is one fixed map of about 107 km: five one-way loops (Miami Beach, Downtown, the west and the Everglades, the
+  Florida Keys, Fort Lauderdale) joined by fourteen causeways, flyovers, motorways and coast roads. I-95 and A1A, both ways, link
+  Miami and Fort Lauderdale without a loading screen. `js/city.js` holds the whole map as points in metres; `js/road.js`
   is one road, `js/land.js` the coast and ground. Every exit is a real lane on the right: `CarSim.guide` in `js/physics.js`
   draws in a car that is in or touching it, steering left refuses, and `follow` moves the car onto the other road where they
   part. Around each loop merges and exits must alternate (traffic relies on it; `test/city.test.mjs` checks it).
-  The 2, 3 and 4 lane choice picks the starting loop. Each district names a scenery kit in `js/kits/`. Online, the road number
-  is packed into the position (`js/net.js`), so the server needs no map.
+  The choice of 2 to 5 (`LANE_MODES` in `js/maps.js`) picks the starting loop, 5 is Fort Lauderdale. Each district names a scenery
+  kit in `js/kits/` (Fort Lauderdale's are `fl-*.js`; they are built, and their models fetched, when you come within a few
+  kilometres). Online, the road number is packed into the position (`js/net.js`), so the server needs no map, and a road must keep
+  its number for ever: new ones go at the end of `ORDER` in `js/city.js`.
   The buildings, plants, people, parked cars and street furniture are modelled in Blender by the `art/city_*.py` scripts (each one's
   first lines say how to run it; they share `art/mapkit.py`) and packed into `art/city-*.bin.gz`. `js/assets.js` loads them, the
   starting district first; after a rebuild raise `V` there. `js/surface.js` holds the materials, `js/shade.js` the haze and sky
@@ -86,7 +89,7 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   `js/warm.js` draws everything once behind the loading bar so nothing stutters on the road, and `js/thrift.js` leaves out sums
   that make no difference. A model without the `aux` data (see `js/surface.js`) needs a shader of its own: `BARE` in `js/sunlight.js`.
   The city between the roads and out to the horizon is `js/horizon/` (pictures and lists in `art/horizon*`, made with
-  `art/horizon-tools/`). The people are `js/crowd*.js`, their bodies `art/city_street_crowd.py`; a kit says where they may walk with
+  `art/horizon/bake.py`: run it again after changing roads or models, then raise `V` in `js/horizon/data.js`). The people are `js/crowd*.js`, their bodies `art/city_street_crowd.py`; a kit says where they may walk with
   `crowd.walk(...)`. Fairy lights are `js/fairy.js`, the blur at speed `js/rush.js` (it can be switched off in Settings).
   Everyone starts with all twelve cars, all modelled in Blender. Until a car's file has arrived, the car made in code stands in
   (`js/coachwork.js`; the four Vorsa cars: `js/vorsa.js`, `js/vorsa-cabin.js`, `js/vorsa-gauges.js`). The Solstice R came first:

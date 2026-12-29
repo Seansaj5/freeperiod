@@ -66,7 +66,8 @@ const LANES = { 2: [98, 80], 3: [114, 98, 81], 4: [118, 105, 92, 78] };
 const LINK_KMH = 95, TOP = 120 / 3.6;
 export const laneKmh = (lane, lanes = 4) => (LANES[lanes] || LANES[4])[Math.min(lane, (LANES[lanes] || LANES[4]).length - 1)];
 // how fast people drive in each district, against those speeds
-const PACE = { ocean: 0.8, belle: 0.87, marina: 0.96, resort: 0.92, downtown: 0.9, arts: 0.94, wynwood: 0.92, express: 1.06, brickell: 0.93, havana: 0.9, airport: 1.03, suburb: 0.96, glades: 1.05, farms: 1, keywest: 0.87, keys: 1, overseas: 1.06, causeway: 1, port: 0.94, islands: 0.9, interchange: 0.92 };
+const PACE = { ocean: 0.8, belle: 0.87, marina: 0.96, resort: 0.92, downtown: 0.9, arts: 0.94, wynwood: 0.92, express: 1.06, brickell: 0.93, havana: 0.9, airport: 1.03, suburb: 0.96, glades: 1.05, farms: 1, keywest: 0.87, keys: 1, overseas: 1.06, causeway: 1, port: 0.94, islands: 0.9, interchange: 0.92,
+  ftbeach: 0.84, isles: 0.9, olas: 0.86, riverwalk: 0.92, broward: 1.06, ftport: 0.98, i95: 1.08, a1a: 0.95, inlet: 1.02 };
 const LATERAL = 3.3; // m/s² of cornering that ordinary drivers accept
 const CELL = 8; // metres between rows of the tables
 const BUMPER = 2.4; // metres always left between two cars, however bad the timing

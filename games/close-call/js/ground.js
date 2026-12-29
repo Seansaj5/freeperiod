@@ -47,7 +47,7 @@ export function groundMaterial(world) {
 function coastTexture() {
   const f = coastField(), a = new Uint16Array(f.data.length); for (let i = 0; i < a.length; i++) a[i] = THREE.DataUtils.toHalfFloat(Math.max(-900, Math.min(900, f.data[i])));
   const t = new THREE.DataTexture(a, f.nx, f.nz, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return [t, new THREE.Vector4(f.x0, f.z0, 1 / (f.cell * f.nx), 1 / (f.cell * f.nz))];
+  return [t, new THREE.Vector4(f.x0 - f.cell / 2, f.z0 - f.cell / 2, 1 / (f.cell * f.nx), 1 / (f.cell * f.nz))]; // a sample sits in the middle of its texel
 }
 
 /** Where the water is shallow far from any coast: sandbars, as soft discs in one small picture. */
@@ -95,6 +95,8 @@ export function seaMaterial(world) {
         float ripple = pow(1.0 - abs(sin(p.x * 0.9 + warp.x + uT * 0.8 + g.x * 9.0) * sin(p.y * 0.8 + warp.y - uT * 0.7 + g.y * 9.0)), 6.0) * smoothstep(190.0, 40.0, away); // light dancing on the sand
         vec3 bed = vec3(0.70, 0.60, 0.42) * (0.78 + 0.30 * vn(p * 0.13) + ripple * 0.5 * sun * exp(-deep * 0.5)) * exp(-path * vec3(0.92, 0.150, 0.125));
         vec3 body = mix(vec3(0.010, 0.215, 0.215), vec3(0.004, 0.052, 0.105), smoothstep(2.0, 26.0, deep)) * (1.0 - exp(-path * vec3(0.7, 0.30, 0.28)));
+        float town = smoothstep(3500.0, 3900.0, p.y) * smoothstep(-3570.0, -3480.0, p.x); // canals and harbours north of Miami: brown green, over mud
+        bed *= mix(vec3(1.0), vec3(0.16, 0.20, 0.12), town); body = mix(body, vec3(0.010, 0.060, 0.056) * (1.0 - exp(-path * 1.6)), town);
         bed *= mix(vec3(1.0), vec3(0.20, 0.42, 0.34), weed * 0.8); F *= 1.0 - 0.35 * keys * step(0.01, uSunLight.x);
         vec3 col = (bed + body) * light_ * 0.3183 * (1.0 - F);
         // above: the sky, or what a ray found
@@ -105,7 +107,7 @@ export function seaMaterial(world) {
         // foam: a line that runs up the beach, and torn patches behind it
         float edge = shore + 2.2 * vn(p * 0.11) - 1.1, run = sin(uT * 0.42 + vn(p * 0.018) * 5.0) * 1.7, lace = vn(p * 1.7 + g * 5.0 + uT * 0.1) * 0.6 + vn(p * 4.1 - uT * 0.13) * 0.4;
         float foam = smoothstep(2.6, 0.2, abs(edge - 1.6 - run)) * smoothstep(0.32, 0.62, lace) + smoothstep(0.80, 0.98, sin(edge * 0.42 + uT * 0.55 + warp.x * 0.5)) * smoothstep(17.0, 5.0, edge) * smoothstep(0.45, 0.72, lace) * 0.8;
-        foam *= step(-3.0, shore) * smoothstep(300.0, 120.0, away); col = mix(col, vec3(0.86, 0.90, 0.90) * light_ * 0.3183, clamp(foam, 0.0, 0.92));
+        foam *= step(-3.0, shore) * smoothstep(300.0, 120.0, away) * (1.0 - town); col = mix(col, vec3(0.86, 0.90, 0.90) * light_ * 0.3183, clamp(foam, 0.0, 0.92));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

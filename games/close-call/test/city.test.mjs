@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { City, ENTRY, LANE_W, AUX, CHUNK, START } from '../js/city.js';
+import { City, ENTRY, LANE_W, AUX, CHUNK, START, ORDER } from '../js/city.js';
 import { coastAt, groundAt } from '../js/land.js';
 import { SLOTS } from '../js/gfx-slots.js';
 import { MAPS, LANE_MODES, DAY_CYCLE_SECONDS, solarAngle, sunlight } from '../js/maps.js';
 
 const city = new City(1729, MAPS.keys), loops = city.roads.filter((r) => r.loop), links = city.roads.filter((r) => !r.loop);
 
-test('the map is a real network: four loops, ten links, and every road leads to every other', () => {
-  assert.equal(loops.length, 4); assert.equal(links.length, 10);
-  assert.ok(city.roads.reduce((n, r) => n + r.len, 0) > 65000, 'at least 65 km of road');
+test('the map is a real network: five loops, fourteen links, and every road leads to every other', () => {
+  assert.equal(loops.length, 5); assert.equal(links.length, 14);
+  assert.ok(city.roads.reduce((n, r) => n + r.len, 0) > 95000, 'at least 95 km of road');
   const seen = new Set([loops[0]]), todo = [loops[0]];
   while (todo.length) for (const j of todo.pop().junctions) if (j.kind === 'exit' && !seen.has(j.ramp.into)) { seen.add(j.ramp.into); todo.push(j.ramp.into); }
-  assert.equal(seen.size, 4);
-  for (const n of LANE_MODES) { const r = city.start(n); assert.equal(r.lanes, n); assert.equal(r.id, ENTRY[n].road); assert.equal(r.lanesAt(START), n); assert.equal(r.districtAt(START).name === undefined, false); }
+  assert.equal(seen.size, 5);
+  for (const n of LANE_MODES) { const r = city.start(n); if (n < 5) assert.equal(r.lanes, n); assert.equal(r.id, ENTRY[n].road); assert.equal(r.lanesAt(START), r.lanes); assert.equal(r.districtAt(START).name === undefined, false); }
 });
 
 test('loops close, bends are drivable, hills are gentle and links meet the loops exactly', () => {
@@ -109,4 +109,9 @@ test('sunlight fades at the horizon, switches off overnight, and returns the nex
   assert.equal(amountAt(0), 1); assert.equal(amountAt(84), 0);
   assert.equal(amountAt(DAY_CYCLE_SECONDS), amountAt(0));
   assert.equal(sunlight(-0.0001), 0); assert.equal(sunlight(0), 0);
+});
+
+test('a road keeps its number for ever: somebody online may still have yesterday\'s page open', () => {
+  assert.deepEqual(city.roads.slice(0, 14).map((r) => r.id), ['beach', 'downtown', 'west', 'keys', 'macarthur', 'venetian', 'dolphin', 'flagler', 'rickenbacker', 'overtown', 'fisher', 'overseas', 'cardsound', 'krome']);
+  assert.equal(city.roads.length, ORDER.length); city.roads.forEach((r, i) => { assert.equal(r.index, i); assert.equal(r.id, ORDER[i]); });
 });

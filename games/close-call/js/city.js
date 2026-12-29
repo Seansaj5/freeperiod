@@ -1,4 +1,4 @@
-// The map: four one-way loops and the ten causeways, flyovers and ramps between them, all in one fixed place.
+// The map: five one-way loops (four in Miami, one in Fort Lauderdale) and the fourteen causeways, highways and ramps between them, all in one fixed place.
 // Drive any loop forever, or leave by a real exit lane and arrive somewhere else with no cut and no loading.
 //
 // Authoring is in metres east and north of downtown. The game's x axis points west, so x = -east, z = north.
@@ -31,6 +31,10 @@ const LOOPS = [
     pts: [[2300, -3350, 380], [1300, -2960, 1200], [-300, -3060, 1200], [-1050, -3330, 360], [-1200, -4300, 900], [-900, -5300, 900], [-1050, -6150, 380], [0, -6500, 1200], [1300, -6350, 900], [2150, -5950, 380], [2300, -4800, 900]],
     zones: [[2290, -4300, 'keywest', 'Duval Street', 'KEY WEST'], [2000, -3230, 'keys', 'Key Largo', 'UPPER KEYS'], [-1160, -3900, 'keys', 'Islamorada', 'MIDDLE KEYS'], [-1000, -5700, 'overseas', 'Seven Mile Bridge', 'OVERSEAS HWY'], [1500, -6280, 'keys', 'Big Pine Key', 'LOWER KEYS']],
     high: [[-960, -5560, 3.2], [-1000, -5900, 6.5], [-300, -6440, 6.5], [150, -6490, 15], [500, -6460, 15], [900, -6410, 6.5], [1280, -6350, 3.2]] },
+  { id: 'lauderdale', name: 'Fort Lauderdale Beach', lanes: 3, zero: [3590, 8000],
+    pts: [[1500, 6850, 900], [2300, 6900, 900], [2900, 6950, 900], [3540, 6960, 330], [3600, 7800, 900], [3545, 8700, 900], [3590, 9520, 330], [2900, 9560, 900], [2200, 9480, 900], [1500, 9560, 900], [880, 9500, 330], [820, 8700, 900], [900, 7800, 900], [850, 6880, 330]],
+    zones: [[3590, 7300, 'ftbeach', 'A1A', 'FORT LAUDERDALE BEACH'], [3250, 9540, 'isles', 'Las Olas Isles', 'VENICE OF AMERICA'], [2150, 9490, 'olas', 'Las Olas Blvd', 'FORT LAUDERDALE'], [1500, 9550, 'riverwalk', 'Riverwalk', 'DOWNTOWN FORT LAUDERDALE'], [830, 9150, 'broward', 'I-95 Express', 'BROWARD'], [1250, 6850, 'ftport', '17th Street', 'PORT EVERGLADES']],
+    high: [[850, 9200, 3.2], [822, 8800, 11.4], [860, 8300, 11.4], [890, 7900, 3.2], [2230, 6897, 3.2], [2880, 6945, 16], [3060, 6955, 16], [3570, 7420, 3.2]] },
 ];
 
 // from / to: the loop, and the point where the lane splits off or arrives. via: the way between, with corner radius and height.
@@ -61,15 +65,31 @@ const LINKS = [
   { id: 'krome', name: 'Krome Avenue', to: 'The Everglades', lanes: 2, a: ['keys', -1070, -4760], b: ['west', -3820, -1395],
     via: [[-1200, -5120, 260], [-1650, -5240, 400, 6], [-2500, -4800, 900, 3.4], [-3300, -3700, 900], [-4050, -2650, 700], [-4300, -1900, 400], [-4240, -1500, 240]],
     zones: [[-1150, -5000, 'overseas', 'Florida Bay', 'WEST BRIDGE'], [-2500, -4800, 'glades', 'Krome Avenue', 'EVERGLADES']] },
+  // Miami to Fort Lauderdale and back: I-95 inland, A1A along the ocean. Each pair changes sides once, one over the other.
+  { id: 'i95n', name: 'I-95 North', to: 'Fort Lauderdale', lanes: 3, a: ['downtown', -250, 1695], b: ['lauderdale', 1560, 6855],
+    via: [[-640, 1765, 260], [-690, 2400, 900], [-620, 3200, 900], [-300, 3900, 900, GROUND], [420, 4860, 900, 12], [960, 5700, 900, GROUND], [1130, 6300, 700], [1190, 6800, 260]],
+    zones: [[-640, 1765, 'i95', 'I-95 North', 'NORTH MIAMI'], [-300, 3900, 'i95', 'Golden Glades', 'INTERCHANGE'], [960, 5700, 'i95', 'I-95 North', 'HOLLYWOOD']] },
+  { id: 'i95s', name: 'I-95 South', to: 'Miami', lanes: 3, a: ['lauderdale', 880, 7560], b: ['downtown', 430, 1690],
+    via: [[640, 7000, 500], [560, 6300, 900], [540, 5400, 900], [520, 4700, 900], [600, 3700, 900], [680, 2500, 700], [700, 1765, 240]],
+    zones: [[640, 7000, 'i95', 'I-95 South', 'DANIA BEACH'], [540, 5400, 'i95', 'Golden Glades', 'INTERCHANGE'], [600, 3700, 'i95', 'I-95 South', 'NORTH MIAMI']] },
+  { id: 'a1an', name: 'A1A North', to: 'Fort Lauderdale', lanes: 2, a: ['beach', 2920, 1375], b: ['lauderdale', 3600, 7760],
+    via: [[3040, 1620, 300], [3070, 1815, 400, FLY], [3110, 2150, 500, GROUND], [3210, 2460, 500, GROUND], [3390, 2850, 500, FLY], [3560, 3330, 700, GROUND], [3560, 4600, 900], [3590, 5750, 900, GROUND], [3680, 6560, 900, 19], [3690, 7330, 900, GROUND], [3680, 7480, 500]],
+    zones: [[3040, 1620, 'a1a', 'Collins Avenue', 'BAL HARBOUR'], [3500, 3250, 'a1a', 'A1A North', 'SUNNY ISLES'], [3575, 4700, 'a1a', 'Ocean Drive', 'HOLLYWOOD BEACH'], [3640, 6250, 'inlet', 'Inlet Bridge', 'PORT EVERGLADES']] },
+  { id: 'a1as', name: 'A1A South', to: 'Miami Beach', lanes: 2, a: ['lauderdale', 2130, 6890], b: ['beach', 2945, 850],
+    via: [[2400, 6850, 200], [2430, 6500, 400, GROUND], [2700, 6120, 500, 9], [3130, 5800, 500, 9], [3340, 5450, 500, GROUND], [3330, 4600, 900], [3340, 3500, 900], [3400, 2700, 700], [3260, 2150, 600, GROUND], [3225, 1800, 500, FLY], [3235, 1330, 500, GROUND], [3240, 575, 150], [2972, 575, 150]],
+    zones: [[2400, 6850, 'ftport', 'Dania Beach Blvd', 'PORT EVERGLADES'], [3340, 5450, 'a1a', 'A1A South', 'HOLLYWOOD BEACH'], [3340, 3600, 'a1a', 'Collins Avenue', 'SUNNY ISLES']] },
 ];
 
-/** Rooms and saves keep the number of lanes (2, 3, 4) as their setting; it picks where you start. */
+/** Rooms and saves keep a number as their setting; it picks where you start. 2, 3 and 4 are also the lanes there; 5 is Fort Lauderdale. */
 export const ENTRY = {
   2: { road: 'beach', title: 'Ocean Drive', text: 'Two lanes along South Beach. The first exit is the Overseas Highway, south to the Keys.' },
   3: { road: 'west', title: 'Little Havana', text: 'Three lanes down Calle Ocho, then the airport and the Everglades.' },
-  4: { road: 'downtown', title: 'Downtown Miami', text: 'Four lanes through the towers. Causeways lead to the beach and the Keys.' },
+  4: { road: 'downtown', title: 'Downtown Miami', text: 'Four lanes through the towers. Causeways lead to the beach and the Keys, I-95 to Fort Lauderdale.' },
+  5: { road: 'lauderdale', title: 'Fort Lauderdale', text: 'Three lanes along the beach, over the canals and past the port. I-95 and A1A lead back to Miami.' },
 };
 export const startName = (lanes) => ENTRY[lanes].title;
+/** The city a loop belongs to. */
+export const cityOf = (road) => (road.id === 'lauderdale' ? 'Fort Lauderdale' : 'Miami');
 /** Where a run begins on its road. */
 export const START = 300;
 
@@ -142,15 +162,17 @@ function heights(g, keys, closed) {
   return Y;
 }
 
+/** Every road's number. It never changes: online players send it as part of where they are, and signs, bus stops and road works are drawn by it. New roads go at the end. */
+export const ORDER = ['beach', 'downtown', 'west', 'keys', 'macarthur', 'venetian', 'dolphin', 'flagler', 'rickenbacker', 'overtown', 'fisher', 'overseas', 'cardsound', 'krome', 'lauderdale', 'i95n', 'i95s', 'a1an', 'a1as'];
 let plan = null;
 /** The whole map, worked out once: road shapes, junctions, traffic circuits and a grid for "what is near here?". */
 function build() {
   const roads = [], byId = {};
   const add = (spec, g, Y, loop) => {
-    const r = { ...spec, index: roads.length, loop, len: g.N, xs: g.xs, zs: g.zs, Y, aux: [], junctions: [] };
+    const r = { ...spec, index: ORDER.indexOf(spec.id), loop, len: g.N, xs: g.xs, zs: g.zs, Y, aux: [], junctions: [] };
     r.zones = spec.zones.map(([e, n, kit, name, area]) => ({ at: nearest(g, -e, n), kit, id: kit, name, area })).sort((a, b) => a.at - b.at);
     if (!loop) r.zones[0].at = 0;
-    roads.push(r); byId[r.id] = r;
+    roads[r.index] = r; byId[r.id] = r;
     return r;
   };
   for (const spec of LOOPS) {
@@ -160,7 +182,6 @@ function build() {
     const keys = (spec.high || []).map(([e, n, y]) => [nearest(g, -e, n), y]).sort((a, b) => a[0] - b[0]);
     add(spec, g, heights(g, keys, true), true);
   }
-  const main = LOOPS.length;
   // Where a link meets a loop: the middle of the extra lane on the loop's right, and the loop's heading there.
   const lane = (loop, at) => {
     const r = byId[loop], i = Math.min(r.len - 1, Math.max(1, at)), h = Math.atan2(r.xs[i + 1] - r.xs[i - 1], r.zs[i + 1] - r.zs[i - 1]);
@@ -185,11 +206,11 @@ function build() {
     A.road.junctions.push({ kind: 'exit', at: A.at, main: A.road.index, ramp: r.index, name: spec.name, to: spec.to });
     B.road.junctions.push({ kind: 'merge', at: B.at, main: B.road.index, ramp: r.index, name: spec.name, to: B.road.name });
   }
-  for (const r of roads.slice(0, main)) r.junctions.sort((a, b) => a.at - b.at);
+  for (const r of roads) if (r.loop) r.junctions.sort((a, b) => a.at - b.at);
   // Circuits: from each link, along the loop's right lane to the next exit, down that link, and so on until it closes.
   const flows = [], used = new Set();
-  for (const first of roads.slice(main)) {
-    if (used.has(first.index)) continue;
+  for (const first of roads) {
+    if (first.loop || used.has(first.index)) continue;
     const legs = [];
     for (let link = first; !used.has(link.index);) {
       used.add(link.index);

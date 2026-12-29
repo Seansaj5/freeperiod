@@ -10,11 +10,13 @@ const SAND = [0.78, 0.66, 0.49], WET = [0.40, 0.33, 0.25], PEAT = [0.095, 0.078,
 // ground colour by scenery kit: [mostly, patches]
 const TINT = {
   city: [[0.235, 0.23, 0.225], [0.085, 0.155, 0.045]], green: [[0.080, 0.155, 0.040], [0.115, 0.180, 0.048]],
+  shore: [[0.095, 0.158, 0.046], [0.150, 0.185, 0.075]], // the beach towns north of Miami Beach: lawns, and sand only on the ocean's side
   dry: [[0.215, 0.205, 0.085], [0.130, 0.165, 0.060]], keys: [[0.115, 0.175, 0.060], [0.68, 0.59, 0.44]], beach: [[0.235, 0.23, 0.225], [0.085, 0.155, 0.045]],
 };
-const SHORE = { city: 6, green: 9, dry: 8, keys: 42, beach: 80 }; // metres of sand inland from the water
+const SHORE = { city: 6, green: 9, dry: 8, keys: 42, beach: 80, shore: 80 }; // metres of sand inland from the water
 const KIT_TINT = { downtown: 'city', arts: 'city', wynwood: 'city', express: 'city', brickell: 'city', havana: 'green', port: 'city', interchange: 'green', ocean: 'beach', belle: 'beach', marina: 'green',
-  resort: 'green', islands: 'green', causeway: 'keys', airport: 'green', suburb: 'green', glades: 'dry', farms: 'green', keys: 'keys', keywest: 'keys', overseas: 'keys' };
+  resort: 'green', islands: 'green', causeway: 'keys', airport: 'green', suburb: 'green', glades: 'dry', farms: 'green', keys: 'keys', keywest: 'keys', overseas: 'keys',
+  ftbeach: 'shore', isles: 'green', olas: 'green', riverwalk: 'green', broward: 'green', ftport: 'green', i95: 'green', a1a: 'shore', inlet: 'shore' };
 
 export class Terrain {
   constructor(world) {
@@ -124,7 +126,7 @@ export class Terrain {
 export function shade(x, z, y, coast, tint) {
   const f = 0.92 + 0.16 * hash(Math.round(x / 10), Math.round(z / 10)), [a, b] = TINT[tint] || TINT.green;
   if (y < 0.35) { const m = marshAt(x, z); return WET.map((v, k) => f * lerp(v, PEAT[k], m)); }
-  const n = smooth(0.5, 0.62, wave(x, z)), w = SHORE[tint] || 9, beach = 1 - smooth(w * 0.9, w * 1.05, coast), m = marshAt(x, z);
+  const n = smooth(0.5, 0.62, wave(x, z)), w = tint === 'shore' && coastAt(x - 12, z) > coastAt(x + 12, z) ? 9 : SHORE[tint] || 9, beach = 1 - smooth(w * 0.9, w * 1.05, coast), m = marshAt(x, z);
   return [0, 1, 2].map((k) => f * lerp(lerp(lerp(a[k], b[k], n), SAND[k], beach * (1 - m)), TINT.dry[0][k], m * 0.8));
 }
 const wave = (x, z) => 0.5 + 0.25 * Math.sin(x * 0.031 + 1.7 * Math.sin(z * 0.017)) + 0.25 * Math.sin(z * 0.037 + 1.3 * Math.sin(x * 0.023));

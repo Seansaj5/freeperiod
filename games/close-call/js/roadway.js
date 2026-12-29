@@ -46,9 +46,19 @@ const LOOK = {
   islands: { lane: PALE, tone: [0.93, 0.91, 0.90], edge: RUMBLE_PALE, side: 'beam', rail: 'deco', neon: 0.25 },
   port: { lane: SLAB, tone: [0.88, 0.87, 0.88], edge: RUMBLE_PALE, side: 'jersey', rail: 'jersey', neon: 0.1 },
   interchange: { lane: SLAB, tone: [0.98, 0.98, 1], edge: RUMBLE_PALE, side: 'beam', rail: 'jersey', neon: 0.12, led: true },
+  // Fort Lauderdale, and the two ways there
+  ftbeach: { lane: PALE, tone: [1, 0.97, 0.94], edge: BRICK, side: 'kerb', walk: CREAM, neon: 0.8, gap: 240, brick: true, bays: true },
+  isles: { lane: BAY, tone: [1, 0.99, 0.97], edge: GUTTER, side: 'kerb', walk: CREAM, rail: 'deco', neon: 0.3, gap: 360 },
+  olas: { lane: BAY, tone: [1.02, 0.98, 0.94], edge: BRICK, side: 'kerb', walk: PINK, neon: 0.7, gap: 200, brick: true, bays: true },
+  riverwalk: { lane: CITY, tone: [1, 1, 1.02], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.75, gap: 240, bus: true },
+  broward: { lane: SLAB, tone: [1, 1, 1], edge: RUMBLE_PALE, side: 'jersey', rail: 'jersey', neon: 0.2 },
+  ftport: { lane: SLAB, tone: [0.92, 0.92, 0.93], edge: RUMBLE_PALE, side: 'beam', rail: 'rails', neon: 0.12 },
+  i95: { lane: SLAB, tone: [0.98, 0.98, 0.99], edge: RUMBLE_PALE, side: 'jersey', rail: 'jersey', neon: 0.12 },
+  a1a: { lane: BAY, tone: [1, 0.98, 0.95], edge: GUTTER, side: 'kerb', walk: CREAM, rail: 'open', neon: 0.5, gap: 340 },
+  inlet: { lane: SLAB, tone: [1, 0.99, 0.96], edge: RUMBLE_PALE, side: 'beam', rail: 'rails', neon: 0.1, led: true },
 };
 const lookAt = (road, s) => LOOK[road.districtAt(s).kit] || LOOK.keys;
-const boxGirder = new Set(['downtown', 'dolphin', 'flagler', 'fisher', 'macarthur', 'overseas']); // the rest stand on rows of piles
+const boxGirder = new Set(['downtown', 'dolphin', 'flagler', 'fisher', 'macarthur', 'overseas', 'lauderdale', 'i95n', 'a1an']); // the rest stand on rows of piles
 
 const WHITE = [0.84, 0.83, 0.80], YELLOW = [0.95, 0.60, 0.09], BLACK = [0.045, 0.045, 0.05], STONE = [0.92, 0.90, 0.88], STEEL = [0.60, 0.62, 0.65], DARKSTEEL = [0.30, 0.33, 0.37];
 const TIMBER = [0.42, 0.32, 0.23], DECO = [0.98, 0.93, 0.88], AMBER = [1, 0.55, 0.08], CYAN = [0.03, 0.62, 0.80], ROSE = [0.95, 0.09, 0.42];

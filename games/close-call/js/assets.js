@@ -2,8 +2,8 @@
 // fetched, the simple shapes made in code stand in.
 import * as THREE from 'three';
 
-const V = 'r4'; // raise after rebuilding any of the files
-const FILES = Object.fromEntries(['plants', 'street', 'beach', 'downtown', 'west', 'keys', 'crowd'].map((k) => [k, new URL(`../art/city-${k}.bin.gz?v=${V}`, import.meta.url)]));
+const V = 'r5'; // raise after rebuilding any of the files
+const FILES = Object.fromEntries(['plants', 'street', 'beach', 'downtown', 'west', 'keys', 'shore', 'olas', 'flcity', 'port', 'i95', 'a1a', 'crowd'].map((k) => [k, new URL(`../art/city-${k}.bin.gz?v=${V}`, import.meta.url)]));
 const asked = new Map(), models = new Map(); // "file/name" -> [far, middle, close]
 const begin = new Map(), share = new Map(); // file -> starts its download, how much of it is here (0 to 1)
 const first = new Set(['plants', 'street']); // what every district needs; the district of the start line joins them
@@ -12,7 +12,7 @@ let line = Promise.resolve(), spare = false;
 /** The lower settings never show the finest models: leave them packed. */
 export function lean(on) { spare = on; }
 /** This file is needed now, the others can wait for it. */
-export function lead(file) { if (!FILES[file]) return; first.add(file); want(file); begin.get(file)?.(); }
+export function lead(file) { if (file === 'lauderdale') file = 'shore'; if (!FILES[file]) return; first.add(file); want(file); begin.get(file)?.(); }
 /** Resolves when the first files are in, or after `most` milliseconds. */
 export const ready = (most) => Promise.race([Promise.all([...first].map(want)), new Promise((r) => setTimeout(r, most))]);
 /** Resolves when every file there is has been unpacked. */
