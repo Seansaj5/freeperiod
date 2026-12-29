@@ -211,8 +211,8 @@ export class Cockpit {
 
     cab.refine?.();
 
-    // --- dials: redrawn every other frame
-    if ((this.frame % 2 === 0 || !cab.initialized) && cab.cluster) {
+    // --- dials: needles move in every frame, the pictures behind them are drawn every other one
+    if ((this.frame % 2 === 0 || !cab.initialized || cab.live) && cab.cluster) {
       const mph = st.mph, k = mph ? 2.237 : 3.6, sp = st.spec;
       // In the garage the car cruises without running the gearbox simulation.
       const ratio=sim.v*3.6/sp.top;
@@ -227,11 +227,15 @@ export class Cockpit {
         gear: ev1 ? (sim.v < 0.5 ? 'P' : 'D') : sim.manual || sim.v >= 0.5 ? String(gear + 1) : 'N',
         speed: sim.v * k, unit: mph ? 'MPH' : 'KM/H', max: sp.top * (mph ? 0.6214 : 1) * 1.06, nitro: sim.nitro, boost: sim.boosting, manual: sim.manual && !ev1, limiter: sim.limiter,
         t: now, sport: !!sp.tuned?.sport, gx: this.gx || 0, gz: this.gz || 0, load: sim.load,
+        brake: !!sim.braking, steer: sim.steer, dark: clamp(world.lampStrength ?? 0), dist: (this.dist = (this.dist ?? 0) + sim.v * Math.min(dt, 0.1)),
       };
-      drawCluster(cab.cluster.g,cab.cluster.canvas.width,cab.cluster.canvas.height,R.cluster,state);
-      if (cab.telemetry && (!cab.initialized || this.frame%6===0)) cab.telemetry(state);
-      cab.initialized=true;
-      cab.cluster.tex.needsUpdate = true;
+      cab.live?.(state, dt);
+      if ((cab.slow ? this.frame % 4 === 3 : this.frame % 2 === 0) || !cab.initialized) { // slow: a large picture that is never the same twice, with real needles in front of it
+      if (cab.cluster.draw) cab.cluster.draw(state); else { drawCluster(cab.cluster.g,cab.cluster.canvas.width,cab.cluster.canvas.height,R.cluster,state); cab.cluster.tex.needsUpdate = true; }
+      }
+      // the other screens on the frames in between: two large pictures in one frame make it late
+      if (cab.telemetry && (!cab.initialized || (cab.paced ? this.frame % 4 === 1 : this.frame % 6 === 0))) cab.telemetry(state);
+      cab.initialized = true;
     }
 
     // --- light: the sky and sun (or moon) as the world has them, street lamps sweeping over, the dials' own glow
@@ -467,7 +471,7 @@ function studioCabin({ b, R: base, G, group, mats, paint, hi, eye, hw, yb, yr, z
   for (const m of G.meshes(mats)) group.add(m);
   const pivot = E ? steeringPivot(...E.wheel, E.rake) : steeringPivot(eye.x, eye.y - 0.32, eye.z + 0.473, 0.3);
   group.add(pivot);
-  const made = E ? packedCabin(b.studio, group, mats, pivot, hi, R) : (b.studio === 'r8' ? r8Cabin : solsticeCabin)(group, mats, pivot, hi);
+  const made = E ? packedCabin(b.studio, group, mats, pivot, hi, R, mirror.material, paint) : (b.studio === 'r8' ? r8Cabin : solsticeCabin)(group, mats, pivot, hi, R, mirror.material);
   const driver = new Driver(mats, { accent: R.accent, suit: R.suit ?? 0x252835 }, hi);
   group.add(driver.group);
   group.traverse((o) => { o.frustumCulled = false; });

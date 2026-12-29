@@ -10,8 +10,9 @@ from mathutils import Vector, Matrix, geometry
 from carkit import *
 import r8_spec as S
 
-LEATHER, DARK, BLOOD, FELT, PILE = 0x2d2e35, 0x191a1f, 0x98151e, 0x43444d, 0x26272d   # hides, Alcantara, carpet
-SATIN, SLATE, WHITE, AMBER = 0x292a30, 0x34363d, 0xb9bec8, 0xff9a3a
+LEATHER, DOOR, DARK, FELT, PILE = 0x363636, 0x3b3b3b, 0x1b1b1c, 0x404041, 0x29292a   # hides, Alcantara, carpet
+PUNCHED = 0x323232                                # perforated leather: the panels in the middle of the seats, the lever
+SATIN, SLATE, WHITE, AMBER = 0x303031, 0x343435, 0xb9bec8, 0xff9a3a
 SEAT, TOP = .376, (0, 1.25, 0)                     # middle of a seat (x); a point in the cabin that surfaces look at
 lerp = lambda a, b, t: a + (b - a) * t
 best = lambda: S.LEVEL == 2
@@ -19,6 +20,18 @@ wide = lambda a, b, n: np.linspace(a, b, n)
 
 
 # ------------------------------------------------------------------------------------------------ cloth and thread
+
+WARM = {'leather': (1.08, 1.08, .99), 'soft': (1.02, 1.07, 1.03), None: (1.05, 1.08, .98)}
+
+
+def tone(parts, warm=WARM):
+    """The daylight in the game is bluish from above and a little pink from behind: near-black surfaces are tinted against it, so that
+    leather, plastic and carbon come out as a neutral charcoal. Colours that are meant (thread, red, metal, lamps) stay."""
+    for p in parts:
+        if p.slot in ('soft', 'leather', 'trim', 'gloss', 'carbon'):
+            m = np.ptp(p.C, axis=1) < .10 * np.maximum(p.C.max(1), .02) + .012; c = p.C * np.array(warm.get(p.slot, warm[None])); c /= np.maximum(1, c.max(1))[:, None]; p.C = np.where(m[:, None], c, p.C)
+    return parts
+
 
 def pch(xs, Y):
     """Smooth curves through rows of values (first axis: xs) that never overshoot. Returns f(x) with x on the last axis."""
@@ -171,7 +184,7 @@ class Cloth:
             m = len(L); W = s.at(L, lift - sink - wall)[0]; b = len(V); V = np.concatenate([V, W]); i = np.arange(m); j = (i + 1) % m; w1 = np.stack([i, j, b + j], 1), np.stack([i, b + j, b + i], 1)
         nn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); F = F if (nn * N[F[:, 0]]).sum() > 0 else F[:, ::-1]
         if wall: w = np.concatenate(w1); area = np.sum(L[:, 0] * np.roll(L[:, 1], -1) - np.roll(L[:, 0], -1) * L[:, 1]) * s.sign; F = np.concatenate([F, w[:, ::-1] if area > 0 else w])
-        return tris(V, F, slot, col, **{'smooth': 55, **kw})
+        return tris(V, F, slot, col, **{'smooth': S.pick(88, 88, 55), **kw})      # coarse triangles bend more from one to the next
 
     def band(s, u0, u1, v0, v1, nu, nv, slot, col, lift=0.0, **kw):
         """A plain rectangle of the surface."""
@@ -336,14 +349,16 @@ def sieve(put, outline, pitch, hole, slot='metal', col=0x8d9099, margin=None, to
     p = tris(V, (np.arange(n)[:, None, None] * m + np.array(F)[None]).reshape(-1, 3), slot, col, **{'smooth': 25, 'name': 'sieve', **kw}); return facing(p, to)
 
 
-def dots(cloth, outline, pitch, r, col=S.INK, margin=.006, lift=.0003, where=None):
-    """Perforations in leather, too small to need a wall: dark six-sided pricks."""
-    if S.LEVEL < 2: return
+def dots(cloth, outline, pitch, r, col=S.INK, margin=.006, lift=.0003, where=None, coarse=None, pad=None, clear=.0006):
+    """Perforations in leather, too small to need a wall: dark pricks. coarse: (pitch, size, corners) for the driving version, pad: (edge, sink, puff) of the piece they are in."""
+    if S.LEVEL < (1 if coarse else 2): return
+    k = 5
+    if S.LEVEL == 1: pitch, r, k = coarse; lift += clear      # over the flats of a coarse mesh
     L = np.asarray(outline, float); lo, hi = L.min(0), L.max(0); n1, n2 = int((hi[0] - lo[0]) / pitch) + 2, int((hi[1] - lo[1]) / pitch * 2) + 2
     J, I = np.meshgrid(np.arange(n2), np.arange(n1), indexing='ij'); c = np.stack([lo[0] + (I + .5 * (J % 2)) * pitch, lo[1] + J * pitch / 2], 2).reshape(-1, 2); c = c[within(L, c)]; c = c[away(L, c) > margin]
     if where: c = c[where(c)]
-    a = np.arange(5) * TAU / 5; e = np.stack([np.cos(a), np.sin(a)], 1) * r; n = len(c); V = cloth.at((c[:, None] + e[None]).reshape(-1, 2), lift)[0]; f = np.array([(0, 1, 2), (0, 2, 3), (0, 3, 4)])
-    return tris(V, (np.arange(n)[:, None, None] * 5 + (f if cloth.sign > 0 else f[:, ::-1])[None]).reshape(-1, 3), 'soft', col, name='pricks')
+    a = np.arange(k) * TAU / k; e = np.stack([np.cos(a), np.sin(a)], 1) * r; n = len(c); q = (c[:, None] + e[None]).reshape(-1, 2); V = cloth.at(q, lift + (swell(away(L, q), min(hi - lo), *pad) if pad else 0))[0]; f = np.array([(0, i, i + 1) for i in range(1, k - 1)])
+    return tris(V, (np.arange(n)[:, None, None] * k + (f if cloth.sign > 0 else f[:, ::-1])[None]).reshape(-1, 3), 'soft', col, name='pricks')
 
 
 # ------------------------------------------------------------------------------------------------ seats
@@ -414,10 +429,13 @@ def seat(x, out, fine=True):
         f, bk, vy, vt = backrest(); q = QUILT if fine else (*QUILT[:3], 5); sew = dict(col=S.RED)
         sa, sb = vy(.968), vy(1.018); e = .1195                                # the slot behind the neck
         for a, b, v in () if not S.LEVEL else ((-.272, -.112, sa + .045), (-.125, .125, sa - .006), (.112, .272, sa + .045)): f.band(a, b, .0, v, S.pick(3, 5, 9), S.pick(6, 10, 18), 'soft', DARK, S.pick(-.018, -.0115, -.0042), name='seat lining')
-        # -- quilted middle
-        mid = rounded([(-e, .012), (e, .012), (e, sa - .004), (-e, sa - .004)], [.004, .004, .012, .012], 5)
-        f.pane(mid, 'leather', LEATHER, quilt=q, edge=.007, sink=.0030, puff=.002, name='seat quilt'); 
-        if fine: f.sewquilt(mid, q, .0035, puff=.002, r=.00052)
+        # -- the middle: smooth, as wide as the seat under the slot, drawn in to a spine lower down; punched panels fill the V on both sides of it
+        side = spline([(e, vy(.800)), (.1135, vy(.783)), (.0960, vy(.756)), (.0760, vy(.716)), (.0620, vy(.665)), (.0535, vy(.600)), (.0480, vy(.530)), (.0450, .012)], S.pick(1, 2, 5)); side = [(float(u), float(w)) for u, w in side]
+        mid = [(-u + .0008, w) for u, w in side[::-1]]; mid += [(-e, sa - .012), (-e + .009, sa - .004), (e - .009, sa - .004), (e, sa - .012)] + [(u - .0008, w) for u, w in side]
+        f.pane(mid[::-1], 'leather', LEATHER, res=.0095, edge=.009, sink=.0036, puff=.0050, name='seat middle')
+        for sg in (1, -1):
+            o = [(sg * (u + .0008), w) for u, w in side[1:]] + [(sg * e, .012), (sg * e, vy(.797))]; o = o if sg > 0 else o[::-1]; pad_ = (.007, .0032, .0012); f.pane(o, 'leather', PUNCHED, res=.0095, edge=pad_[0], sink=pad_[1], puff=pad_[2], name='seat wedge'); dots(f, o, .0050, .00100, 0x050506, .0050, .0002, coarse=(.0104, .0016, 3), pad=pad_)
+            l = [(sg * u, w) for u, w in side]; f.pipe(l, .0011, 'soft', DARK, -.0014, name='seam'); f.sew(l, sg * .0040, lift=-.0006, col=0x55555a, r=.00042)
         # -- bolsters, in black, with the creases of getting in and out on the door side
         for sg in (1, -1):
             m = lambda pts: [(sg * u, v) for u, v in pts]; o = m([(.1205, .0), (.2135, .0), (.2135, sa + .020), (.196, sa + .019), (.1205, sa + .001)]); fn = ex = None
@@ -425,19 +443,18 @@ def seat(x, out, fine=True):
             f.pane(o, 'leather', LEATHER, res=.0085, edge=.005, sink=.0024, fn=fn, extra=ex, name='seat bolster')
             seam = m([(.1205, .01), (.1205, sa)]); f.sew(seam, sg * -.0042, **sew); f.pipe(seam, .0011, 'soft', DARK, -.0012, name='seam')
             # -- outer strip in red with a felled seam
-            o = m([(.2145, .0), (.2690, .0), (.2690, sa + .010), (.240, sa + .024), (.2145, sa + .021)]); f.pane(o, 'leather', BLOOD, res=.0085, edge=.004, sink=.0020, name='seat strip')
+            o = m([(.2145, .0), (.2690, .0), (.2690, sa + .010), (.240, sa + .024), (.2145, sa + .021)]); f.pane(o, 'leather', LEATHER, res=.0085, edge=.004, sink=.0020, name='seat strip')
             seam = m([(.214, .0), (.214, sa + .018)]); f.pipe(seam, .0011, 'soft', DARK, -.0010, name='seam'); f.twin(seam, .0046, **sew)
             f.pipe(m([(.2695, .0), (.2695, vt * .985)]), .0024, 'leather', DARK, .0004, name='piping'); f.sew(m([(.263, .01), (.263, sa)]), **sew)
             f.sew(m([(.262, sa + .032), (.262, vt - .03)]), **sew)
         # -- crown round the headrest pad
         pad = rounded([(-.106, vy(1.050)), (.106, vy(1.050)), (.100, vy(1.215)), (.076, vy(1.234)), (-.076, vy(1.234)), (-.100, vy(1.215))], [.014, .014, .02, .02, .02, .02], 5)
         crown = [(-.2690, sa + .011), (-.240, sa + .025), (-.196, sa + .020), (-.1205, sa + .002), (-e - .003, sb), (e + .003, sb), (.1205, sa + .002), (.196, sa + .020), (.240, sa + .025), (.2690, sa + .011), (.2690, vt - .001), (-.2690, vt - .001)]
-        f.pane(crown, 'leather', LEATHER, res=.0085, edge=.004, sink=.0018, holes=[pad], name='seat crown'); f.pane(pad, 'soft', FELT, res=.012, edge=.007, sink=.0024, puff=.004, name='headrest')
+        f.pane(crown, 'leather', LEATHER, res=.0085, edge=.004, sink=.0018, holes=[pad], name='seat crown'); f.pane(pad, 'leather', PUNCHED, res=.012, edge=.007, sink=.0024, puff=.004, name='headrest'); dots(f, pad, .0050, .00100, 0x050506, .0075, .0002, coarse=(.0104, .0016, 3), pad=(.007, .0024, .004))
         f.sew(inset(pad, -.0045), closed=True, **sew); f.pipe(pad, .0010, 'soft', DARK, -.0012, closed=True, step=.005, name='seam')
         for sg in (1, -1): f.sew([(sg * .124, sa + .006), (sg * .196, sa + .026), (sg * .236, sa + .030)], **sew)
-        with gather() as b: emblem(.030, .0013, 'leather', 0x5a5c66)           # pressed into the pad
-        for p in b: f.lay(p, (0, vy(1.160)), lift=.0032)
-        if best(): f.lay(text('R8', .030, .0008, 'soft', S.RED, shear=.18, res=3), (.004, vy(1.108)), lift=.0036); f.lay(plate([(-.030, -.0105), (-.025, -.0105), (-.0215, .0105), (-.0265, .0105)], .0008, 'soft', S.RED), (0, vy(1.108)), lift=.0033)
+        if S.LEVEL:  # R8, pressed into the smooth leather under the slot
+            y = vy(.888); f.lay(text('R8', .040, .0010, 'leather', 0x4f4f51, shear=.18, res=S.pick(1, 1, 3), bevel=S.pick(0, 0, .0003)), (.012, y), lift=.0052); f.lay(plate([(-.037, -.0140), (-.0245, -.0140), (-.0195, .0140), (-.0320, .0140)], .0010, 'leather', 0x4f4f51), (0, y), lift=.0047)
         # -- the slot: walls through to the back, a carbon collar, a bright line, a name plate
         slot = rounded([(-e + .003, sa + .001), (e - .003, sa + .001), (e - .012, sb - .001), (-e + .012, sb - .001)], .012, 6); far = [(-u * 1.12, v) for u, v in slot]
         A, B = f.at(slot, -.002)[0], bk.at(far, -.001)[0]; w = np.stack([A, A * .7 + B * .3, B]); towards(grid(np.concatenate([w, w[:, :1]], 1), 'trim', 0x101116, name='slot'), A.mean(0) * .5 + B.mean(0) * .5)
@@ -455,17 +472,22 @@ def seat(x, out, fine=True):
         # -- cushion
         c, vz, ve = cushion(); p0, ch, cf = .040, vz(.105), vz(.185)
         o = [(-.1195, p0), (.1195, p0), (.1195, cf), (.045, ch), (-.045, ch), (-.1195, cf)]; o = rounded(o, [.004, .004, .004, .02, .02, .004], 4)
-        c.pane(o, 'leather', LEATHER, quilt=q, edge=.007, sink=.0030, puff=.002, name='seat quilt'); c.sewquilt(o, q, .0035, puff=.002, r=.00052)
-        o = rounded([(-.1195, cf + .001), (-.045, ch + .001), (.045, ch + .001), (.1195, cf + .001), (.1195, ve - .001), (-.1195, ve - .001)], [.004, .02, .02, .004, .004, .004], 4); fn = ex = None
+        if S.LEVEL: c.band(-.118, .118, p0 - .020, ch + .020, S.pick(3, 5, 9), S.pick(3, 5, 9), 'soft', DARK, S.pick(-.018, -.0115, -.0048), name='seat lining')
+        # the spine goes on over the cushion, between two punched panels, up to the curved seam of the punched front pad
+        bow = [(float(u), float(w)) for u, w in spline([(-.1195, cf), (-.085, cf + (ch - cf) * .56), (-.046, cf + (ch - cf) * .93), (0, ch), (.046, cf + (ch - cf) * .93), (.085, cf + (ch - cf) * .56), (.1195, cf)], S.pick(1, 3, 6))]; at_ = lambda u: float(np.interp(u, [p[0] for p in bow], [p[1] for p in bow]))
+        inner = [p for p in bow if abs(p[0]) < .0435]; o = [(-.0400, p0), (.0400, p0), (.0440, at_(.044) - .001)] + [(u, w - .001) for u, w in inner[::-1]] + [(-.0440, at_(.044) - .001)]; c.pane(o, 'leather', LEATHER, res=.0095, edge=.009, sink=.0036, puff=.0050, name='seat middle')
+        for sg in (1, -1):
+            o = [(.0416, p0), (.1195, p0), (.1195, cf - .001)] + [(u, w - .001) for u, w in bow[::-1] if .0475 < u < .1190] + [(.0456, at_(.0456) - .001)]; o = [(sg * u, w) for u, w in o]; o = o if sg > 0 else o[::-1]; pad_ = (.007, .0032, .0012); c.pane(o, 'leather', PUNCHED, res=.0095, edge=pad_[0], sink=pad_[1], puff=pad_[2], name='seat wedge'); dots(c, o, .0050, .00100, 0x050506, .0050, .0002, coarse=(.0104, .0016, 3), pad=pad_)
+            l = [(sg * .0406, p0 - .016), (sg * .0408, p0), (sg * .0448, at_(.0448))]; c.pipe(l, .0011, 'soft', DARK, -.0014, name='seam'); c.sew(l, sg * -.0040, lift=-.0006, col=0x55555a, r=.00042)
+        o = [(u, w + .001) for u, w in bow] + [(.1195, ve - .001), (-.1195, ve - .001)]; fn = ex = None
         if best(): fn, ex = folds([[(-.10, vz(.300)), (-.03, vz(.306)), (.05, vz(.300)), (.10, vz(.303))], [(-.06, vz(.268)), (.02, vz(.272)), (.09, vz(.262))]], .0007, .004)
-        c.pane(o, 'leather', LEATHER, res=.0095, edge=.009, sink=.0032, puff=.007, fn=fn, extra=ex, name='thigh pad')
-        if fine: dots(c, o, .0062, .00085, 0x0a0a0c, .013, .0088 - .0012, lambda p: p[:, 1] < vz(.300))
-        seam = [(-.1195, cf), (-.045, ch), (.045, ch), (.1195, cf)]; c.pipe(seam, .0011, 'soft', DARK, -.0012, name='seam'); c.sew(seam, .0045, **sew); c.sew(seam, -.0045, **sew)
+        c.pane(o, 'leather', PUNCHED, res=.0095, edge=.009, sink=.0032, puff=.007, fn=fn, extra=ex, name='thigh pad'); dots(c, o, .0050, .00100, 0x050506, .0070, .0003, lambda p: p[:, 1] < vz(.312), coarse=(.0104, .0016, 3), pad=(.009, .0032, .007))
+        c.pipe(bow, .0011, 'soft', DARK, -.0012, name='seam'); c.sew(bow, .0045, **sew)
         for sg in (1, -1):
             m = lambda pts: [(sg * u, v) for u, v in pts]; fn = ex = None
             if best(): fn, ex = folds([m([(.150, .045), (.180, .060), (.206, .055)]), m([(.146, .085), (.176, .085), (.205, .105)]), m([(.155, .33), (.183, .345), (.207, .335)])])
             c.pane(m([(.1205, .0), (.2155, .0), (.2155, ve - .001), (.1205, ve - .001)]), 'leather', LEATHER, res=.0085, edge=.005, sink=.0024, fn=fn, extra=ex, name='seat bolster')
-            c.pane(m([(.2165, .0), (.2740, .0), (.2740, ve - .001), (.2165, ve - .001)]), 'leather', BLOOD, res=.0085, edge=.004, sink=.0020, name='seat strip')
+            c.pane(m([(.2165, .0), (.2740, .0), (.2740, ve - .001), (.2165, ve - .001)]), 'leather', LEATHER, res=.0085, edge=.004, sink=.0020, name='seat strip')
             seam = m([(.1200, p0), (.1200, ve - .01)]); c.pipe(seam, .0011, 'soft', DARK, -.0012, name='seam'); c.sew(seam, sg * -.0042, **sew)
             seam = m([(.216, .0), (.216, ve)]); c.pipe(seam, .0011, 'soft', DARK, -.0010, name='seam'); c.twin(seam, .0046, **sew); c.pipe(m([(.2745, .0), (.2745, ve)]), .0024, 'leather', DARK, name='piping')
         # -- three rolls close the gap between cushion and backrest
@@ -573,44 +595,53 @@ def tunnel():
 
 
 def lever(M):
-    """The S-tronic lever: a pleated gaiter in a bright frame, an aluminium neck and a grip in leather."""
+    """The S-tronic lever: a pleated gaiter in a bright frame, an open neck of bright metal with the gear in a dark window, and
+    on it a big block of punched leather with cut corners, the release let into its corner on the driver's side."""
     n = S.pick(12, 16, 60); se = lambda a, p: (np.sign(np.cos(a)) * np.abs(np.cos(a)) ** p, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** p); a = np.arange(n) * TAU / n; X, Y = se(a, .45)
     ring(M @ Matrix.Translation((0, 0, .0012)), rect(.0615, .0915, .010), .0028, name='shifter'); ring(M @ Matrix.Translation((0, 0, .0004)), rect(.066, .096, .012), .0008, 'gloss', S.PIANO, name='shifter')
     rows, m = [], S.pick(4, 9, 41)
     for i in range(m):
-        t = i / (m - 1); k = 1 - .74 * t ** .72; fold_ = (.0026 * math.cos(t * 6 * TAU) if best() else 0) * (1 - t * .5); rows.append([(M @ Vector((x * (.0295 * k + fold_) , y * (.0445 * k + fold_) - .004 * t, -.004 + .046 * t ** 1.15 + fold_ * .4)))[:] for x, y in zip(X, Y)])
-    towards(grid(np.array(rows), 'leather', 0x1d1e23, wrap=True, name='gaiter', smooth=75), M @ Vector((0, 0, .5)))
+        t = i / (m - 1); k = 1 - .66 * t ** .72; fold_ = (.0026 * math.cos(t * 6 * TAU) if best() else 0) * (1 - t * .5); rows.append([(M @ Vector((x * (.0295 * k + fold_) , y * (.0445 * k + fold_) - .013 * t, -.004 + .034 * t ** 1.15 + fold_ * .4)))[:] for x, y in zip(X, Y)])
+    towards(grid(np.array(rows), 'leather', 0x232324, wrap=True, name='gaiter', smooth=75), M @ Vector((0, 0, .5)))
     if best():
         for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
             j = int(np.argmin(np.abs(X - sx * .86) + np.abs(Y - sy * .86))); q = np.array([r[j] for r in rows[2:-3]]); o = q - np.array(M.to_translation()); stitch(q + .0004 * o / np.linalg.norm(o, axis=1)[:, None], o * [1, .3, 1], 0x5a1014, pitch=.0042, ln=.003)
-    K = M @ Matrix.Translation((0, -.004, .036)) @ Matrix.Rotation(.10, 4, 'X')  # leaning to the rear
-    # neck: a wedge of aluminium that opens towards the grip, dark inlay behind it with the letter of the gear
-    st = [(.000, .0085, .0085, 0), (.010, .0095, .0090, 0), (.026, .0125, .0100, .001), (.040, .0170, .0120, .002), (.050, .0215, .0150, .003), (.056, .0240, .0200, .004)]; Xn, Yn = se(a, .55)
-    bodied(grid(np.array([[(K @ Vector((x * w, y * d + o, z)))[:] for x, y in zip(Xn, Yn)] for z, w, d, o in [(-.004, .001, .001, 0), *st]]), 'metal', S.STEEL, wrap=True, name='shifter', smooth=50))
-    for sg in (-1, 1): tube(spline([(K @ Vector(q))[:] for q in ((sg * .0088, -.0088, .004), (sg * .0128, -.0098, .026), (sg * .0178, -.0118, .041), (sg * .0230, -.0145, .052))], S.pick(1, 3, 6)), .0011, 'gloss', S.PIANO, n=S.pick(4, 5, 7), name='shifter')
-    B = K @ frame((0, -.0112, .030), (1, 0, 0), (0, -.10, 1)); key(B, rounded([(-.0070, -.013), (.0070, -.013), (.0105, .012), (-.0105, .012)], .002, 4), .0012, name='shifter'); word('D', .0095, B @ Matrix.Translation((0, .002, .0012)), 'glow', 0xff3a34)
-    # grip: sections from front to back (y, middle height, half width, up, down)
-    gs = [(.047, .0705, .0015, .0010, .0010), (.0455, .0705, .0150, .0085, .0075), (.040, .0715, .0212, .0130, .0105), (.026, .0730, .0246, .0165, .0125), (.006, .0735, .0262, .0185, .0130), (-.014, .0720, .0258, .0180, .0125), (-.032, .0685, .0232, .0155, .0110), (-.0425, .0650, .0180, .0115, .0085), (-.0475, .0630, .0095, .0060, .0050), (-.0490, .0625, .0012, .0010, .0010)]
-    G = np.stack([spline(np.array(gs)[:, [i, i]], S.pick(1, 2, 6))[:, 0] for i in range(5)], 1); a = np.arange(n) * TAU / n; Xg, Yg = se(a, .72); R = np.array([[(K @ Vector((x * w, y, zc + z * (u if z > 0 else d))))[:] for x, z in zip(Xg, Yg)] for y, zc, w, u, d in G])
-    s = np.array([y for y, *_ in G]); i0 = int(np.argmin(np.abs(s - .034))); bodied(grid(R[i0:], 'leather', 0x1f2025, wrap=True, name='grip', smooth=75)); bodied(grid(R[:i0 + 1] + 0, 'metal', S.STEEL, wrap=True, name='grip', smooth=75), R[i0].mean(0))
-    c = R[i0].mean(0); tube(c + (R[i0] - c) * 1.012, .0008, 'gloss', S.PIANO, n=S.pick(4, 5, 7), closed=True, name='grip'); j = int(np.argmax(Yg)); up = np.array(K.to_3x3() @ Vector((0, 0, 1)))
-    for dj in ((-1, 1) if S.LEVEL else ()): q = np.array([r[(j + dj * max(1, n // 9)) % n] for r in R[i0 + 2:-5]]); stitch(q + up * .0002, up, S.RED, pitch=.0042, ln=.0031)
-    if best():  # the grip's leather is perforated
-        P = R[i0 + 3:-9]; c = Cloth(np.linspace(-1, 1, n // 3 + 1) * .026, np.linspace(0, .062, len(P)), P[:, [(j + q) % n for q in range(-(n // 6), n // 6 + 1)]], K @ Vector((0, 0, .5)))
-        for o in ([(-.024, .002), (-.0135, .002), (-.0135, .060), (-.024, .060)], [(-.0098, .002), (.0098, .002), (.0098, .060), (-.0098, .060)], [(.0135, .002), (.024, .002), (.024, .060), (.0135, .060)]): dots(c, o, .0036, .00055, 0x08080a, .0014, .00015)
-    key(K @ frame((-.0245, .012, .066), (0, 1, 0), (0, 0, 1)), rect(.022, .0085, .003), .0020, 'metal', 0xd4d7dd, .0006, name='shifter')  # the release, on the driver's side
+    K = M @ Matrix.Translation((0, -.013, .024)) @ Matrix.Rotation(-.20, 4, 'X')  # leaning forward: the neck shows its back to the driver
+    P3 = lambda x, y, z: (K @ Vector((x, y, z)))[:]
+    # neck: two bright legs that open upwards, a step between their feet, the dark window under the head; one looks in between them
+    for sg in (-1, 1):
+        q = spline([(sg * .0125, .0, -.004), (sg * .0140, .0, .016), (sg * .0185, .001, .040), (sg * .0262, .002, .064)], S.pick(1, 3, 6)); sweep([P3(*p) for p in q], rounded([(-.0125, -.0036), (.0125, -.0036), (.0125, .0036), (-.0125, .0036)], .0016, S.pick(1, 1, 3)), 'metal', 0xdfe2e7, up=(K.to_3x3() @ Vector((sg, 0, 0)))[:], scale=lambda t: (1 + .25 * t, 1 + .30 * t), name='shifter')
+    F = K @ frame((0, 0, 0), (1, 0, 0), (0, 0, 1))        # x right, y up the neck, z to the driver
+    G = lambda x, y, z: F @ Matrix.Translation((x, y, z))
+    key(G(0, 0, .0010), [(-.0120, .000), (.0120, .000), (.0150, .031), (-.0150, .031)], .0012, 'metal', 0x8b9099, .0004, name='shifter')                       # the floor of the hollow
+    key(G(0, 0, .0010), [(-.0118, -.002), (.0118, -.002), (.0126, .0095), (-.0126, .0095)], .0118, 'metal', 0xdfe2e7, .0012, name='shifter')              # the step
+    key(G(0, 0, .0020), [(-.0152, .0290), (.0152, .0290), (.0225, .0600), (-.0225, .0600)], .0118, 'gloss', 0x0a0b0e, .0006, name='shifter'); word('D', .0135, G(0, .0395, .0140), 'glow', WHITE, least=1)
+    # head: a block with cut corners. Half of its section, and how it closes at the ends
+    nn = S.pick(14, 28, 72); half = [(.0215, .0203), (.0345, .0085), (.0362, -.0005), (.0300, -.0120), (.0205, -.0172)]; sec = even(rounded([*half, *[(-x, z) for x, z in half[::-1]]], [.007, .006, .006, .006, .004] + [.004, .006, .006, .006, .007], 5), .0002, True)
+    i = np.linspace(0, len(sec), nn, endpoint=False).astype(int); sec = sec[i]; o = int(np.argmin(np.abs(sec[:, 0]) - (sec[:, 1] > 0))); sec = np.roll(sec, -o, 0)      # begins on top, in the middle
+    st = np.array([(-.0480, .30, .12, -.0060), (-.0474, .44, .34, -.0050), (-.0452, .56, .55, -.0035), (-.0330, .80, .84, -.0008), (-.0200, .97, .97, 0), (-.0050, 1, 1, 0), (.0120, 1, 1, 0), (.0270, .93, .94, -.0010), (.0400, .76, .76, -.0030), (.0452, .62, .55, -.0045), (.0476, .46, .30, -.0055), (.0482, .30, .12, -.0060)])
+    d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(st[:, 0]), np.diff(st[:, 2]) * .020))]); L = d[-1]; st = np.stack([np.interp(np.linspace(0, L, S.pick(7, 15, 49)), d, st[:, k]) for k in range(4)], 1)
+    R = np.array([[P3(x * w, y + .004, .0835 + dz + z * h) for x, z in sec] for y, w, h, dz in st]); bodied(grid(R, 'leather', PUNCHED, wrap=True, name='grip', smooth=32))
+    for e in (R[0], R[-1]): bodied(tris(np.concatenate([e, e.mean(0)[None]]), [(k, (k + 1) % nn, nn) for k in range(nn)], 'leather', PUNCHED, name='grip', smooth=55), R.reshape(-1, 3).mean(0))
+    # the holes, over the top and down both sides
+    k = nn // 3; J = np.arange(-k, k + 1) % nn; T = R[:, J]; arc_ = np.linalg.norm(np.diff(T[len(T) // 2], axis=0), axis=1).sum(); c = Cloth(np.linspace(0, arc_, len(J)), np.linspace(0, L, len(T)), T, K @ Vector((0, 0, .5)))
+    dots(c, [(.002, .002), (arc_ - .002, .002), (arc_ - .002, L - .002), (.002, L - .002)], .0044, .00085, 0x050506, .0010, .00018, coarse=(.0066, .0011, 4), clear=.0001)
+    # the release: a bright block in the corner towards the driver's knee, with a dark key in it
+    B = K @ frame((-.0315, .0215, .0840), (-.10, 1, 0), (.12, 0, 1)); o = rounded([(-.0185, -.0125), (.0160, -.0115), (.0160, .0095), (-.0100, .0120), (-.0185, .0045)], .003, S.pick(1, 2, 4)); B = B if (B.to_3x3() @ Vector((0, 0, 1))).dot(K.to_3x3() @ Vector((-1, 0, 0))) > 0 else B @ Matrix.Rotation(PI, 4, 'Y')
+    key(B @ Matrix.Translation((0, 0, -.0040)), o, .0088, 'metal', 0xdfe2e7, .0014, name='shifter'); key(B @ Matrix.Translation((0, -.0008, .0046)), inset(o, .0034) if S.LEVEL else o, .0014, 'gloss', 0x16171b, .0005, name='shifter')
+    tube([P3(x, y, z) for x, y, z in [(-.0262, -.0165, .0668), (-.0150, -.0215, .0650), (0, -.0230, .0642), (.0150, -.0215, .0650), (.0262, -.0165, .0668)]], .0017, 'metal', 0xdfe2e7, n=S.pick(4, 5, 9), name='shifter')   # the collar under the leather
 
 
 def gate(at):
     """The strip beside the lever with the letters of the gears."""
-    key(at(-.0745, .112, .0002), rect(.026, .098, .006), .0018, name='gate'); ring(at(-.0745, .112, .0020), rect(.0258, .0978, .006), .0005, name='gate')
-    for i, (ch, lit) in enumerate((('P', 0), ('R', 0), ('N', 0), ('D/S', 1))): word(ch, .0082 if len(ch) == 1 else .0066, at(-.0745, .148 - i * .0195, .0020), 'glow', 0xff3a34 if lit else WHITE, least=1)
+    key(at(-.0745, .112, .0002), rect(.026, .098, .006), .0018, name='gate'); ring(at(0, 0, .0022), rounded([(-.0895, .0605), (.0105, .0605), (.0105, .1635), (-.0895, .1635)], .012, S.pick(2, 3, 6)), .0022, 'metal', S.ALU, name='gate')
+    for i, (ch, lit) in enumerate((('P', 0), ('R', 0), ('N', 0), ('D/S', 1))): word(ch, .0112 if len(ch) == 1 else .0090, at(-.0745, .148 - i * .0195, .0020), 'glow', 0xff3a34 if lit else WHITE, least=1)
     for sg in (1, -1): strokes(at(-.0745, .112 + sg * -.0385 - .002, .0020) if sg < 0 else at(-.0745, .0665, .0020), [[(-1.5, sg * .6), (0, sg * -.9), (1.5, sg * .6)]] if sg > 0 else [], .0005) if sg > 0 else None
 
 
 def control(at):
     """The rotary control with its touch surface and the keys round it, and the parking brake behind."""
-    out = [(-.0855, .040), (.0855, .040), (.0855, -.060), (.0700, -.176), (-.0700, -.176), (-.0855, -.060)]; o = rounded(out, [.008, .008, .05, .016, .016, .05], 7); key(at(0, 0, .0002), o, .0026, 'gloss', 0x14151a, .0009, name='control panel'); ring(at(0, 0, .0016), o, .0014, n=9, name='control panel')
+    out = [(-.0855, .040), (.0855, .040), (.0855, -.060), (.0700, -.176), (-.0700, -.176), (-.0855, -.060)]; o = rounded(out, [.008, .008, .05, .016, .016, .05], 7); key(at(0, 0, .0002), o, .0026, 'trim', 0x2a2a2c, .0009, name='control panel'); ring(at(0, 0, .0016), o, .0014, n=9, name='control panel')
     ring(at(0, 0, .0030), inset(o, .0050), .0004, 'gloss', 0x2a2c33, n=5, name='control panel')
     z = .0028; C = at(0, -.028, z); n = S.pick(18, 40, 160)
     lathe([(.0385, .0), (.0385, .0008), (.0372, .0014), (.0340, .0010)], S.pick(16, 32, 72), 'gloss', 0x1d1e24, C, name='rotary'); lathe([(.0338, .0004), (.0338, .0020)], S.pick(16, 32, 72), 'glow', 0x7a1015, C, name='rotary')
@@ -651,7 +682,7 @@ def armrest():
     c = rest_cloth(); red = dict(col=S.RED)
     pad = rounded([(-.079, -.405), (.079, -.405), (.079, -.080), (-.079, -.080)], [.010, .010, .030, .030], 8); o = [(-.174, -.424), (.174, -.424), (.174, -.016), (-.174, -.016)]
     fn, ex = folds([[(-.05, -.20), (-.01, -.206), (.05, -.199)], [(-.055, -.27), (0, -.264), (.045, -.272)]], .0006, .004) if best() else (None, None)
-    c.pane(o, 'leather', LEATHER, res=.011, edge=.004, sink=.0016, holes=[inset(pad, -.0012)], name='armrest'); c.pane(pad, 'leather', 0x2b2d34, res=.012, edge=.008, sink=.0034, puff=.0050, lift=.0006, fn=fn, extra=ex, name='armrest'); c.pipe(inset(pad, -.0006), .0014, 'soft', 0x0e0f12, -.0022, closed=True, name='seam')
+    c.pane(o, 'leather', LEATHER, res=.011, edge=.004, sink=.0016, holes=[inset(pad, -.0012)], name='armrest'); c.pane(pad, 'leather', 0x3a3a3b, res=.012, edge=.008, sink=.0034, puff=.0050, lift=.0006, fn=fn, extra=ex, name='armrest'); c.pipe(inset(pad, -.0006), .0014, 'soft', 0x0e0f12, -.0022, closed=True, name='seam')
     c.sew(inset(pad, .0085), closed=True, lift=.0020, **red)
     for sg in (1, -1):
         c.pipe([(sg * .1235, -.42), (sg * .1235, -.030)], .0011, 'soft', DARK, -.0006, name='seam'); c.twin([(sg * .1235, -.42), (sg * .1235, -.034)], .0048, **red)
@@ -682,7 +713,6 @@ ARC = pchip([-.60, -.30, 0, .20, .40, .56, .80, 1.36], [.698, .733, .748, .743, 
 FIELD = [(-.262, .580), (-.246, .648), (-.16, .694), (.02, .714), (.24, .702), (.41, .672), (.460, .640), (.435, .580)]   # the quilted insert
 GRILL = [(-.040, .592), (.002, .650), (.12, .686), (.26, .686), (.38, .658), (.402, .634), (.378, .592)]                 # ribbed panel round the handle
 HAND = [(.106, .604), (.126, .648), (.180, .669), (.250, .669), (.265, .656), (.238, .612), (.216, .600)]                # the bowl of the handle
-WOOF = (.404, .372, .077)                                                                                                # the big speaker: z, y, radius
 
 
 def bulge(z, y):
@@ -712,19 +742,18 @@ def door(sx):
         d = door_cloth(); zs = lambda a, b, n: wide(a, b, S.pick(max(4, n // 4), n // 2, n))
         arc_ = [(z, float(ARC(z))) for z in zs(-.298, .60, 33)]; fld, grl, hnd = (rounded(o, r, S.pick(2, 4, 7)) for o, r in ((FIELD, .045), (GRILL, .035), (HAND, .020)))
         # -- padded top with its felled seam, and the band below it that runs on from the dashboard
-        top = [(z, v + .0012) for z, v in arc_] + [(.60, .872), (-.298, .872)]; d.pane(top, 'leather', LEATHER, res=.014, edge=.005, sink=.0024, name='door top'); d.band(.585, 1.24, .60, .872, 5, S.pick(6, 10, 20), 'leather', LEATHER, -.0026, name='door top')
+        top = [(z, v + .0012) for z, v in arc_] + [(.60, .872), (-.298, .872)]; d.pane(top, 'leather', DOOR, res=.014, edge=.005, sink=.0024, name='door top'); d.band(.585, 1.24, .60, .872, 5, S.pick(6, 10, 20), 'leather', DOOR, -.0026, name='door top')
         d.pipe(arc_, .0014, 'soft', DARK, -.0014, name='seam'); d.twin(arc_, .0055, **red)
-        band = [(z, v - .0012) for z, v in arc_] + [(.60, .50), (-.298, .50)]; d.pane(band, 'leather', LEATHER, res=.015, edge=.005, sink=.0022, holes=[fld], name='door band'); d.sew(inset(fld, -.0055), closed=True, **red)
-        q = (.054, .042, .0055, 8); d.pane(inset(fld, .0008), 'soft', FELT, quilt=q, edge=.006, sink=.0030, puff=.0015, holes=[grl], name='door quilt'); d.pipe(fld, .0012, 'soft', DARK, -.0018, closed=True, name='seam')
+        band = [(z, v - .0012) for z, v in arc_] + [(.60, .50), (-.298, .50)]; d.pane(band, 'leather', DOOR, res=.015, edge=.005, sink=.0022, holes=[fld], name='door band'); d.sew(inset(fld, -.0055), closed=True, **red)
+        d.pane(inset(fld, .0008), 'soft', FELT, res=.012, edge=.006, sink=.0030, puff=.0025, holes=[grl], name='door cloth'); d.pipe(fld, .0012, 'soft', DARK, -.0018, closed=True, name='seam')
         o = inset(fld, .0008)
-        if S.LEVEL: threads(d, o, q, grl)
         if S.LEVEL: d.pipe([p for p in fld if p[1] > .640 or p[0] > .47], .0011, 'glow', 0xff2a30, .0006, n=5, name='ambient light')
         grille(d, grl, hnd, flip); handle(d, hnd); plaque(d, flip)
         # -- lower door: a pocket whose lip is stitched, and the big speaker
         lower(d, mine, flip)
         a = armrest_cloth(-.292, .20); ends = (-.291, .198)
         hole = rounded([(.012, .020), (.058, .020), (.058, .128), (.012, .128)] if mine else [(.014, .085), (.052, .085), (.052, .160), (.014, .160)], .010, 5)
-        a.pane([(.0, ends[0]), (.0775, ends[0]), (.0775, ends[1]), (.0, ends[1])], 'leather', BLOOD, res=.011, edge=.005, sink=.0022, puff=.0015, holes=[hole], name='door armrest'); a.pane([(.0790, ends[0]), (.164, ends[0]), (.164, ends[1]), (.0790, ends[1])], 'leather', LEATHER, res=.012, edge=.004, sink=.0020, name='door armrest')
+        a.pane([(.0, ends[0]), (.0775, ends[0]), (.0775, ends[1]), (.0, ends[1])], 'leather', DOOR, res=.011, edge=.005, sink=.0022, puff=.0015, holes=[hole], name='door armrest'); a.pane([(.0790, ends[0]), (.164, ends[0]), (.164, ends[1]), (.0790, ends[1])], 'leather', DOOR, res=.012, edge=.004, sink=.0020, name='door armrest')
         seam = [(.0782, ends[0]), (.0782, ends[1])]; a.pipe(seam, .0012, 'soft', DARK, -.0012, name='seam'); a.twin(seam, .0050, **red)
         a.pipe(inset(hole, -.001), .0014, 'metal', S.ALU, .0002, closed=True, step=.004, name='armrest tray'); A, B = a.at(hole, -.001)[0], a.at(inset(hole, .002) if len(inset(hole, .002)) == len(hole) else hole, -.026 if mine else -.004)[0]
         towards(grid(np.stack([np.r_[A, A[:1]], np.r_[B, B[:1]]]), 'gloss' if mine else 'carbon', S.PIANO if mine else 0xffffff, name='armrest tray'), A.mean(0) + (0, .01, 0)); a.pane(hole, 'soft' if mine else 'carbon', 0x15161a if mine else 0xffffff, res=.02, edge=0, lift=-.026 if mine else -.004, name='armrest tray')
@@ -736,17 +765,6 @@ def door(sx):
         lathe([(.0050, 0), (.0046, .0045), (.0030, .0062), (0, .0064)], S.pick(8, 12, 24), 'gloss', S.PIANO, Matrix.Translation((S.XIN + .016, S.BELT, -.245)) @ Matrix.Rotation(-PI / 2, 4, 'X'), name='lock pin'); lathe([(.0016, .0063), (0, .0066)], 10, 'glow', 0xff2a22, Matrix.Translation((S.XIN + .016, S.BELT, -.245)) @ Matrix.Rotation(-PI / 2, 4, 'X'), name='lock pin')
     if flip: m = g.mirror(); [Part.all.remove(p) for p in g]; return m
     return g
-
-
-def threads(d, o, q, hole):
-    """Quilting thread that stops at the ribbed panel."""
-    cw, ch = q[:2]; L = np.asarray(o); lo, hi = L.min(0), L.max(0)
-    for sg in (1, -1):
-        c = [x / cw + sg * y / ch for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]
-        for i in range(math.ceil(min(c)), math.floor(max(c)) + 1):
-            v = np.arange(lo[1], hi[1], .0025); p = np.stack([(i - sg * v / ch) * cw, v], 1); ok = within(L, p) & ~within(hole, p); ok[ok] = np.minimum(away(L, p[ok]), away(hole, p[ok])) > .004; e = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
-            for a, b in zip(e[::2], e[1::2]):
-                if b - a > 3: P, N = d.at(p[a:b], .0002 + swell(np.minimum(away(L, p[a:b]), away(hole, p[a:b])), hi[1] - lo[1], .006, .0030, .0015)); stitch(P, N, S.RED)
 
 
 def grille(d, grl, hnd, flip):
@@ -789,22 +807,34 @@ def plaque(d, flip):
     if best(): d.lay(plate([(-.0385, -.0056), (-.0300, -.0056), (-.0255, .0056), (-.0340, .0056)], .0006, 'gloss', 0xc01220, name='plaque'), c, flip=flip, lift=.0060); d.lay(text('VORSA SPORT', .0082, .0006, 'metal', 0xe4e7ec, shear=.16, res=3, space=1.06), (c[0] + s * .0070, c[1]), flip=flip, lift=.0064)
 
 
+SPEAK = [(.300, .215), (.560, .200), (.590, .330), (.588, .4600), (.500, .4640), (.400, .4300), (.318, .3500)]             # the ribbed cover of the big speaker
+
+
+def ribs(d, L, step, hole=None, lift=-.0010):
+    """Fine level ribs that fill an outline."""
+    L = np.asarray(L); w = step * .30
+    for y in np.arange(L[:, 1].min() + step * .7, L[:, 1].max(), step):
+        x = np.arange(L[:, 0].min(), L[:, 0].max(), .002); p = np.stack([x, 0 * x + y], 1); ok = within(L, p); e = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
+        for a, b in zip(e[::2], e[1::2]):
+            if b - a > 5: P, N = d.at(even(p[a:b], S.pick(.06, .04, .014)), lift); sweep(P, [(-w, -.0045), (-w * .75, .0002), (0, .0011), (w * .75, .0002), (w, -.0045)] if best() else [(-w, -.0045), (0, .0011), (w, -.0045)], 'trim', 0x28282a, up=N, smooth=60, name='door ribs')
+
+
 def lower(d, mine, flip):
-    red = dict(col=S.RED); zc, yc, r = WOOF; w = arc(zc, yc, r + .009, n=S.pick(16, 32, 72) + 1)[:-1]
+    """The lower door: a pocket whose lip is stitched, and the big speaker behind ribs, under its bright, lit blade."""
+    red = dict(col=S.RED); w = rounded(SPEAK, [.012, .012, .02, .008, .03, .05, .03], S.pick(2, 4, 7))
     d.pane([(-.298, .168), (.60, .168), (.60, .4985), (-.298, .4985)], 'soft', SATIN, res=.030, edge=0, holes=[w], name='door card'); d.band(.585, 1.36, .168, .625, 6, 6, 'soft', PILE, -.001, name='door card'); d.pipe([(-.298, .4992), (.60, .4992)], .0016, 'gloss', S.PIANO, name='seam')
     # pocket: a panel standing off the door, its upper edge bound and stitched
     zs = wide(-.285, .235, S.pick(8, 16, 30)); y1 = lambda z: .438 - .020 * ((z + .03) / .28) ** 2; off = lambda z: .034 * float(ease((z + .33) / .10) * ease((.275 - z) / .10)); m = S.pick(4, 7, 14); P = np.array([[(S.XIN - float(bulge(z, .40)) - off(z) * (.35 + .65 * math.sin(t * PI / 2)) - .001, .225 + (y1(z) - .225) * t, z) for z in zs] for t in wide(0, 1, m)]); c = Cloth(zs, wide(0, .20, m), P, (0, .6, 0))
-    o = [(-.284, .001), (.234, .001), (.234, .199), (-.284, .199)]; c.pane(o, 'leather', LEATHER, res=.016, edge=.004, sink=.0015, name='door pocket'); e = P[-1]; tube(e, .0032, 'leather', DARK, n=S.pick(5, 7, 12), name='door pocket'); c.sew([(-.280, .190), (.230, .190)], **red)
+    o = [(-.284, .001), (.234, .001), (.234, .199), (-.284, .199)]; c.pane(o, 'leather', DOOR, res=.016, edge=.004, sink=.0015, name='door pocket'); e = P[-1]; tube(e, .0032, 'leather', DARK, n=S.pick(5, 7, 12), name='door pocket'); c.sew([(-.280, .190), (.230, .190)], **red)
     inner = np.stack([e + (.004, -.002, 0), e * [0, 1, 1] + [S.XIN - .014, -.09, 0]]); towards(grid(inner, 'soft', 0x101115, name='door pocket'), (0, 1.4, -.08)); Part.all[-1].F = [f[::-1] for f in Part.all[-1].F]
-    # -- the big speaker: a ring of light, a bright rim, a domed sheet of real holes
-    C = d.at([(zc, yc)])[0][0]; F = frame(C, (0, 0, 1), (0, 1, 0)); F = F if (F.to_3x3() @ Vector((0, 0, 1))).x < 0 else frame(C, (0, 0, -1), (0, 1, 0)); n = S.pick(14, 32, 110)
-    lathe([(r + .0105, -.012), (r + .0100, .0030), (r + .0075, .0052), (r + .0052, .0040), (r + .0048, .0010)], n, 'gloss', S.PIANO, F, name='speaker'); lathe([(r + .0049, .0012), (r + .0040, .0024), (r + .0030, .0012)], n, 'glow', 0xff2a30, F, name='speaker light'); lathe([(r + .0031, .0004), (r + .0024, .0052), (r + .0004, .0060), (r - .0012, .0040), (r - .0014, .0)], n, 'metal', S.ALU, F, name='speaker')
-    lathe([(r, -.006), (0, -.006)], S.pick(16, 24, 48), 'trim', 0x050608, F, name='speaker'); dome = lambda q, z: (np.concatenate([q, (.0030 + .0052 * (1 - (np.linalg.norm(q, axis=1) / r) ** 2) + z)[:, None], np.ones((len(q), 1))], 1) @ np.array(F).T)[:, :3]
-    sieve(dome, arc(0, 0, r - .0008, n=90)[:-1], .0038, .00130, 'metal', 0x9a9da6, name='speaker')
-    for a in range(S.pick(0, 0, 6)): t = a * TAU / 6 + .3; screw(F @ Matrix.Translation((math.cos(t) * (r + .0148), math.sin(t) * (r + .0148), .0002)), .0024)
-    if best(): d.lay(text('VORSA SOUND', .0088, .0004, 'metal', 0xc9ccd3, res=2, space=1.25), (zc, yc - r - .0235), flip=flip, lift=.0004)
+    # -- the speaker
+    d.pane(w, 'trim', 0x0e0e10, res=.03, edge=0, lift=-.0060, name='speaker'); d.rib(w, [(-.0030, -.007), (-.0028, .0004), (-.0008, .0016), (.0018, .0006), (.0024, -.003)], 'gloss', 0x1a1a1c, closed=True, step=.006, name='speaker'); ribs(d, w, S.pick(.034, .0125, .0056))
+    b = even(spline([(.306, .300), (.330, .372), (.402, .4335), (.498, .4690), (.590, .4760)], S.pick(3, 6, 14)), S.pick(.05, .02, .006)); P, N = d.at(b, .0030); n = len(P)
+    sweep(P, rounded([(-.0095, -.0050), (.0095, -.0050), (.0085, .0030), (-.0095, .0014)], .0012, S.pick(1, 2, 3)), 'metal', 0xe2e5ea, up=N, scale=lambda t: (.12 + .88 * math.sin(PI * min(1, t * .8 + .12)) ** .8, 1), smooth=45, name='speaker blade')
+    P, N = d.at(even(b[max(1, n // 7): -max(1, n // 9)] + (.0070, -.0125), S.pick(.05, .02, .008)), .0012); tube(P, .0013, 'glow', 0xff2a30, n=S.pick(4, 5, 7), name='speaker light')
+    if best(): d.lay(text('VORSA SOUND', .0088, .0004, 'metal', 0xc9ccd3, res=2, space=1.25), (.505, .4500), flip=flip, lift=.0034)
     # -- the strut that carries the armrest runs down past it
-    q = spline([(S.XIN - .066, .520, .172), (S.XIN - .056, .490, .214), (S.XIN - .040, .430, .248), (S.XIN - .026, .330, .266), (S.XIN - .018, .205, .262)], S.pick(2, 4, 8)); sweep(q, rounded([(-.024, -.014), (.018, -.014), (.012, .012), (-.018, .012)], .009, S.pick(1, 2, 4)), 'leather', LEATHER, up=(-1, 0, 0), smooth=60, name='door strut')
+    q = spline([(S.XIN - .066, .520, .172), (S.XIN - .056, .490, .214), (S.XIN - .040, .430, .248), (S.XIN - .026, .330, .266), (S.XIN - .018, .205, .262)], S.pick(2, 4, 8)); sweep(q, rounded([(-.024, -.014), (.018, -.014), (.012, .012), (-.018, .012)], .009, S.pick(1, 2, 4)), 'leather', DOOR, up=(-1, 0, 0), smooth=60, name='door strut')
 
 
 def switch(M, flip, tag='window'):
@@ -833,16 +863,16 @@ def pod(d, flip):
     key(T(-.004, .048), rounded([(-.0190, -.0110), (.0215, -.0110), (.0150, .0110), (-.0190, .0110)], .003, 4), .0032, 'trim', 0x202228, .0009, name='switch pod'); sign(T(-.004, .048, .0081), 'boot', 1.0)
     for v in (-k + .010, k * .80): screw(T(-.0225, v, .0040), .0018)
     # the padded bar on its inner side, stitched, and the leather under it down to the door
-    q = spline([(.662, .548, .165), (.660, .568, .215), (.660, .608, .325), (.660, .660, .452), (.664, .690, .520)], S.pick(2, 5, 9)); bar(q, 'leather', LEATHER, .012, .019)
+    q = spline([(.662, .548, .165), (.660, .568, .215), (.660, .608, .325), (.660, .660, .452), (.664, .690, .520)], S.pick(2, 5, 9)); bar(q, 'leather', DOOR, .012, .019)
     n = np.gradient(q, axis=0); n /= np.linalg.norm(n, axis=1)[:, None]; u = np.cross(n, (1, 0, 0)); u *= np.sign(u[:, 1:2])
     for s_ in (-.0032, .0032): stitch(q + u * .0112 + np.array([-.0075 + s_, 0, 0]), u * .8 + (-.6, 0, 0), S.RED)
-    w = np.array([[p + (-.008 + .070 * t, -.010 - .085 * t ** .8, .004) for p in q] for t in wide(0, 1, S.pick(3, 5, 10))]); towards(grid(w, 'leather', LEATHER, name='door bar'), (0, .2, .3)); w = np.array([[p + (.006 + .07 * t, .004, 0) for p in q] for t in (0, 1)]); towards(grid(w, 'soft', DARK, name='door bar'), (.5, 2, 0))
+    w = np.array([[p + (-.008 + .070 * t, -.010 - .085 * t ** .8, .004) for p in q] for t in wide(0, 1, S.pick(3, 5, 10))]); towards(grid(w, 'leather', DOOR, name='door bar'), (0, .2, .3)); w = np.array([[p + (.006 + .07 * t, .004, 0) for p in q] for t in (0, 1)]); towards(grid(w, 'soft', DARK, name='door bar'), (.5, 2, 0))
 
 
 def pull(d, flip):
     """The passenger's grip: a leather arch from the armrest up to the padded top."""
     q = spline([(.676, .546, .150), (.662, .562, .196), (.658, .594, .244), (.666, .644, .292), (.686, .690, .345), (.712, .718, .398), (.733, .729, .440)], S.pick(2, 5, 9)); n = np.gradient(q, axis=0); n /= np.linalg.norm(n, axis=1)[:, None]; u = np.cross(n, (1, 0, 0)); u *= np.sign(u[:, 1:2])
-    bar(q, 'leather', BLOOD, .0125, .0185)
+    bar(q, 'leather', DOOR, .0125, .0185)
     for s_ in (-.0032, .0032): stitch(q[2:-2] + u[2:-2] * .0118 + np.array([-.0070 + s_, 0, 0]), u[2:-2] * .8 + (-.6, 0, 0), S.RED if best() else S.RED)
     if S.LEVEL:
         for i in (len(q) // 5, len(q) * 4 // 5): c = [q[i] + np.array([-math.sin(a) * .0190, 0, 0]) + u[i] * math.cos(a) * .0130 for a in wide(0, TAU, 25)[:-1]]; tube(c, .0011, 'soft', DARK, n=5, closed=True, name='seam')
@@ -879,22 +909,22 @@ def ceiling():
 
 
 def roof():
-    c = ceiling(); lining, n0 = 0x4a4b54, len(Part.all)
+    c = ceiling(); lining, n0 = 0x4e4e50, len(Part.all)
     fields = [rounded([(sg * .085, -.500), (sg * .440, -.480), (sg * .505, -.12), (sg * .480, .020), (sg * .085, .020)], [.035, .06, .06, .05, .035], 7) for sg in (1, -1)]; fields[1] = fields[1][::-1]
     c.pane([(-.611, -.599), (.611, -.599), (.611, .336), (-.611, .336)], 'soft', lining, res=.030, edge=0, holes=fields, name='roof lining'); q = (.066, .092, .0050, 6)
     for o in fields:
-        c.pane(o, 'soft', 0x565760, quilt=q, edge=.008, sink=.0026, puff=.002, name='roof quilt'); c.pipe(o, .0014, 'soft', DARK, -.0012, closed=True, name='seam')
+        c.pane(o, 'soft', 0x58585a, quilt=q, edge=.008, sink=.0026, puff=.002, name='roof quilt'); c.pipe(o, .0014, 'soft', DARK, -.0012, closed=True, name='seam')
         if best(): c.sewquilt(o, q, .005, col=0x7c7d88, edge=.008, sink=.0026, puff=.002, pitch=.0062, ln=.0046); c.sew(inset(o, -.0065), closed=True, col=S.RED)
     # sun visors, let into the lining, with a mirror under a flap and the yellow warning
     for sg in (1, -1):
-        o = rounded([(sg * .115, .085), (sg * .500, .085), (sg * .520, .245), (sg * .150, .262)], [.018, .024, .024, .018], 6); o = o if sg > 0 else o[::-1]; c.pane(o, 'soft', 0x3c3d45, res=.018, edge=.006, sink=.0035, lift=.0150, wall=.010, name='sun visor'); c.sew(inset(o, .0085), closed=True, col=0x7c7d88, lift=.0152)
+        o = rounded([(sg * .115, .085), (sg * .500, .085), (sg * .520, .245), (sg * .150, .262)], [.018, .024, .024, .018], 6); o = o if sg > 0 else o[::-1]; c.pane(o, 'soft', 0x454547, res=.018, edge=.006, sink=.0035, lift=.0150, wall=.010, name='sun visor'); c.sew(inset(o, .0085), closed=True, col=0x7c7d88, lift=.0152)
         m = rounded([(sg * .235, .125), (sg * .400, .125), (sg * .400, .208), (sg * .235, .208)], .008, 5); m = m if sg > 0 else m[::-1]; c.pane(m, 'trim', 0x24252b, res=.03, edge=.002, sink=.0012, lift=.0172, wall=.002, name='sun visor'); c.pipe([(sg * .290, .134), (sg * .345, .134)], .0016, 'metal', S.ALU, .0176, name='sun visor')
         if best():
             c.lay(key(Matrix.Identity(4), rect(.048, .024, .002), .0004, 'soft', 0xd8b63c, 0, name='warning label'), (sg * .455, .150), turn=PI, lift=.0152); [c.lay(key(Matrix.Identity(4), rect(.030 - i % 2 * .008, .0014, .0002, y=.006 - i * .0036, x=.003), .0002, 'soft', 0x1a1a1a, 0, name='warning label'), (sg * .455, .150), turn=PI, lift=.0156) for i in range(4)]
         P = c.at([(sg * .135, .262), (sg * .172, .264)], .008)[0]; tube([P[0] + (0, .008, .006), P[0], P[1]], .0042, 'trim', DARK, n=S.pick(5, 8, 12), name='sun visor'); lathe([(.011, 0), (.010, .005), (.006, .007), (0, .007)], S.pick(8, 14, 26), 'trim', DARK, Matrix.Translation(P[0] + (0, .008, .006)) @ Matrix.Rotation(PI / 2, 4, 'X'), name='sun visor')
     # header rail
-    sweep([(x, 1.336 + .034 * (1 - (abs(x) / .60) ** 2.6) - .008 - .030 * ease((abs(x) - .52) / .10), .338 + .012 * ease((abs(x) - .52) / .10)) for x in wide(-.624, .624, S.pick(9, 15, 41))], rounded([(-.024, -.016), (.022, -.016), (.022, .020), (-.024, .020)], .010, S.pick(1, 2, 4)), 'soft', 0x33343b, up=(0, 1, 0), name='header')
-    overhead(c); [setattr(p, 'ao', .45) for p in Part.all[n0:]]
+    sweep([(x, 1.336 + .034 * (1 - (abs(x) / .60) ** 2.6) - .008 - .030 * ease((abs(x) - .52) / .10), .338 + .012 * ease((abs(x) - .52) / .10)) for x in wide(-.624, .624, S.pick(9, 15, 41))], rounded([(-.024, -.016), (.022, -.016), (.022, .020), (-.024, .020)], .010, S.pick(1, 2, 4)), 'soft', 0x424244, up=(0, 1, 0), name='header')
+    overhead(c); [setattr(p, 'ao', .85) for p in Part.all[n0:]]
     for sg in (1, -1): pillar(c, sg)
 
 
@@ -915,7 +945,7 @@ def overhead(c):
 def pillar(c, sg):
     """The rail over the side window that runs on down the windscreen: one long roll in Alcantara."""
     q = spline([(sg * .590, 1.262, -.56), (sg * .606, 1.296, -.32), (sg * .611, 1.308, -.05), (sg * .611, 1.310, .18), (sg * .612, 1.300, .31), (sg * .622, 1.258, .425), (sg * .655, 1.150, .640), (sg * .698, 1.000, .915), (sg * .742, .850, 1.180), (sg * .749, .820, 1.230)], S.pick(1, 3, 6)); n = len(q)
-    up = np.array([(-sg * .75, -.35 - .1 * i / n, -.45 * i / n) for i in range(n)]); sweep(q, rounded([(-.024, -.020), (.024, -.020), (.020, .019), (-.020, .019)], .013, S.pick(2, 2, 6)), 'soft', 0x34353c, up=up, scale=lambda t: (1 + .35 * ease((t - .5) / .5), 1 + .20 * ease((t - .5) / .5)), smooth=70, name='pillar').ao = .7
+    up = np.array([(-sg * .75, -.35 - .1 * i / n, -.45 * i / n) for i in range(n)]); sweep(q, rounded([(-.024, -.020), (.024, -.020), (.020, .019), (-.020, .019)], .013, S.pick(2, 2, 6)), 'soft', 0x3e3e40, up=up, scale=lambda t: (1 + .35 * ease((t - .5) / .5), 1 + .20 * ease((t - .5) / .5)), smooth=70, name='pillar').ao = .9
     tube(q + (sg * .022, -.012, .004), .0075, 'soft', 0x0d0e11, n=S.pick(4, 6, 10), name='window seal')  # the rubber the glass shuts against
     i = int(n * .56); P = Vector(q[i]); t = Vector(q[i + 1] - q[i - 1]).normalized(); u = Vector(up[i]); u = (u - t * u.dot(t)).normalized()
     if best(): F = frame(P + u * .0203, t if sg < 0 else -t, t.cross(u)); F = F if (F.to_3x3() @ Vector((0, 0, 1))).dot(u) > 0 else F @ Matrix.Rotation(PI, 4, 'X'); key(F, rect(.026, .0085, .002), .0008, 'trim', 0x1c1d22, .0002, name='pillar'); word('AIRBAG', .0050, F @ Matrix.Translation((0, 0, .0008)), 'trim', 0x8d9099)
@@ -945,7 +975,7 @@ BELT_ROUTE = [(.700, .996, -.362), (.672, .986, -.338), (.634, .956, -.300), (.6
 def belts():
     for sx in (1, -1):
         with gather() as g:
-            q = spline(BELT_ROUTE, S.pick(2, 4, 8)); n = len(q); up = np.array([lerp(np.array((-.15, .85, .5)), np.array((-.55, .05, .83)), float(ease((i / n - .02) / .30))) for i in range(n)]); ribbon(q, up, .046, 'soft', 0xa3141d)
+            q = spline(BELT_ROUTE, S.pick(2, 4, 8)); n = len(q); up = np.array([lerp(np.array((-.15, .85, .5)), np.array((-.55, .05, .83)), float(ease((i / n - .02) / .30))) for i in range(n)]); ribbon(q, up, .046, 'soft', 0x28282a)
             # the leather loop on the shoulder that holds it, with its press stud
             c = np.array((.632, .952, -.297)); w = np.array((.80, .10, -.45)); w /= np.linalg.norm(w); h = np.array((-.45, .35, -.72)); h /= np.linalg.norm(h); t = np.cross(w, h); L = [c + w * a + h * b for a, b in ((-.034, .004), (-.020, .0085), (.012, .0085), (.029, .003), (.029, -.005), (.012, -.0095), (-.020, -.0085), (-.034, -.004), (-.046, .0))]
             sweep(spline(L, S.pick(1, 2, 6)), rounded([(-.0075, -.0011), (.0075, -.0011), (.0075, .0011), (-.0075, .0011)], .0006, 2 if best() else 1), 'leather', LEATHER, up=np.array([p - c + 1e-4 for p in spline(L, S.pick(1, 2, 6))]), name='belt loop'); lathe([(.0052, 0), (.0048, .0016), (0, .0020)], S.pick(8, 12, 20), 'metal', S.ALU, frame(c - w * .038 + h * .0045, w, t), name='belt loop')
@@ -976,7 +1006,8 @@ def rear():
 # ------------------------------------------------------------------------------------------------ floor and pedals
 
 def pile(p, amount=.22, seed=3):
-    """Carpet is never one even tone."""
+    """Carpet is never one even tone (in a coarse mesh that would make big blots)."""
+    amount *= S.pick(0, .15, 1)
     r = np.random.default_rng(seed); p.C = p.C * (1 + amount * (r.random((len(p.C), 1)) * 2 - 1)); return p
 
 
@@ -985,7 +1016,7 @@ def floor():
     X, Z = np.meshgrid(u, v); c = Cloth(u, v, np.stack([X, hh(Z), Z], 2), (0, 2, 0)); pile(c.band(-.74, .74, -.60, 1.36, S.pick(5, 9, 60), S.pick(10, 22, 90), 'soft', PILE, name='carpet'))
     for sg in (1, -1):
         o = rounded([(sg * .165, .235), (sg * .610, .235), (sg * .610, .900), (sg * .560, 1.005), (sg * .165, 1.005)], [.03, .03, .05, .05, .03], 6); o = o if sg > 0 else o[::-1]
-        pile(c.pane(o, 'soft', 0x32333b, res=S.pick(.02, .016, .0095), edge=.006, sink=.0030, lift=.0085, wall=.006, fn=(lambda uv: r.random(len(uv)) * .0011) if best() else None, name='floor mat'), .30); c.pipe(o, .0042, 'leather', LEATHER, .0062, closed=True, name='mat binding'); c.sew(inset(o, .0062), closed=True, lift=.0094, col=S.RED, pitch=.0062, ln=.0046)
+        pile(c.pane(o, 'soft', 0x2e2e2f, res=S.pick(.02, .016, .0095), edge=.006, sink=.0030, lift=.0085, wall=.006, fn=(lambda uv: r.random(len(uv)) * .0011) if best() else None, name='floor mat'), .30); c.pipe(o, .0042, 'leather', LEATHER, .0062, closed=True, name='mat binding'); c.sew(inset(o, .0062), closed=True, lift=.0094, col=S.RED, pitch=.0062, ln=.0046)
         # the name, woven in, to be read from the seat; and two turn buttons
         if S.LEVEL: c.lay(text('R8', .085, .0016, 'soft', 0x9a9da6, shear=.18, res=S.pick(1, 2, 4), space=1.05), (sg * .385 - .018, .47), flip=True, lift=.0100); c.lay(plate([(-.017, -.030), (0, -.030), (.011, .030), (-.006, .030)], .0016, 'soft', S.RED, name='letters'), (sg * .385 + .060, .47), flip=True, lift=.0092)
         for x in (.255, .520): M = Matrix.Translation((sg * x, F + .0095, .285)) @ Matrix.Rotation(-PI / 2, 4, 'X'); lathe([(.0135, 0), (.0130, .0025), (.0100, .0034), (.0090, .0022), (0, .0022)], S.pick(8, 14, 30), 'trim', 0x15161a, M, name='mat button'); box((0, 0, .0030), (.0140, .0030, .0026), 'metal', S.ALU, r=.0008, seg=1, M=M, name='mat button')
@@ -1016,6 +1047,9 @@ def pedals():
 
 def cabin():
     """Everything between dashboard and engine."""
-    seat(-SEAT, -1); seat(SEAT, 1, fine=False); tunnel()
-    for sx in (1, -1): door(sx); quarter(sx)
-    roof(); belts(); rear(); floor()
+    with gather() as g:
+        seat(-SEAT, -1); seat(SEAT, 1, fine=False); tunnel()
+        for sx in (1, -1): door(sx); quarter(sx)
+        roof(); belts(); rear(); floor()
+    over_ = ('roof lining', 'roof quilt', 'sun visor')      # these get their light from below, from the sunny road
+    tone([p for p in g if p.name in over_], {None: (.98, 1.03, 1.10)}); tone([p for p in g if p.name not in over_])

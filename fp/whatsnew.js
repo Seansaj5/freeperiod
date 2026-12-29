@@ -7,6 +7,9 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'cc-interiors', date: '2026-12-29', game: 'close-call', title: 'Close Call: new interiors',
+    text: 'Nine cars have rebuilt cabins with moving needles, live screens and their own special feature. Press C.',
+    href: 'play.html?g=close-call' },
   { id: 'cc-fort-lauderdale', date: '2026-12-29', game: 'close-call', title: 'Close Call: drive to Fort Lauderdale',
     text: 'Take I-95 or A1A north from Miami to a whole second city, with its own beach, Las Olas, Riverwalk and port.',
     href: 'play.html?g=close-call' },

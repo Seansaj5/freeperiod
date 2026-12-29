@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { contents, fetched, lumps, whole } from './unpack.js';
 
-const FILES = { solstice: new URL('../art/solstice.bin.gz?v=r2', import.meta.url) };
-const PARTS = { r8: new URL('../art/r8.bin.gz?v=r2', import.meta.url) }; // packed tighter, unpacked in a worker
-const BEST = { r8: new URL('../art/r8-best.bin.gz?v=r2', import.meta.url) }; // a second file with millions of triangles, for the top settings
+const FILES = { solstice: new URL('../art/solstice.bin.gz?v=r3', import.meta.url) };
+const PARTS = { r8: new URL('../art/r8.bin.gz?v=r4', import.meta.url) }; // packed tighter, unpacked in a worker
+const BEST = { r8: new URL('../art/r8-best.bin.gz?v=r4', import.meta.url) }; // a second file with millions of triangles, for the top settings
 const got = new Map(), asked = new Map(), best = new Map(), bestAsked = new Map();
 
 /** Ask for a car's model. Resolves to true once it can be used. detail: which version to have unpacked by then. */

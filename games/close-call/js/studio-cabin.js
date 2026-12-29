@@ -6,6 +6,8 @@ import { carLookEnv } from './models.js';
 import { Finest } from './studio.js';
 import { isPacked, studioBest, studioParts, studioReady } from './studio-cars.js';
 import { VORSA_SCREENS } from './vorsa-gauges.js';
+import { OWN_DIALS } from './dials/index.js';
+import { mount } from './dials/kit.js';
 
 const PI = Math.PI, TAU = PI * 2, css = (n) => '#' + n.toString(16).padStart(6, '0'), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const DIALS = [512, 232], VORSA_DIALS = [768, 288]; // the pictures of gauges.js and vorsa-gauges.js, in their own pixels
@@ -17,12 +19,13 @@ export const cabinReady = (id, hi) => isPacked(id) && studioReady(id, hi);
 /** Where things are in this car (spec.py and GAME in its pieces): eye, wheel, rake, dials, screens, rim, lights, lever ... And mirror: the edge of the left door mirror's glass. */
 export const cabinNumbers = (id, hi) => { const P = studioParts(id, hi); return { ...P.car, mirror: P.mirror }; };
 
-export function packedCabin(id, group, mats, pivot, hi, R) {
+export function packedCabin(id, group, mats, pivot, hi, R, mirror = null, paint = 0xffffff) {
   const M = studioParts(id, hi), E = M.car, q = hi ? 'high' : 'low', plain = [];
   // two more materials: piano black, and clear covers. cockpit.js frees all of mats with the cabin
   mats.gloss = hi ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.15, envMap: carLookEnv(), envMapIntensity: 0.7 }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x3a3e46 });
   mats.lens = hi ? new THREE.MeshStandardMaterial({ color: 0xdfe9f4, roughness: 0.06, metalness: 0.1, envMap: carLookEnv(), envMapIntensity: 1.2, transparent: true, opacity: 0.16, depthWrite: false }) : new THREE.MeshLambertMaterial({ color: 0xb9c6d4, transparent: true, opacity: 0.16, depthWrite: false });
-  const material = (slot) => mats[{ paint: 'gloss', glass: 'lens', head: 'glow', tail: 'glow' }[slot] ?? slot];
+  mats.paint = mats.gloss.clone(); mats.paint.color.set(paint); // metal in the cabin that has the car's own paint
+  const material = (slot) => mats[{ glass: 'lens', head: 'glow', tail: 'glow' }[slot] ?? slot];
   // cockpit.js frees a cabin's geometry with the cabin, so each one gets its own handle on the shared numbers
   const own = (g) => { const c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.setIndex(g.index); return c; };
   const add = (parent, name) => { const all = M.slots(q, name); for (const slot of all) { const m = new THREE.Mesh(own(M.mesh(q, name, slot)), material(slot)); parent.add(m); plain.push(m); } return all.length > 0; };
@@ -47,10 +50,10 @@ export function packedCabin(id, group, mats, pivot, hi, R) {
     if (at.crop) { const [l, b, r, t] = at.crop, uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, l + uv.getX(i) * (r - l), b + uv.getY(i) * (t - b)); }
     m.rotation.set(-(at.rake ?? 0), PI + (at.yaw ?? 0), 0, 'YXZ'); m.position.set(...at.at); m.translateZ(0.0012); m.userData.own = true; group.add(m); return m;
   };
-  const planes = [E.dials ?? []].flat(), vorsa = !!R.vorsa, size = vorsa ? (hi ? VORSA_DIALS : [512, 192]) : DIALS, cluster = planes.length ? picture(...size, hi ? (vorsa ? 1.5 : 2) : 1) : null;
+  const mine = OWN_DIALS[id], planes = mine ? [] : [E.dials ?? []].flat(), vorsa = !!R.vorsa, size = vorsa ? (hi ? VORSA_DIALS : [512, 192]) : DIALS, cluster = planes.length ? picture(...size, hi ? (vorsa ? 1.5 : 2) : 1) : null;
   for (const p of planes) glass(cluster, p);
   const acc = css(R.accent), style = { glow: R.glow, acc: R.cluster.acc, name: id.toUpperCase() }, live = [];
-  for (const s of E.screens ?? []) {
+  for (const s of mine ? [] : E.screens ?? []) {
     let p, draw;
     if (SHOWS[s.show]) { p = picture(...SHOWS[s.show], hi ? 2 : 1); draw = (st) => drawScreen(p.g, p.canvas.width, p.canvas.height, s.show, style, st); }
     else if (VORSA_SCREENS[s.show]) { const w = WIDTHS[s.show] ?? 256; p = picture(w, Math.round(w * s.size[1] / s.size[0]), hi ? 1.5 : 1); draw = (st) => VORSA_SCREENS[s.show](p.g, p.canvas.width, p.canvas.height, s.show === 'monitor' ? css(R.glow) : acc, st); }
@@ -66,7 +69,7 @@ export function packedCabin(id, group, mats, pivot, hi, R) {
 
   // ---- what moves
   const spin = new THREE.Group(); add(spin, 'wheel'); pivot.add(spin);
-  const paddles = M.slots(q, 'down').length + M.slots(q, 'up').length ? ['down', 'up'].map((name, i) => { const g = new THREE.Group(); add(g, name); g.position.set(i ? 0.112 : -0.112, 0, -0.05); pivot.add(g); return g; }) : [];
+  const paddles = M.slots(q, 'down').length + M.slots(q, 'up').length ? ['down', 'up'].map((name, i) => { const g = new THREE.Group(); add(g, name); g.position.set(i ? 0.112 : -0.112, 0, -0.05); spin.add(g); return g; }) /* they turn with the wheel */ : [];
   let lever = null; if (E.lever) { const g = new THREE.Group(); if (add(g, 'lever')) { g.position.set(...E.lever.at); group.add(g); lever = g; } }
 
   const rim = { r: R.wheel.r, tube: R.wheel.tube, sq: R.wheel.sq || 2, flat: R.wheel.flat || 0, ...E.rim };
@@ -78,10 +81,12 @@ export function packedCabin(id, group, mats, pivot, hi, R) {
     m.userData.own = true; m.position.set(x * 0.872, y - rim.tube - lights.in - Math.abs(t) * 0.003, lights.z); m.rotation.z = -t * 0.4; spin.add(m); leds.push(mat);
   }
 
+  const own_ = mine ? mount(mine, { planes: [E.dials ?? []].flat(), screens: E.screens ?? [], group, mats, hi, R, mirror, spin, parts: E }) : null; // made like the real car's (js/dials/)
+
   // the finest version (the two top settings), once it is here and you have sat for a moment
   let finest = null;
   const refine = (want = true) => { const best = finest ? null : studioBest(id); if (best) finest = new Finest(best, [['cabin', group], ['wheel', spin], ['down', paddles[0]], ['up', paddles[1]], ['lever', lever]].filter((p) => p[1]), material, plain); finest?.update(want); return finest; };
-  return { light: E.light ?? 1.6, cluster, clusterAt: new THREE.Vector3(...(planes[0]?.at ?? E.wheel)), telemetry, spin, paddles, leds, lever, leverLen: E.lever?.len ?? 0, rimAt: (th, o) => o.set(...rimOut(th)), refine: hi ? refine : null };
+  return { light: E.light ?? 1.6, cluster, clusterAt: new THREE.Vector3(...([E.dials ?? []].flat()[0]?.at ?? E.wheel)), telemetry, ...own_, spin, paddles, leds, lever, leverLen: E.lever?.len ?? 0, rimAt: (th, o) => o.set(...rimOut(th)), refine: hi ? refine : null };
 }
 
 // ---- small round gauges. at(state): the needle, 0 .. 1; state is null before the car runs

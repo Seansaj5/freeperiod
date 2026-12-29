@@ -117,3 +117,13 @@ test('Neon Keys grants the whole fleet and migrates parts, paint and routes only
   assert.equal(guest.car,'marlin');
   assert.deepEqual(guest.route,{map:'keys',lanes:4});
 });
+
+test('the simple cabin shown while a car loads has all it needs', () => { // a material it does not know, or no list of extras, froze the game
+  const slots = /export const SLOTS = \[(.*?)\]/.exec(readFileSync(new URL('../js/cabin-kit.js', import.meta.url), 'utf8'))[1];
+  for (const id of INTERIOR_IDS) {
+    const R = interiorOf(id);
+    assert.equal(typeof R.extras, 'object', `${id}: no extras`);
+    assert.ok(slots.includes(`'${R.trim[0]}'`), `${id}: trim is made of ${R.trim[0]}`);
+    for (const k of ['cluster', 'wheel', 'console']) assert.ok(R[k], `${id}: no ${k}`);
+  }
+});

@@ -22,5 +22,5 @@ SCREEN_Z, SCREEN_Y = 1.139, 1.116                 # the foot of the windscreen, 
 XIN, BELT = 0.818, 1.105                            # inner face of the door, and its top edge
 HEADER = (0.395, 1.682)                          # front edge of the cabin's roof (z, y)
 WHEEL, RAKE = (0.387, 1.145, 0.482), .30     # steering wheel: hub and lean
-DRIVER = dict(helmet=0xe9e4d8, stripe=0xffa21f, suit=0x152032)          # the driver seen through the windows: cream helmet, amber stripe, navy suit
+DRIVER = dict(helmet=0xe9e4d8, stripe=0xffa21f, suit=0x2a2c31)          # the driver seen through the windows: cream helmet, amber stripe, dark grey suit
 THIN = .44                                          # the smallest version keeps this share of the body's skin

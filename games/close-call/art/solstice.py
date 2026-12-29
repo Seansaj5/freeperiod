@@ -3,6 +3,8 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 \\
         --python art/solstice.py -- art/solstice.bin.gz [somewhere/solstice-r.blend]
 
+KEEP=art/solstice.bin.gz in front of it builds only the cabin and takes the outside from that file, byte for byte.
+
 The outside (solstice_body.py, solstice_parts.py) and the cabin (solstice_cabin.py) are made twice, once in full and once
 light for slow computers. Faces nobody can ever see are dropped, soft shadows are baked into the vertex colours with
 Cycles, and everything is written as small whole numbers. js/solstice.js reads the file.
@@ -13,7 +15,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 from carkit import *
-import carkit, solstice_body as body, solstice_parts as parts, solstice_cabin as cabin
+import carkit, carspec, solstice_body as body, solstice_parts as parts, solstice_cabin as cabin
 
 T0 = time.time()
 say = lambda *a: print('%5.1fs' % (time.time() - T0), *a)
@@ -207,14 +209,16 @@ EMBER_ = 0xff5a24
 
 
 def inside(low):
+    carkit.comb.off = low; carspec.LEVEL = 0 if low else 2                       # how finely the shared kit draws letters and signs
     cabin.cabin(); still = list(Part.all); Part.all.clear()
     cabin.wheel(); w = list(Part.all); Part.all.clear()
     pads = []
     for sg in (-1, 1): cabin.paddle(sg); pads.append(list(Part.all)); Part.all.clear()
-    for q, k in ((still, 'cabin'), (w, 'wheel'), (pads[0], 'down'), (pads[1], 'up')):
+    cabin.display(); fold = list(Part.all); Part.all.clear()  # the display that folds: it turns about its own origin
+    for q, k in ((still, 'cabin'), (w, 'wheel'), (pads[0], 'down'), (pads[1], 'up'), (fold, 'fold')):
         for p in q: p.group = k
-    if low: still, w = [[p for p in q if p.name != 'stitch'] for q in (still, w)]
-    return still, w, pads[0] + pads[1]
+    if low: still, w, fold = [[p for p in q if p.name not in ('stitch', 'lace')] for q in (still, w, fold)]
+    return still, w, pads, fold
 
 
 # ------------------------------------------------------------------------------------------------ the file
@@ -242,10 +246,35 @@ def pack(m, ao, model, strength, floor_):
         HEAD['mesh'].append(dict(model=model, group=g, slot=str(s), n=len(u), i=F.size, outer=outer if g == 'car' else F.size, lo=[round(float(x), 6) for x in lo], hi=[round(float(x), 6) for x in hi])); BLOB.append(raw)
 
 
+INSIDE = {'cabin', 'wheel', 'down', 'up', 'fold'}
+
+
+def kept(path, model):
+    """The outside of a file made earlier, untouched."""
+    with gzip.open(path) as f: data = f.read()
+    n = int.from_bytes(data[:4], 'little'); at = 4 + n
+    for h in json.loads(data[4:at])['mesh']:
+        size = h['n'] * 14 + h['i'] * 3
+        if h['model'] == model and h['group'] not in INSIDE: HEAD['mesh'].append(h); BLOB.append(data[at:at + size])
+        at += size
+    assert at == len(data), 'the file is laid out differently'
+
+
+def cabin_of(low, tag, keep):
+    fresh(); still, sw, pads, fold = inside(low); keep['in' + tag] = (still, sw, pads[0] + pads[1], fold)
+    eyes = np.array(cabin.EYE_BOX); m = cull(collect(still, tag + ' cabin'), eyes); m = thin(m, LIGHT[0]) if low else m; m = weld(m); pack(m, shade(m, .30, samples=128), tag, .80, .28)
+    for ps, name, strength, floor_ in ((sw, 'steering wheel', .7, .3), (pads[0], 'paddle', .5, .5), (pads[1], 'paddle', .5, .5), (fold, 'folding display', .6, .4)):
+        m = cull(collect(ps, tag + ' ' + name)); m = thin(m, LIGHT[1]) if low else m; m = weld(m); pack(m, shade(m, .05), tag, strength, floor_)
+
+
+LIGHT = (.24, .36)                                        # how much of the cabin, and of what moves in it, the light version keeps
+
+
 def main():
-    keep = {}
+    keep = {}; old = os.environ.get('KEEP')
     for low in (False, True):
         tag = 'low' if low else 'high'; fresh()
+        if old: kept(old, tag); cabin_of(low, tag, keep); continue
         car, w = outside(low)
         # wheels as solid drums: they shade the arches but are not part of the body
         drums = []
@@ -254,9 +283,7 @@ def main():
         Part.all.clear(); keep[tag] = (car, w)
         m = cull(collect(car, tag + ' body')); m = thin(m, .40) if low else m; m = weld(m); pack(m, shade(m, .55, True, others=drums), tag, .92, .16)
         m = cull(collect(w, tag + ' wheel')); m = weld(m); pack(m, shade(m, .12), tag, .85, .22)
-        fresh(); still, sw, pads = inside(low); keep['in' + tag] = (still, sw, pads)
-        eyes = np.array(cabin.EYE_BOX); m = cull(collect(still, tag + ' cabin'), eyes); m = thin(m, .24) if low else m; m = weld(m); pack(m, shade(m, .30, samples=128), tag, .88, .20)
-        m = collect(sw + pads, tag + ' steering wheel'); m = thin(m, .40) if low else m; m = weld(m); pack(m, shade(m, .05), tag, .7, .3)
+        cabin_of(low, tag, keep)
     head = json.dumps(HEAD, separators=(',', ':')).encode(); head += b' ' * (-(len(head) + 4) % 4)
     data = len(head).to_bytes(4, 'little') + head + b''.join(BLOB)
     if OUT:
@@ -273,7 +300,7 @@ def main():
 def blend(keep, path):
     """A .blend to open and look at: the car on its wheels, the cabin beside it."""
     import preview
-    fresh(); M = preview.materials(); (car, w), (still, sw, pads) = keep['high'], keep['inhigh']
+    fresh(); M = preview.materials(); (car, w), (still, sw, pads, fold) = keep.get('high', ((), ())), keep['inhigh']
     def add(ps, name, X=Matrix.Identity(4), tint=False):
         col = bpy.data.collections.new(name); bpy.context.scene.collection.children.link(col)
         for p in ps:
@@ -281,7 +308,7 @@ def blend(keep, path):
             c = p.C; p.C = c * lin(0xff5422) if tint and p.slot == 'paint' else c; o = preview.mesh_of(p, M); p.C = c; bpy.context.collection.objects.unlink(o); col.objects.link(o); o.matrix_world = UPRIGHT @ X
     add(car, 'Solstice R', tint=True)
     for i, (x, z) in enumerate(((.849, body.AXF), (-.849, body.AXF), (.857, body.AXR), (-.857, body.AXR))): add([p for p in w if p.group not in (('far', 'turnfar') if x > 0 else ('near', 'turnnear'))], 'Wheel %d' % (i + 1), Matrix.Translation((x, parts.WR, z)) @ Matrix.Diagonal((1 if x > 0 else -1, 1, 1, 1)))
-    add(still, 'Cabin', Matrix.Translation((3, 0, 0))); r = cabin.RAKE
+    add(still, 'Cabin', Matrix.Translation((3, 0, 0))); r = cabin.RAKE; add(fold, 'Display', Matrix.Translation((3, 0, 0)) @ cabin.board(cabin.PIVOT, 0, cabin.POD_RAKE))
     add(sw, 'Steering wheel', Matrix.Translation((3, 0, 0)) @ Matrix(((-1, 0, 0, cabin.WHEEL[0]), (0, math.cos(r), math.sin(r), cabin.WHEEL[1]), (0, math.sin(r), -math.cos(r), cabin.WHEEL[2]), (0, 0, 0, 1))))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path), compress=True); say('saved', path)
 

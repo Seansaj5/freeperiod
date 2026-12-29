@@ -1,9 +1,9 @@
-"""The Atlas XR's dashboard and steering wheel: upright, like the front of a ship's bridge.
+"""The Atlas XR's dashboard and steering wheel: an open structure, bolted together where you can see it.
 
-A thick roll of navy leather runs from door to door; under it stands a wall of open-pore walnut with square vents and, in front of the passenger, a grab handle
-bolted on. In the middle a tower comes forward: a wide screen in a bolted frame, three round gauges between two knurled knobs, a row of toggles behind hoops.
-Below everything saddle leather. Two dials share one hood.
-Tools: art/kit/dash.py. The numbers in GAME are where the live pictures hang (notes/pipeline.md)."""
+A beam runs from door to door, wrapped in burnt sienna leather above and below an open shelf, and ends at each door in a dark frame with a grab opening and four
+bolts. It climbs over the driver's display. In front of the shelf floats a wide screen; under it a panel carries the stubby gear lever, two knobs with displays
+and small keys. On the wheel, below the pad, sits the round-signed button for the sport setting: js/dials/atlas.js lights it.
+Tools: art/kit/dash.py. The numbers in GAME are where the live pictures hang (notes/pipeline.md). What is where in the real car: car-notes/atlas-real.md."""
 import math
 import numpy as np
 from mathutils import Vector, Matrix
@@ -14,151 +14,216 @@ from kit.dash import q, on, at, board, rect, disc
 from cars.atlas.front import sign
 
 EX, EY, EZ = S.EYE; XI = S.XIN
-NAVY, SADDLE, DEEPSADDLE, PLASTIC, PIANO = 0x232f46, 0x8f644a, 0x6d4630, 0x23252b, 0x0b0b0e       # leathers, hard parts, black glass
-WALNUT, THREAD, SATIN, STEEL, AMBER = 0x54402f, 0xe0bd8d, 0xa9aeb7, 0x767c86, 0xffa21f
+SIENNA, EBONY, DECK_, BEAM, PLASTIC, PIANO = 0x7f5446, 0x42413f, 0x393837, 0x4d4b48, 0x2f2e2c, 0x0b0b0e       # (the greys are warm: the sky turns a neutral one navy)
+THREAD, SATIN, STEEL, WHITE, AMBER = 0xa07a66, 0x94928e, 0x64625f, 0xdfe3ea, 0xffa21f
 
-D = board((EX, 1.1930, .6120), 0, .32); DW = .2760; DH = DW * 232 / 512                           # the instruments: two dials, digits between them
-C = board((0, .9850, .6200), 0, .15); CW, CH = .3260, .3340                                    # the face of the tower in the middle
-SC = at(C, 0, .0840, .0060); SW = .2760; SH = SW * 190 / 384                                      # its screen
-GR = .0225; GV = -.0420; GX = (-.0500, 0, .0500)                                                  # the three round gauges: radius, height on the tower, places
-RIM = K.Rim(r=.190, tube=.0180, sq=2.36, flat=0, grip=.12, thumb=1.0)
-ROUND = [K.glass(at(C, x, GV, .0030), GR * 2, GR * 2, show=k, round=True) for x, k in zip(GX, ('oil', 'clock', 'water'))]
-GAME = dict(dials=K.glass(D, DW, DH), screens=[K.glass(SC, SW, SH, show='nav')] + ROUND, rim=RIM.game(), light=2.0)
+D = board((EX, 1.1830, .6140), 0, .30); DW = .2860; DH = DW * 304 / 800                             # the driver's display
+SC = board((-.0150, 1.0450, .6260), 0, .16); SW = .2900; SH = SW * 432 / 768                       # the screen in the middle
+CL = board((0, .8920, .5850), 0, .60)                                                             # the panel with the knobs
+KNOBS = (.0140, .0930); KY, KR = -.0020, .0252                                                    # places and size of the two knobs on it
+G = board((.0910, .9500, .5520), 0, -.12)                                                         # the grip of the gear lever
+GL = at(G, 0, .0080, .0232)                                                                       # its glass
+RIM = K.Rim(r=.187, tube=.0172, sq=2.0, flat=0, grip=.16, thumb=1.0)
+GAME = dict(dials=K.glass(D, DW, DH), rim=RIM.game(), light=2.6,
+            screens=[K.glass(SC, SW, SH, z=.0040, show='main')] + [K.glass(at(CL, x, KY, .0186), .0410, show=k, round=True) for x, k in zip(KNOBS, ('warm', 'warm2'))] + [K.glass(at(GL, 0, -.0070, .0006), .0240, .0480, show='gear')])
 
 FOOT_Z = pchip([0, .204, .409, .573, .695, .761, .818], [1.139, 1.131, 1.115, 1.095, 1.075, 1.063, 1.051])     # the foot of the windscreen, from the body's own glass
 FOOT_Y = pchip([0, .204, .409, .573, .695, .761, .818], [1.116, 1.116, 1.113, 1.117, 1.126, 1.131, 1.131])
 
 
+def fz(x): return float(FOOT_Z(abs(x)))
+def fy(x): return float(FOOT_Y(abs(x)))
 def ends(x, frm): return float(ease((abs(x) / XI - frm) / (1 - frm)))
-def nose(x): return .6700 - .0600 * ends(x, .50) ** 1.3                # the front of the roll: it comes round to the people at the doors
-def crest(x): return 1.1400 + .0060 * ends(x, .60)
+def nose(x): return .6700 - .0600 * ends(x, .50) ** 1.3                # the front of the beam: it comes round to the people at the doors
 
 
-ROLL, WOOD0, WOOD1, LOW0 = -.0420, -.0480, -.1740, -.1810             # heights under the crest: foot of the roll, the wood, the saddle leather
-HANDLE = (-.3350, -.5900)                                             # the grab handle: from, to
-VENTS = (.7100, -.7180)
+ROLL0, ROLL1 = 1.1030, 1.1450                                         # the upper roll: underside, top
+RISE = .1380                                                          # how far it climbs over the driver's display
+SHELF0 = 1.0020                                                       # floor of the shelf
+END = .7300                                                           # where the rolls run into the frames at the doors
 
 
-def roll():
-    """The top: navy leather, falling to the glass, with a thick rounded front and a double seam."""
-    fy, fz = (lambda x: float(FOOT_Y(abs(x)))), (lambda x: float(FOOT_Z(abs(x))))
-    sec = lambda x: [(fy(x) - .0046, fz(x) + .0040), (crest(x) - .0010, nose(x) + .180, .12), (crest(x), nose(x) + .0200, .020), (crest(x) - .0160, nose(x), .016), (crest(x) + ROLL + .0050, nose(x) + .0050, .010), (crest(x) + ROLL, nose(x) + .0200, .003), (crest(x) + ROLL, nose(x) + .0520)]
-    s, _, _ = K.across(sec, seg=q(1, 3, 6), arc=q(2, 4, 9)); K.defroster(s, -.54, .54, lambda x: fz(x) - .095, .020); [K.demister(s, sg * .735, .800, .070, .040) for sg in (1, -1)]
+def climb(x):
+    """0 .. 1: the flat-topped hump over the display, with soft corners."""
+    t = (.288 - abs(x - EX)) / .138; k = .085; f = lambda v: k * math.log1p(math.exp(min(60, v / k))); return min(1.0, max(0.0, f(t) - f(t - 1)))
+
+
+def deckline(z): return float(pchip([.700, .770, .900, 1.05, 1.139], [1.170, 1.172, 1.163, 1.138, 1.112])(z))
+
+
+# ------------------------------------------------------------------------------------------------ bolts
+
+def torx(M, r=.0085, cup=0x1b1c20, col=0x6a6f78):
+    """An exposed bolt: a dished washer, a domed head and its six-lobed socket."""
+    n = q(6, 12, 40); lathe([(r * 1.35, -.0004), (r * 1.32, .0010), (r * 1.15, .0012), (r * 1.02, -.0002)], n, 'trim', cup, M, name='bolt')
+    if S.LEVEL < 2: lathe([(r, -.0002), (r * .80, .0018), (r * .42, .0022)], n, 'metal', col, M, name='bolt'); lathe([(r * .42, .0022), (0, .0010)], q(5, 6, 12), 'trim', 0x08090b, M, name='bolt'); return
+    lathe([(r, -.0004), (r * .97, .0010), (r * .80, .0020), (r * .46, .0023)], n, 'metal', col, M, name='bolt'); lathe([(r * .46, .0023), (r * .42, .0002), (0, .0002)], 36, 'trim', 0x08090b, M, shape=lambda a: 1 + .15 * math.cos(6 * a), smooth=25, name='bolt')
+
+
+# ------------------------------------------------------------------------------------------------ what lies under the windscreen
+
+def deck():
+    """The dark upper deck behind the beam, its speaker mesh, two ribs before the passenger."""
+    sec = lambda x: [(fy(x) - .0046, fz(x) + .0040), (1.1590, fz(x) - .215, .10), (1.1720, nose(x) + .096, .018), (1.1380, nose(x) + .056, .006), (1.1180, nose(x) + .050)]
+    s, _, _ = K.across(sec, seg=q(1, 3, 6), arc=q(2, 3, 8)); K.defroster(s, -.54, .54, lambda x: fz(x) - .055, .016); [K.demister(s, sg * .735, .860, .070, .036) for sg in (1, -1)]
+    s.part('soft', DECK_, name='deck', smooth=60)
+    for x in (-.3650, -.5350): box((x, 1.1620, .7450), (.0300, .0220, .0520), 'soft', 0x45433f, r=.005 if S.LEVEL else 0, seg=q(1, 2, 4), name='deck rib')
+
+
+def ventblock(x0, x1, z, vents, w, h, key=None):
+    """A block standing on the deck with vents in its slanting front."""
+    top = 1.1900; back = lambda x: z(x) + .230; sec = lambda x: [(1.1380, z(x) - .0010), (top - .0010, z(x) + .0300, .0055), (top - .0060, z(x) + .1500, .030), (deckline(back(x)) - .004, back(x))]
+    xs = np.linspace(x0, x1, 5); s, _, P = K.across(sec, xs=np.sort(xs), n=q(5, 9, 25), seg=q(1, 2, 5), arc=q(1, 3, 7)); lean = math.atan2(.030, .052)
+    for x in vents:
+        yaw = math.atan((z(x + .02) - z(x - .02)) / .04); M = board((x, 1.1650, z(x) + .0155), -yaw, lean); K.bore(s, M, rect(w + .003, h + .003, .005)); K.boxvent(M, w, h, 2, 6, frame_=('trim', 0x191a1d), blade=0x2a2c31, tab=SATIN, r=.0045, tip=-.26, wheel=False)
+        if S.LEVEL: K.thumbwheel(at(M, (w / 2 + .0110) * (1 if x <= 0 else -1), 0, -.0050), mark=0xc9ced6)
+    if key is not None:
+        M = board((key, 1.1650, z(key) + .0155), 0, lean); K.keys(M, ['hazard'], .0220, .0220, high=.0020, col=0x202226, ink=0xff3a2c, lamps=None, size=.0110)
+    if x1 - x0 > .2: K.speaker(s, rounded([(x0 + .030, z(0) + .055), (x1 - .030, z(0) + .055), (x1 - .040, z(0) + .165), (x0 + .040, z(0) + .165)], .014, q(1, 3, 6)), mesh=0x45433f, rim_=0x302e2c)
+    s.part('soft', 0x42413f, name='vent block', smooth=45)
+    for row, sg in ((P[0], -1), (P[-1], 1)): K.fan(row, 'soft', 0x42413f, (float(row[0][0]) + sg * 1.0, 1.17, .80), name='vent block')
+
+
+def binnacle():
+    """The dark hump behind the driver's display, with the slot of the head-up display."""
+    X = np.linspace(EX + .300, EX - .300, q(9, 21, 61)); T_ = np.linspace(0, 1, q(3, 6, 16)); rows = []
+    for x in X:
+        c = climb(x); z0 = nose(x) - .085 * c + .108 + .006 * c; y0 = ROLL1 + RISE * c - .30 * (.108 * c) - .0080; z1 = 1.0; y1 = deckline(z1) - .006
+        rows.append([(x, (y0 + (y1 - y0) * t) + .0 * t if c > .02 else min(y0, deckline(z0 + (z1 - z0) * t) - .004), z0 + (z1 - z0) * t) for t in T_])
+    K.towards(grid(np.array(rows), 'soft', DECK_, name='binnacle', smooth=60), (EX, 2.6, .5))
     if S.LEVEL:
-        P, N = s.trace([(x, crest(x), nose(x) + .044) for x in np.linspace(XI * .985, -XI * .985, 90)], q(10, 70, 240)); K.seam(P + N * .0002, N, rows=2, w=.0056, col=THREAD)
-        K.speaker(s, rounded([(-.105, .885), (.105, .885), (.092, .950), (-.092, .950)], .014, q(1, 3, 6)), mesh=0x2b2f38)
-    s.part('leather', NAVY, name='roll', smooth=60); return s
+        y = lambda z: ROLL1 + RISE - .30 * .108 - .008 + (deckline(1.0) - .006 - (ROLL1 + RISE - .30 * .108 - .008)) * (z - .699) / (1.0 - .699); a = math.atan2(y(.80) - y(.90), .10); M = Matrix.Translation((EX, y(.835) + .0016, .835)) @ Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1))) @ Matrix.Rotation(-a, 4, 'X')
+        o = rect(.2000, .0860, .0120, q(1, 3, 7)); K.ringband(M, [(K.grow(o, .0100), -.0030), (K.grow(o, .0070), .0016), (K.grow(o, .0010), .0020), (o, .0002), (K.grow(o, -.004), -.0010)], 'soft', 0x42413f, name='head-up slot'); plate(K.ccw(K.grow(o, -.003)), .0004, 'gloss', 0x08090b, at(M, 0, 0, -.0008), name='head-up slot')
 
 
-def walnut(p, along=(1, 0, 0), across_=(0, 1, 0), deep=.20):
-    """Open grain on a part: long streaks along one direction, fine pores across the other."""
-    if not S.LEVEL: return p
-    u, v = p.V @ np.array(along, float), p.V @ np.array(across_, float); k = S.pick(1, .55, 1); f = np.sin(k * v * 230 + 2.6 * np.sin(u * 3.3 + v * 16) + .7 * np.sin(u * 12)) + .45 * np.sin(k * v * 610 + 3 * np.sin(u * 2.6) + u * 7); p.C = np.clip(p.C * (1 + deep * f[:, None]), 0, 1); return p
+# ------------------------------------------------------------------------------------------------ the beam
 
-
-LINE = [(-.0014, -.002), (.0014, -.002), (.0016, .0008), (.0008, .0018), (-.0008, .0018), (-.0016, .0008)]
-
-
-def wall():
-    """The upright wall of walnut between two satin lines, its square vents and the grab handle."""
-    X = np.linspace(XI * .985, -XI * .985, 61); line = lambda dy, dz: np.array([(x, crest(x) + dy, nose(x) + dz) for x in X])
-    sec = lambda x: [(crest(x) + WOOD0 + .0010, nose(x) + .050), (crest(x) + WOOD0, nose(x) + .0240, .0015), (crest(x) + WOOD1, nose(x) + .0120, .0015), (crest(x) + WOOD1 - .0010, nose(x) + .040)]
-    s, _, _ = K.across(sec, seg=q(1, 9, 26), arc=q(1, 1, 3), n=q(17, 45, 121)); mid = (WOOD0 + WOOD1) / 2
-    for x in VENTS:
-        w, h = .1000, .0880; M = s.board((x, crest(x) + mid, nose(x) + .018)); K.bore(s, M, rect(w + .004, h + .004, .009)); O = np.asarray(rect(w, h, .008, q(2, 3, 6))); K.boxvent(M, w, h, 4, 7, frame_=('trim', 0x14161a), line=None, blade=0x24272e, r=.008, tip=-.12); K.ringband(M, [(K.grow(O, .0004), .0010), (K.grow(O, .0008), .0040), (K.grow(O, .0020), .0054), (K.grow(O, .0062), .0054), (K.grow(O, .0074), .0040), (K.grow(O, .0074), -.0030)], 'metal', SATIN, name='ventframe')
-        if S.LEVEL: [K.screw(at(M, a * (w / 2 + .0030), b * (h / 2 + .0030), .0010), .0016, 'cap', STEEL) for a in (-1, 1) for b in (-1, 1)] if S.LEVEL == 2 else None
-    if S.LEVEL: M = s.board((-.2480, crest(0) + mid + .004, .69)); K.legend('XR', .0300, at(M, 0, 0, .0002), 0, 0, 0xffb23e, 'gloss', shear=.0, fat=.020, depth=.0022, space=1.05, name='nameplate'); K.legend('ALL TERRAIN', .0062, at(M, 0, -.0230, .0002), 0, 0, 0xc9b294, 'trim', space=1.5, depth=.0004, name='nameplate')
-    walnut(s.part('soft', WALNUT, name='walnut', smooth=40))
-    for dy, dz in ((WOOD0 + .0016, .0225), (WOOD1 - .0028, .0095)): sweep(K.even(line(dy, dz), q(9, 31, 91)), LINE, 'metal', SATIN, up=(0, .12, -1), name='bright line', smooth=40)
-    K.ambient(line(ROLL - .0016, .0100), AMBER, r=.0014); grabhandle()
-
-
-def grabhandle():
-    """A bar wrapped in saddle leather on two forged brackets, each held by two hexagon bolts: for whoever sits beside you."""
-    a, b = HANDLE; y = crest(0) - .1080; z = lambda x: nose(x) - .0420; n = q(5, 15, 41); X = np.linspace(a - .0220, b + .0220, n); P = np.array([(x, y, z(x)) for x in X]); prof = rounded([(-.0105, -.0135), (.0105, -.0135), (.0105, .0135), (-.0105, .0135)], .0080, q(2, 4, 9))
-    sweep(P, prof, 'leather', SADDLE, up=(0, 0, -1), name='grab handle', smooth=60)
-    if S.LEVEL: K.thread(np.array([(x, y - .0122, z(x) - .0030) for x in np.linspace(a - .028, b + .028, q(5, 40, 120))]), (0, -1, -.1), THREAD)
-    for x in (a, b):
-        wall_z = nose(x) + .0170; sg = 1 if x == a else -1; M = board((x, y, z(x)), 0, 0)
-        N = Matrix.Translation((x, y, z(x))) @ Matrix.Rotation(PI / 2, 4, 'Y'); K.ridged(at(N, 0, 0, 0), .0172, -.0230 if sg > 0 else -.0060, .0060 if sg > 0 else .0230, 36, 'metal', SATIN, h=.035, name='grab handle'); lathe([(0, -.0236 if sg > 0 else -.0066), (.0166, -.0236 if sg > 0 else -.0066)], q(10, 24, 48), 'metal', SATIN, N, name='grab handle'); lathe([(.0166, .0066 if sg > 0 else .0236), (0, .0066 if sg > 0 else .0236)], q(10, 24, 48), 'metal', SATIN, N, name='grab handle')
-        dz = wall_z - z(x); box((0, 0, -dz / 2 - .002), (.0200, .0240, dz), 'metal', STEEL, r=.0030 if S.LEVEL else 0, seg=q(1, 2, 3), M=M, name='grab handle')
-        F = at(M, 0, 0, -dz + .0010); plate(rect(.0300, .0780, .0060), .0060, 'metal', SATIN, at(F, 0, 0, -.0030), r=.0012 if S.LEVEL else 0, seg=q(1, 2, 3), name='grab handle')
-        for v in (-.0290, .0290): hexhead(at(F, 0, v, .0030), .0062)
-
-
-def hexhead(M, r, col=STEEL):
-    """A hexagon bolt on its washer."""
-    lathe([(r * 1.35, -.0005), (r * 1.35, .0008), (r * 1.25, .0014), (0, .0014)], q(8, 18, 40), 'metal', 0x4d525b, M, name='bolt'); o = [(r * math.cos(a), r * math.sin(a)) for a in np.arange(6) * TAU / 6 + .3]; plate(o, r * .75, 'metal', col, at(M, 0, 0, .0012), r=r * .10 if S.LEVEL else 0, seg=q(1, 1, 3), name='bolt')
-
-
-def lower():
-    """Saddle leather under the wall: a rounded knee pad and the glovebox with its metal pull."""
-    y = lambda x, d: crest(x) + d; z = nose
-    sec = lambda x: [(y(x, LOW0 + .0010), z(x) + .040), (y(x, LOW0), z(x) + .0040, .006), (y(x, -.2100), z(x) - .0110, .024), (y(x, -.2900), z(x) + .0020, .060), (y(x, -.3850), z(x) + .0620, .040), (y(x, -.4050), z(x) + .260)]
-    s, _, _ = K.across(sec, seg=q(1, 3, 6), arc=q(2, 4, 8), face=(0, .86, -3))
+def upper_roll():
+    """The upper beam: a leather roll from frame to frame that climbs over the driver's display, a double seam along its edge."""
+    X = np.unique(np.round(np.concatenate([np.linspace(-END, END, q(9, 23, 73)), EX + np.linspace(-.33, .33, q(13, 31, 97)) * .999]), 5)); X = X[(X >= -END) & (X <= END)][::-1]; C = np.array([climb(x) for x in X]); t = ROLL1 - ROLL0; r = .0165
+    y = ROLL0 + RISE * C; e = np.gradient(y, X); nx, ny = -e / np.hypot(e, 1), 1 / np.hypot(e, 1); m = q(2, 4, 9); a = np.linspace(0, PI / 2, m + 1); sec = []
+    prof = lambda d: [(0.0, d, 0), (0.0, r + .010, 0)] + [(r - r * math.cos(b), r - r * math.sin(b), 0) for b in a] + ([(t * .5, -.0014, 0)] if S.LEVEL else []) + [(t - r + r * math.sin(b), r - r * math.cos(b), 0) for b in a] + [(t + .0004, (r + d) * .5, 0), (t, d - .006, 0), (t - .010, d, 0)]
+    put = lambda i, v, w: (X[i] + nx[i] * v, y[i] + ny[i] * v - .30 * w * C[i], nose(X[i]) - .085 * C[i] + w)
+    P = np.array([[put(i, v, w) for v, w, _ in prof(.060 + .054 * C[i])] for i in range(len(X))])
+    p = K.towards(grid(P, 'leather', SIENNA, name='roll', smooth=60), (EX, 1.3, -1.0))
     if S.LEVEL:
-        for a, b in ((XI * .985, .180), (-.200, -XI * .985)): P, N = s.trace([(x, y(x, -.2010), z(x) - .02) for x in np.linspace(a, b, 60)], q(10, 40, 130)); K.seam(P + N * .0002, N, rows=2, w=.0050, col=THREAD)
-    v = View((0, 0, 1), (0, 1, 0)); v.u = Vector((-1, 0, 0)); L = rounded([(.235, .9220), (.755, .9270), (.735, .7900), (.245, .7850)], [.010, .010, .022, .020], q(1, 4, 8)); K.lid(s, L, v, 'leather', SADDLE, name='glovebox')
-    M = s.board((-.4950, .9030, .60)); plate(rect(.1100, .0150, .0040), .0060, 'metal', SATIN, at(M, 0, 0, -.0020), r=.0016, seg=q(1, 2, 3), name='latch'); plate(rect(.0940, .0050, .0020), .0004, 'trim', 0x101216, at(M, 0, -.0020, .0040), name='latch') if S.LEVEL else None
-    s.part('leather', SADDLE, name='lower', smooth=60)
+        s = K.even(np.array([put(i, t + .0003, r + .009) for i in range(len(X))]), q(10, 90, 300)); N = np.stack([np.interp(s[:, 0], X[::-1], nx[::-1]), np.interp(s[:, 0], X[::-1], ny[::-1]), np.full(len(s), -.10)], 1); K.seam(s, N, rows=2, w=.0050, col=THREAD)
+    return p
 
+
+def shelf():
+    """The open shelf between the two rolls: a dark back with the name pressed into it, two long ridges, a rubber floor."""
+    sec = lambda x: [(ROLL0 + .012, nose(x) + .030), (ROLL0 + .003, nose(x) + .0850, .006), (SHELF0 + .003, nose(x) + .0720, .010), (SHELF0, nose(x) + .008)]
+    s, _, _ = K.across(sec, xs=np.linspace(-XI * .985, XI * .985, 15), seg=q(1, 2, 5), arc=q(1, 3, 6), face=(0, 1.2, -1)); s.part('soft', 0x55524d, name='shelf', smooth=50)
+    for y0 in (.0180, .0300): line = np.array([(x, SHELF0 + y0, nose(x) + .0726) for x in np.linspace(-.720, -.030, q(5, 15, 41))]); sweep(line, [(-.0028, -.003), (.0028, -.003), (.0020, .0026), (-.0020, .0026)], 'trim', 0x3b3936, up=(0, .1, -1), name='shelf ridge', smooth=30)
+    if S.LEVEL:
+        for i, ch in enumerate('ATLAS'): x = -.2850 - i * .0780; yaw = -math.atan((nose(x + .02) - nose(x - .02)) / .04); K.legend(ch, .0330, board((x, 1.0660, nose(x) + .0782), yaw, .13), 0, 0, 0x7a766f, 'soft', shear=0, fat=.016, depth=.0014, name='pressed name')
+        for x in np.linspace(-.60, -.24, q(0, 4, 10)): box((x, SHELF0 + .0008, nose(x) + .040), (.0280, .0012, .0040), 'soft', 0x32302d, r=0, seg=1, name='shelf mat')
+
+
+def lower_roll():
+    """The lower beam: a fat leather roll, and under it the dark panel with the glovebox and the plate of its button."""
+    sec = lambda x: [(SHELF0 - .0010, nose(x) + .0300), (SHELF0 + .0010, nose(x) - .0040, .020), (.9630, nose(x) - .0210, .034), (.9240, nose(x) - .0040, .020), (.9190, nose(x) + .0300)]
+    s, _, _ = K.across(sec, xs=np.linspace(-END, END, 15), seg=q(1, 2, 5), arc=q(3, 5, 9), face=(0, 1.2, -1)); s.part('leather', SIENNA, name='lower roll', smooth=65)
+    if S.LEVEL: P, N = s.trace([(x, SHELF0, nose(x) + .012) for x in np.linspace(END - .004, -END + .004, 60)], q(10, 50, 160)); K.seam(P + N * .0002, N, rows=1, w=.0048, col=THREAD)
+    sec = lambda x: [(.9260, nose(x) + .0300), (.9200, nose(x) + .0060, .006), (.8100, nose(x) + .0260, .040), (.7300, nose(x) + .1000, .040), (.7050, nose(x) + .2600)]
+    s, _, _ = K.across(sec, seg=q(1, 3, 6), arc=q(1, 3, 8), face=(0, .86, -3)); v = View((0, 0, 1), (0, 1, 0)); v.u = Vector((-1, 0, 0)); L = rounded([(.235, .9100), (.700, .9100), (.700, .7800), (.300, .7800), (.235, .8300)], [.010, .010, .022, .030, .020], q(1, 4, 8)); K.lid(s, L, v, 'soft', EBONY, name='glovebox')
+    M = s.board((-.4650, .8780, .60)); o = rounded([(-.0620, -.0240), (.0420, -.0240), (.0620, .0200), (-.0420, .0200)], .006, q(1, 3, 6)); plate(o, .0060, 'trim', 0x5a5752, at(M, 0, 0, -.0025), r=.0016 if S.LEVEL else 0, seg=q(1, 2, 3), name='glovebox latch'); lathe([(.0120, .0030), (.0118, .0050), (.0100, .0056), (.0094, .0044), (0, .0040)], q(8, 18, 40), 'metal', SATIN, M, name='glovebox latch')
+    s.part('soft', EBONY, name='lower', smooth=60)
+
+
+def beamend(sg):
+    """Where the beam ends at a door: a closed frame with a grab opening, held by four bolts anyone can see."""
+    M = board((sg * .7640, .9850, .6040), sg * .32, 0); f = lambda pts: K.ccw([(-sg * o, y) for o, y in pts])
+    out = f(rounded([(-.0520, .1580), (.0280, .1520), (.0420, .1250), (.0420, -.1250), (.0200, -.2150), (-.0300, -.2150), (-.0480, -.1500), (-.0540, -.0860), (-.0300, -.0500), (-.0300, .0850), (-.0560, .1120)], [.010, .018, .014, .03, .014, .014, .03, .012, .022, .022, .012], q(1, 4, 8))); slot_ = f(rounded([(-.0080, .0800), (.0220, .0800), (.0250, .0660), (.0250, -.0360), (.0160, -.0520), (-.0100, -.0520), (-.0100, .0600)], [.009, .010, .010, .010, .009, .009, .012], q(1, 4, 8)))
+    plate(out, .0560, 'trim', BEAM, at(M, 0, 0, -.0300), r=.0060 if S.LEVEL else 0, seg=q(1, 3, 6), holes=[slot_[::-1]], name='beam end')
+    plate(K.ccw(K.grow(slot_, .004)), .0020, 'trim', 0x17181b, at(M, 0, 0, -.0290), name='beam end'); F = at(M, 0, 0, .0262)
+    for o, y in ((-.0330, .1310), (.0300, .1080), (-.0330, -.0950), (.0040, -.1900)): torx(at(F, -sg * o, y), .0076)
+
+
+# ------------------------------------------------------------------------------------------------ glass
 
 def instruments():
-    """Two dials in one hood: navy leather outside, satin cans with a knurled edge inside, digits between them."""
-    o = rounded([(-.1720, -.0680), (.1720, -.0680), (.1700, .0480), (.1400, .0680), (-.1400, .0680), (-.1700, .0480)], [.012, .012, .02, .02, .02, .02], q(1, 4, 8)); R = .44 * DH; c = [(sg * .25 * DW, -.02 * DH) for sg in (-1, 1)]; slot_ = rect(.0350, DH * .60, .0050, q(1, 3, 6), y=-.02 * DH)
-    K.mask(D, o, [disc(R + .0032, q(20, 52, 120), *p) for p in c] + [slot_], t=.0080, slot='trim', col=0x1a1d25, r=.0010, name='mask')
-    for p in c:
-        K.can(at(D, *p), R, .0125, ('metal', SATIN), .0046)
-        if S.LEVEL: K.ridged(at(D, *p), R + .0066, .0078, .0112, q(0, 72, 150), 'metal', STEEL, h=.014, bev=.0003, name='gauge')
-    K.ringband(at(D, 0, 0, .0080), [(K.grow(slot_, .0026), -.0002), (K.grow(slot_, .0024), .0012), (K.grow(slot_, .0010), .0014), (slot_, .0004), (slot_, -.0070)], 'metal', STEEL, name='bezel')
-    if S.LEVEL: K.telltales(at(D, 0, .0520, .0084), ['blinkl', 'high', 'lamp', 'blinkl'], .0135, .0070, lit={'lamp': 0x58e08a})
-    K.hood(D, K.twin(.3640, .1560, .0100, -.0800), thick=.0170, front=.0600, back=.150, slope=.38, slot='leather', col=NAVY, r=.0065, stitch=THREAD, drop=.20); K.column(PLASTIC, ('light', 'wiper'), style='modern')
+    """The driver's display: one wide pane in a black surround with cut lower corners, under the hump of the beam."""
+    o = rounded([(-.1500, .0820), (-.2100, .0060), (-.2100, -.0320), (-.1680, -.0700), (.1680, -.0700), (.2100, -.0320), (.2100, .0060), (.1500, .0820)], [.01, .02, .012, .012, .012, .012, .02, .01], q(1, 3, 7)); o = K.ccw(o); h = rect(DW, DH, .0030, q(1, 2, 5))
+    K.mask(D, o, [h], t=.0060, slot='gloss', col=PIANO, r=.0010, name='mask'); K.ringband(D, [(o, .0050), (K.grow(o, .0040), .0040), (K.grow(o, .0050), -.0040), (K.grow(np.asarray(o) * .98, .0), -.0700)], 'trim', PLASTIC, name='display case', to=(0, -2, .5)); plate(K.ccw(K.grow(h, .001)), .0004, 'gloss', 0x030304, at(D, 0, 0, -.0018), name='mask')
+    X = np.linspace(EX + .320, EX - .320, q(9, 19, 45)); wall = lambda x, v: (x, 1.0 + (ROLL0 + RISE * climb(x) + .0300 - 1.0) * v, nose(x) + .083 - .061 * climb(x)); T_ = K.towards(grid(np.array([[wall(x, v) for v in (0, .5, 1)] for x in X]), 'soft', PLASTIC, name='display wall'), (EX, 1.2, -1))
+    K.column(PLASTIC, ('light', 'wiper'), style='modern')
 
 
-def lever(M, up, sign_):
-    """A thick metal rocker to be found with gloves on: a black well, a satin tongue that stands up or down, three grooves on its end."""
-    plate(rect(.0320, .0380, .0050, q(1, 3, 6)), .0014, 'gloss', 0x08090b, M, r=.0004 if S.LEVEL else 0, seg=1, name='toggle'); L = K.tipped(at(M, 0, 0, .0030), -.36 if up else .36); s_ = 1 if up else -1
-    plate(rounded([(-.0118, -.0170), (.0118, -.0170), (.0130, .0170), (-.0130, .0170)] if up else [(-.0130, -.0170), (.0130, -.0170), (.0118, .0170), (-.0118, .0170)], .0036, q(1, 3, 6)), .0078, 'metal', SATIN, L, r=.0018 if S.LEVEL else 0, seg=q(1, 2, 4), name='toggle')
-    if S.LEVEL: [box((0, s_ * (.0086 + .0028 * j), .0079), (.0180, .0010, .0006), 'trim', 0x2a2d34, r=0, M=L, name='toggle') for j in range(3)]; K.icon(sign_, .0092, at(L, 0, -s_ * .0060, .0081), 0, 0, 0x14161b, 'trim')
+def middle_screen():
+    """The wide screen that floats before the shelf, on a foot nobody sees."""
+    o = rect(SW + .0140, SH + .0150, .0065, q(1, 4, 8)); plate(K.ccw(o), .0110, 'gloss', PIANO, at(SC, 0, 0, -.0075), r=.0012 if S.LEVEL else 0, seg=q(1, 2, 4), name='screen'); K.ringband(SC, [(o, -.0085), (K.grow(o, .0014), -.0080), (K.grow(o, .0014), .0008), (K.grow(o, .0004), .0016)], 'metal', STEEL, name='screen', to=(0, 1.2, .5))
+    box((0, -.010, -.0220), (.200, .090, .0300), 'trim', 0x15161a, r=.004 if S.LEVEL else 0, seg=q(1, 1, 3), M=SC, name='screen foot'); box((0, .9300, .7050), (.300, .150, .070), 'soft', PLASTIC, r=0, seg=1, name='screen foot')
 
 
-def tower():
-    """The tower in the middle: leather cheeks, a face of dark satin plate, the wide screen in its bolted frame, gauges, knobs and toggles."""
-    s = K.stack(C, CW, CW - .020, CH, .15, r=.012, slot='leather', col=NAVY, name='tower'); s.part('leather', NAVY, name='tower', smooth=50)
-    face_ = rounded([(-.1500, -.1560), (.1500, -.1560), (.1540, .1580), (-.1540, .1580)], [.010, .010, .010, .010], q(1, 4, 8)); plate(face_, .0040, 'trim', 0x1b1e26, at(C, 0, 0, -.0010), r=.0014, seg=q(1, 2, 3), name='tower face')
-    # the screen
-    o = rect(SW + .0240, SH + .0200, .0100, q(2, 4, 8)); h = rect(SW, SH, .0014, q(1, 2, 4)); K.ringband(SC, [(o, -.0060), (o, .0020), (K.grow(o, -.0014), .0036), (K.grow(o, -.0040), .0036), (K.grow(o, -.0052), .0024)], 'metal', SATIN, name='screen'); plate(K.ccw(K.grow(o, -.0050)), .0026, 'gloss', PIANO, SC, r=.0004, holes=[K.ccw(h)[::-1]], name='screen'); plate(K.ccw(K.grow(h, .001)), .0004, 'gloss', 0x050608, at(SC, 0, 0, -.0022), name='screen')
-    # two knurled knobs, three gauges
-    for sg in (-1, 1):
-        k = at(C, sg * .1130, GV, .0030); lathe([(.0310, -.001), (.0310, .0022), (.0296, .0036), (.0268, .0036), (.0256, .0010)], q(16, 34, 72), 'metal', STEEL, k, name='knob'); K.knob(k, .0225, .0240, 'alu', col=SATIN, collar=None, mark=AMBER, turn=sg * .5, cap=('gloss', 0x101116))
-        if S.LEVEL: [K.bar(K.turned(at(k, math.sin(a) * .0345, math.cos(a) * .0345, .0004), -a), 0, 0, .0010, .0036 if abs(a) < 2 else .0052, 0xffffff if (sg > 0) == (a > 0) else AMBER) for a in np.linspace(-2.2, 2.2, 9)]
-    for x, g in zip(GX, ROUND): M = at(C, x, GV, 0); lathe([(GR + .0032, -.001), (GR + .0032, .0052), (GR + .0018, .0070), (GR + .0002, .0062), (GR, .0024)], q(16, 34, 72), 'metal', SATIN, M, name='gauge'); lathe([(GR + .0004, .0016), (0, .0016)], q(14, 30, 60), 'gloss', 0x07080a, M, name='gauge')
-    # toggles behind hoops, hazard in the middle
-    T = at(C, 0, -.1080, .0030); plate(rect(.2760, .0460, .0070, q(1, 3, 6)), .0030, 'metal', 0x4b5059, at(T, 0, 0, -.0015), r=.0008, seg=q(1, 1, 3), name='switch plate')
-    for i, k in enumerate(('lamp', 'fog', None, 'wing', 'esc')):
-        x = (i - 2) * .0540
-        if k: lever(at(T, x, 0, .0015), i in (0, 3), k)
-        else: K.keys(at(T, x, 0, .0015), ['hazard'], .0360, .0280, high=.0050, col=0x7d1016, lamps=None, size=.0140)
-    for x in (-.0810, -.0270, .0270, .0810): tube(on(T, spline([(x, -.0195, 0), (x, -.0190, .0130), (x, -.0100, .0205), (x, .0100, .0205), (x, .0190, .0130), (x, .0195, 0)], q(2, 3, 7))), .0022, 'metal', SATIN, n=q(4, 7, 14), name='toggle')
-    if S.LEVEL: [K.screw(at(T, a * .1320, b * .0170, .0015), .0028, 'torx', 0x2c2f36) for a in (-1, 1) for b in (-1, 1)]
+def field(M, pts, col=0x0c0d0f, w=.0009): return K.ribbon([pts], w, M, col, 'trim', name='key line')
+
+
+def lower_panel():
+    """The panel under the screen: START and the volume knob in its upper corners, an inlaid field with the lever's dish, two knobs that are displays, and small keys."""
+    n = q(1, 4, 8); o = rounded([(-.1740, .0580), (.1740, .0580), (.1740, -.0080), (.1430, -.0580), (-.1430, -.0580), (-.1740, -.0080)], [.010, .010, .016, .016, .016, .016], n); o = K.ccw(o); K.mask(CL, o, [], t=.0060, slot='trim', col=0x57544f, r=.0022, name='climate')
+    K.ringband(CL, [(o, .0030), (K.grow(o, .0010), -.0010), (K.grow(o, -.0020), -.0350), (K.grow(np.asarray(o) * .96, -.004), -.1100)], 'trim', BEAM, name='climate', to=(0, -2.0, .5))
+    F = at(CL, 0, 0, .0060); f = rounded([(-.1310, .0400), (.1200, .0400), (.1310, .0290), (.1310, -.0350), (.1200, -.0460), (-.1200, -.0460), (-.1310, -.0350)], [.004, .010, .010, .010, .010, .010, .010], n); f = K.ccw(f)
+    plate(f, .0014, 'trim', 0x3f3d39, at(F, 0, 0, -.0004), r=.0005 if S.LEVEL else 0, seg=q(1, 1, 3), name='climate field'); K.ribbon([np.concatenate([K.grow(f, .0006), K.grow(f, .0006)[:1]])], .0013, at(F, 0, 0, .0003), 0x0a0b0d, 'trim', name='key line'); A = at(F, 0, 0, .0012)
+    if S.LEVEL:
+        for p in ([(-.0480, .0400), (-.0480, -.0460)], [(-.0480, .0230), (.1310, .0230)], [(-.0480, -.0270), (.1310, -.0270)], [(-.0480, -.0020), (-.0200, -.0020)], [(.0000, .0400), (.0000, .0230)], [(.0000, -.0270), (.0000, -.0460)], [(.0880, .0400), (.0880, .0230)], [(.0880, -.0270), (.0880, -.0460)]): K.ribbon([p], .0009, A, 0x0a0b0d, 'trim', name='key line')
+        ic = lambda k, x, y, s=.0085, c=WHITE: K.icon(k, s, A, x, y, c)
+        for k, x, y, c in (('esc', -.0360, .0315, WHITE), ('defrost', .0230, .0315, WHITE), ('fan', .0450, .0315, WHITE), ('rear', .0670, .0315, WHITE), ('face', .1080, .0315, WHITE), ('heat', .0535, .0090, WHITE), ('snow', .0535, -.0120, WHITE), ('esc', -.0360, -.0365, WHITE), ('launch', -.0140, -.0365, WHITE), ('recirc', .1090, -.0365, AMBER)): ic(k, x, y, .0085, c)
+        for s_, x, c in (('AUTO', .0170, WHITE), ('A/C', .0440, AMBER), ('AUTO', .0710, WHITE)): K.legend(s_, .0052, A, x, -.0365, c)
+        K.legend('OFF', .0036, A, -.0140, .0315, WHITE); [K.ribbon([[(-.0400, .0080 * sg + .0020), (-.0360, .0080 * sg + .0020 + .0036 * sg), (-.0320, .0080 * sg + .0020), (-.0400, .0080 * sg + .0020)]], .0007, A, WHITE if sg > 0 else AMBER, name='legend') for sg in (1, -1)]
+    # the two knobs: a dark bright ring round a display that does not turn
+    for x in KNOBS:
+        k = at(F, x, KY, 0); r = KR; m = q(14, 28, 84); lathe([(r * 1.10, .0008), (r * 1.10, .0016), (r * 1.02, .0018)], m, 'trim', 0x0c0d0f, k, name='knob'); lathe([(r * .985, .0010), (r, .0030), (r, .0095), (r * .985, .0110)], m, 'trim', 0x1a1b1f, k, name='knob'); lathe([(r * .985, .0108), (r * 1.0, .0122), (r * .965, .0140), (r * .88, .0142), (r * .845, .0128)], m, 'metal', 0x9298a2, k, name='knob'); lathe([(r * .85, .0126), (0, .0126)], m, 'gloss', 0x030304, k, name='knob')
+    # corners: START on the left, volume on the right
+    k = at(F, -.1510, .0370); m = q(12, 24, 64); lathe([(.0150, -.0010), (.0150, .0012), (.0138, .0020), (.0128, .0012)], m, 'metal', STEEL, k, name='start button'); lathe([(.0128, .0010), (.0122, .0022), (0, .0024)], m, 'gloss', 0x101114, k, name='start button'); [K.legend(w, .0046 if w != 'ENGINE' else .0032, at(k, 0, 0, .0025), 0, y, WHITE) for w, y in (('START', .0052), ('ENGINE', 0), ('STOP', -.0052))] if S.LEVEL else None
+    k = at(F, .1510, .0370); lathe([(.0155, -.0010), (.0155, .0008), (.0140, .0010)], m, 'trim', 0x0c0d0f, k, name='volume knob'); K.ridged(k, .0132, .0008, .0130, q(12, 28, 44), 'trim', 0x24262b, h=.05, name='volume knob'); lathe([(.0131, .0128), (.0120, .0142), (.0100, .0144), (0, .0138)], m, 'metal', STEEL, k, name='volume knob'); K.icon('power', .0070, at(k, 0, 0, .0142), 0, 0, WHITE) if S.LEVEL else None
+    # the dish the lever stands in
+    k = at(F, -.0910, -.0030); lathe([(.0360, .0012), (.0350, .0024), (.0330, .0022), (.0310, -.0010), (.0250, -.0040), (0, -.0040)], q(14, 30, 72), 'trim', 0x17181b, k, name='lever dish'); lathe([(.0240, -.0040), (.0225, .0030), (.0160, .0100), (.0110, .0130)], q(10, 22, 48), 'trim', 0x26282d, k, name='lever dish')
+
+
+def lever():
+    """The stubby lever: leather sides, a face of black glass with P on top; the letters are live."""
+    from kit.trim import squircle, bodied
+    X, Y = squircle(q(10, 18, 56), .58); st = np.array([(-.0600, .0130, .0130, .004), (-.0520, .0180, .0165, .002), (-.0300, .0215, .0195, 0), (.0100, .0250, .0225, 0), (.0380, .0262, .0228, -.001), (.0520, .0250, .0205, -.003), (.0585, .0205, .0155, -.004), (.0610, .0110, .0080, -.005), (.0612, .0004, .0004, -.005)]); st = spline(st, q(1, 2, 6))
+    bodied(grid(np.array([on(G, [(x * a, y, z * b + d) for x, z in zip(X, Y)]) for y, a, b, d in st]), 'leather', SIENNA, wrap=True, name='gear lever', smooth=70)); a = np.array(at(CL, -.0910, -.0030, .0060).translation); b = on(G, [(0, -.0520, .002)])[0]; tube([a, (a + b) / 2 + (0, -.004, -.004), b], .0098, 'trim', 0x1a1b1f, n=q(6, 12, 24), name='gear lever')
+    o = K.ccw(rounded([(-.0170, -.0430), (.0170, -.0430), (.0200, .0400), (-.0200, .0400)], [.007, .007, .009, .009], q(1, 4, 8))); plate(o, .0026, 'gloss', 0x060608, at(GL, 0, 0, -.0020), r=.0006 if S.LEVEL else 0, seg=q(1, 1, 3), name='lever glass'); K.ringband(GL, [(K.grow(o, .0016), -.0024), (K.grow(o, .0014), .0004), (K.grow(o, .0002), .0006), (o, 0)], 'metal', SATIN, name='lever glass')
+    B = at(GL, 0, .0280, .0006); plate(rect(.0240, .0110, .0030, q(1, 2, 5)), .0018, 'metal', 0xb4b9c2, B, r=.0004 if S.LEVEL else 0, seg=1, name='lever glass'); K.legend('P', .0070, at(B, 0, 0, .0019), 0, 0, 0x15161a, 'trim') if S.LEVEL else None
 
 
 def cabin():
     """Everything in front of you that stays still."""
-    roll(); wall(); lower(); instruments(); tower(); K.facing([GAME['dials']] + GAME['screens'])
+    deck(); ventblock(-.1720, .1260, lambda x: .7140, (-.0950, .0490), .1060, .0350, key=-.0230); [ventblock(*sorted((sg * .6560, sg * .7860)), lambda x: nose(x) + .0440, (sg * .7180,), .0980, .0350) for sg in (1, -1)]; binnacle()
+    upper_roll(); shelf(); lower_roll(); [beamend(sg) for sg in (1, -1)]; instruments(); middle_screen(); lower_panel(); lever(); K.facing([GAME['dials']] + GAME['screens'])
 
 
 # ------------------------------------------------------------------------------------------------ steering wheel
 
+SIGN = (0, -.1080, .0040)                                             # middle of the button for the sport setting, on the wheel (js/dials/atlas.js draws its light)
+
+
+def pod(sg):
+    """The switches on a side spoke: a dark pane with a roller next to the pad."""
+    o = K.ccw([(sg * x, y) for x, y in rounded([(.0800, .0230), (.1330, .0200), (.1350, -.0200), (.1310, -.0270), (.0810, -.0290)], [.005, .006, .006, .006, .006], q(1, 3, 6))]); M = Matrix.Translation((0, 0, .0052)); plate(o, .0030, 'gloss', 0x17181c, M, r=.0010 if S.LEVEL else 0, seg=q(1, 2, 3), name='pod'); F = at(M, 0, 0, .0030)
+    r = at(F, sg * .0930, -.0020, -.0008) @ Matrix.Rotation(PI / 2, 4, 'Y'); K.ridged(r, .0070, -.0060, .0060, q(8, 16, 26), 'metal', SATIN, h=.06, name='pod')
+    if S.LEVEL:
+        for k, x, y in ((('phone', .1100, .0130), ('star', .1240, .0130), ('voice', .1240, -.0190), ('prev', .1050, -.0190)) if sg < 0 else (('cruise', .1240, .0130), ('side', .1080, .0130), ('heat', .1240, -.0190), ('low', .1080, -.0190))): K.icon(k, .0078, at(F, 0, 0, .0002), sg * x, y, WHITE)
+        K.bar(at(F, 0, 0, .0002), sg * .1160, -.0030, .0070, .0009, WHITE); K.bar(at(F, 0, 0, .0002), sg * .1160, -.0030, .0009, .0070, WHITE) if sg > 0 else None
+
+
 def wheel():
-    """A squared wheel with four spokes in satin metal: walnut above and below, pricked navy leather where the hands lie, the two peaks on the hub."""
-    RIM.cover([(0, 46, 'wood', 0x5c3c26), (46, 134, 'punched', NAVY), (134, 180, 'wood', 0x5c3c26)], stitch=THREAD, style='straight')
-    K.arm([(.0420, .0240, -.0130, .0135), (.0900, .0210, -.0040, .0115), (.1380, .0150, .0010, .0115), (.1800, .0100, .0000, .0140)], 'metal', 0x9aa0aa, shine=0xd6d9df)
-    K.arm([(.0340, -.0360, -.0110, .0105), (.0520, -.0820, -.0030, .0090), (.0740, -.1300, .0010, .0090), (.0880, -.1640, .0000, .0115)], 'metal', 0x9aa0aa, shine=0xd6d9df)
-    for sg in (-1, 1): K.thumbs(Matrix.Translation((0, 0, .0020)), rounded([(.0700, .0400), (.1240, .0330), (.1360, .0100), (.1240, -.0060), (.0700, -.0080)], [.004, .006, .006, .006, .004], q(1, 3, 6)), sg, 'cruise' if sg > 0 else 'audio', col=0x15171d)
-    o = K.mirrored([(0, .0440), (.0600, .0440), (.0700, .0200), (.0640, -.0280), (.0440, -.0520), (0, -.0540)]); o = rounded(K.ccw(o), [.016 if abs(x) > 1e-6 else .02 for x, y in K.ccw(o)], q(2, 5, 10)); F = K.hubpad(o, .0210, 0, .0095, .0045, NAVY, stitch=THREAD)
-    n = q(16, 34, 72); lathe([(.0245, -.0040), (.0245, .0008), (.0232, .0018), (.0216, .0012)], n, 'metal', SATIN, F, name='badge'); lathe([(.0220, .0010), (0, .0010)], n, 'gloss', 0x0c0d10, F, name='badge'); sign(at(F, 0, .0010, .0008), .0330, 0xc9ced6, h=.0014)
-    lathe([(.044, -.046), (.050, -.040), (.052, -.022), (.040, -.018)], q(16, 32, 72), 'trim', 0x15181c, name='boss')
+    """A round wheel: sienna where the hands lie, ebony above and below, an almost square pad, two spokes with windows, the round-signed button under them."""
+    RIM.cover([(0, 64, 'leather', EBONY), (64, 119, 'leather', SIENNA), (119, 180, 'leather', EBONY)], stitch=THREAD, style='cross'); n = q(1, 4, 8)
+    for sg in (-1, 1):
+        f = lambda pts, r: K.ccw([(sg * x, y) for x, y in rounded(pts, r, n)]); t = .0034 if S.LEVEL else 0
+        plate(f([(.0560, .0340), (.1050, .0310), (.1500, .0330), (.1840, .0350), (.1840, -.0430), (.1480, -.0400), (.0600, -.0420)], [.003, .02, .02, .003, .003, .02, .003]), .0170, 'trim', BEAM, Matrix.Translation((0, 0, -.0110)), r=t, seg=q(1, 2, 4), name='spoke'); pod(sg)
+        hole = f([(.0560, -.0830), (.0800, -.0640), (.1180, -.1250), (.0880, -.1480)], [.004, .004, .007, .007]); plate(f([(.0300, -.0700), (.0780, -.0350), (.0960, -.0560), (.1430, -.1240), (.1240, -.1480), (.0860, -.1720), (.0620, -.1420)], [.004, .004, .02, .008, .02, .008, .03]), .0150, 'trim', BEAM, Matrix.Translation((0, 0, -.0110)), r=t, seg=q(1, 2, 4), holes=[hole[::-1]], name='spoke')
+    o = K.ccw(rounded([(-.0640, .0480), (.0640, .0480), (.0750, .0360), (.0720, -.0320), (.0500, -.0820), (-.0500, -.0820), (-.0720, -.0320), (-.0750, .0360)], [.012, .012, .012, .05, .026, .026, .05, .012], q(2, 5, 10))); F = K.hubpad(o, .0190, 0, .0080, .0050, SIENNA, stitch=THREAD, inset=.0100)
+    P = at(F, 0, .0170, -.0022); s = rect(.0860, .0110, .0030, q(1, 3, 6)); plate(K.ccw(s), .0020, 'gloss', 0x08090b, P, r=.0004 if S.LEVEL else 0, seg=1, name='badge'); K.legend('A T L A S', .0088, at(P, 0, 0, .0020), 0, 0, 0xc3c8d0, 'metal', shear=0, fat=.02, depth=.0006, space=1.10, name='badge')
+    K.legend('AIRBAG', .0046, at(F, 0, -.0560, -.0006), 0, 0, 0x5a3425, 'soft', space=1.1) if S.LEVEL else None
+    lathe([(.044, -.046), (.050, -.040), (.052, -.022), (.040, -.016)], q(14, 28, 72), 'trim', 0x15181c, name='boss')
+    # the button for the sport setting, on a black tongue below the pad
+    M = Matrix.Translation(SIGN); o = K.ccw(rounded([(-.0340, .0200), (.0340, .0200), (.0300, -.0120), (.0220, -.0180), (-.0220, -.0180), (-.0300, -.0120)], [.003, .003, .006, .005, .005, .006], n)); plate(o, .0120, 'gloss', 0x08090b, at(M, 0, 0, -.0120), r=.0020 if S.LEVEL else 0, seg=q(1, 2, 4), name='mode button'); K.ringband(M, [(K.grow(o, .0014), -.0100), (K.grow(o, .0014), -.0040), (K.grow(o, .0002), -.0026)], 'metal', STEEL, name='mode button')
 
 
-def paddle(sg): K.paddle(sg, h=.084, col=0x868c96, inlay=None)
+def paddle(sg): K.paddle(sg, h=.072, slot='gloss', col=0x1b1a19, inlay=None, down_ink=0xdfe3ea)

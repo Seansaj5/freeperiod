@@ -76,7 +76,7 @@ test('public news, ticker and chat navigation skip archived games', async () => 
 });
 
 test('the opt-in Games sheet lists the latest release only and avoids obsolete rankings', () => {
-  assert.deepEqual(W.latestUpdates.map(item => item.id), ['cc-fort-lauderdale', 'cc-streets-alive', 'cc-horizon', 'cc-all-cars']);
+  assert.deepEqual(W.latestUpdates.map(item => item.id), ['cc-interiors', 'cc-fort-lauderdale', 'cc-streets-alive', 'cc-horizon', 'cc-all-cars']);
   const cars = W.WHATS_NEW.find(item => item.id === 'cc-vorsa');
   assert.equal(cars.href, 'play.html?g=close-call');
   assert.match(cars.text, /RS3, RS5, RS7 and the R8/);

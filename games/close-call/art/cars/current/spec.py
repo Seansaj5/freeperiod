@@ -23,3 +23,8 @@ XIN, BELT = 0.752, 0.928                            # inner face of the door, an
 HEADER = (0.25, 1.423)                          # front edge of the cabin's roof (z, y)
 WHEEL, RAKE = (0.379, 0.918, 0.343), .30     # steering wheel: hub and lean
 THIN = .54                                           # the smallest version keeps this share of the body's skin: at the usual 9,000 triangles a hole opened between the rear door and the wheel arch
+
+
+# ---- only the cabin (dash.py and trim.py): black over limestone beige, and where the console meets the dashboard's arms
+COAL, SOOT, BEIGE, SEWN, SAND, SATIN = 0x514f4d, 0x413f3e, 0xaea08e, 0x918d86, 0x98886f, 0x97938c      # black leather, black plastic, beige leather, the thread in each, and satin metal
+DECK, SEAM, WAIST, WELL = .545, .035, .130, .088                                       # height of the console, where its lid begins (z), half width outside and inside the beige flanks

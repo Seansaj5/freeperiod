@@ -14,12 +14,24 @@ import r8_spec as S
 
 EX = S.EYE[0]
 q = S.pick
-SKIN, HIDE, SOFT, DEEP, KEY = 0x2c2d33, 0x292a30, 0x24252b, 0x101115, 0x1b1c21   # dash top, leather, plastics, shadow, buttons
+SKIN, HIDE, SOFT, DEEP, KEY, INNER = 0x383838, 0x343434, 0x323233, 0x171718, 0x252528, 0x303031   # dash top, leather, plastics, shadow, buttons, the cushion in the wheel
 ALU, SATIN, DARK, RED, WHITE, DIM, CARB = 0xc9cdd4, 0x9ea4ad, 0x5a5e68, S.RED, 0xe9ecf1, 0x6d727c, 0xffffff
 AMB = 0xd8242e
 
 
+WARM = {'leather': (1.08, 1.08, .99), 'soft': (1.02, 1.07, 1.03), None: (1.05, 1.08, .98)}
+
+
 # ------------------------------------------------------------------------------------------------ small tools
+
+
+def tone(parts, warm=WARM):
+    """The daylight in the game is bluish from above and a little pink from behind: near-black surfaces are tinted against it, so that
+    leather, plastic and carbon come out as a neutral charcoal. Colours that are meant (thread, red, metal, lamps) stay."""
+    for p in parts:
+        if p.slot in ('soft', 'leather', 'trim', 'gloss', 'carbon'):
+            m = np.ptp(p.C, axis=1) < .10 * np.maximum(p.C.max(1), .02) + .012; c = p.C * np.array(warm.get(p.slot, warm[None])); c /= np.maximum(1, c.max(1))[:, None]; p.C = np.where(m[:, None], c, p.C)
+    return parts
 
 def board(p, yaw, rake): return Matrix.Translation(p) @ Matrix.Rotation(PI + yaw, 4, 'Y') @ Matrix.Rotation(-rake, 4, 'X')
 
@@ -349,7 +361,7 @@ def deck():
     p = Vector((0, float(ytop(0, 1.133)) - .0004, 1.133)); lathe([(.0175, -.003), (.0168, .001), (.0135, .006), (.008, .0085), (0, .0092)], q(10, 20, 40), 'gloss', S.PIANO, place(p[:], rx=-PI / 2), name='sensor'); lathe([(.0205, -.002), (.0200, .0012), (.0175, .0016)], q(10, 20, 40), 'trim', 0x1c1d22, place(p[:], rx=-PI / 2), name='sensor')
     if S.LEVEL == 2:
         p = s.near((.585, .85, 1.176)); F = frame(p + s.normal(p) * .0004, (-1, 0, 0), (0, .15, 1)); plate(rect(.062, .0085, .001), .0006, 'metal', 0x3a3c43, F, r=.0002, name='number'); legend('VRS R8V10 42 000815', .0050, at(F, 0, 0, .0007), 0, 0, 0xd8dbe0, 'trim', res=1, name='number')
-    s.part('soft', SKIN, name='deck'); return s
+    s.part('leather', SKIN, name='deck'); return s
 
 
 INK_ = 0x08090b
@@ -413,7 +425,7 @@ def pad():
     if S.LEVEL:  # raised letters that follow the leather
         F = frame(c, Vector((-1, 0, 0)) + no * no.x, no.cross(Vector((-1, 0, 0)))); p = legend('AIRBAG', .0125, F, 0, 0, 0x3a3c44, 'soft', space=1.25, fat=.006, depth=.0004, res=q(1, 2, 3), name='airbag'); inv = np.array(F.inverted())
         for i, v in enumerate(p.V): b = Vector(s.near(v)); p.V[i] = b + Vector(s.normal(b)) * (.0003 + float((inv @ np.array([*v, 1]))[2]))
-    s.part('soft', SKIN, name='pad')
+    s.part('leather', SKIN, name='pad')
     return s, E, ye, front, yf, spot
 
 
@@ -430,9 +442,10 @@ def carbonband():
 
 # ------------------------------------------------------------------------------------------------ the instrument
 
-H = board(S.DIALS, 0, S.DIALS_RAKE)
+DIALS_AT, DIALS_SIZE = (EX, .904, .527), (.296, .112)      # the picture itself (js/dials/r8.js: place); a little higher than in r8_spec, so that the hub hides less of it
+H = board(DIALS_AT, 0, S.DIALS_RAKE)
 GLASS = [(0, .0815), (.098, .0800), (.150, .0600), (.178, .0180), (.2005, -.0440), (.1975, -.0680), (.180, -.0735), (.104, -.0735), (.084, -.0672), (0, -.0668)]
-WINDOW = [(0, .0620), (.112, .0620), (.143, .0600), (.1515, .0470), (.1525, -.0500), (.146, -.0612), (.100, -.0620), (0, -.0620)]
+WINDOW = [(0, .0560), (.118, .0560), (.1400, .0535), (.1470, .0420), (.1480, -.0440), (.1435, -.0550), (.110, -.0560), (0, -.0560)]
 
 
 def around(half, r, g, n): return grow(even(rounded(mirrored(half), r, 6), n, True), g)
@@ -463,12 +476,7 @@ def instrument():
     # side gauges: temperature on the left, fuel on the right, each in a glass inlay turned to the driver
     for sx in (-1, 1):
         B = H @ Matrix.Translation((sx * .1690, -.0165, .0072)) @ Matrix.Rotation(-sx * .20, 4, 'Y'); o = [(-.0100, .030), (.0035, .030), (.0170, -.028), (.0085, -.0345), (-.0105, -.0345)]; o = [(sx * u, v) for u, v in o]; o = o if sx < 0 else o[::-1]
-        plate(rounded(o, .0035, q(1, 3, 5)), .0022, 'gloss', 0x08090c, B, r=.0005, name='sidegauge'); F = at(B, 0, 0, .0024); lean = lambda v: sx * (.0030 - v * .105)
-        for i in range(q(5, 9, 13)):
-            u = i / q(4, 8, 12); v = -.0285 + .0525 * u; on_ = u < (.52 if sx < 0 else .78); hot = u > .88 if sx < 0 else u < .13; x = lean(v) + sx * .0008
-            flat([(x - .0011, v - .0014), (x + .0011, v - .0014), (x + .0011 - sx * .0002, v + .0014), (x - .0011 - sx * .0002, v + .0014)], [(0, 1, 2, 3)], 'glow', (RED if hot else WHITE) if on_ or hot else 0x2a2d34, F)
-        for v, t in (((.0235, '130'), (-.0025, '90'), (-.0285, '50')) if sx < 0 else ((.0235, '1/1'), (-.0025, '1/2'), (-.0285, 'R'))): legend(t, .0054, F, lean(v) - sx * .0072, v, RED if t in ('130', 'R') else WHITE, res=q(1, 2, 4))
-        icon('temp' if sx < 0 else 'fuel', .0078, F, lean(-.015) - sx * .0072, -.0155, WHITE)
+        plate(rounded(o, .0035, q(1, 3, 5)), .0022, 'gloss', 0x08090c, B, r=.0005, name='sidegauge')      # their scales are live (js/dials/r8.js)
     # the strip of warning lamps under the visor
     T = at(H, 0, .0745, .0125); o = [(-.0880, .0105), (-.0740, -.0075), (-.0660, -.0095), (.0660, -.0095), (.0740, -.0075), (.0880, .0105)]
     plate(rounded(o, .004, q(1, 3, 5)), .0090, 'trim', 0x25262c, at(T, 0, 0, -.004), r=.0022, seg=q(1, 2, 4), name='lampstrip'); plate(rounded([(x * .93, y * .74 + .0005) for x, y in o], .003, q(1, 2, 4)), .0008, 'gloss', 0x0a0b0e, at(T, 0, 0, .0048), name='lampstrip')
@@ -488,7 +496,7 @@ def visor():
         P.append([t0 + (0, h, -b) for b, h in nose] + [visor_at(u, w) for w in ws])
     P = np.array(P); s = Sheet([P], (EX, 1.6, -.2)); s.part('leather', HIDE, name='visor')
     for sx, r in ((-1, P[0]), (1, P[-1])):  # its underside runs in to the hoop
-        c = np.array([[p + np.array(d) * [sx, 1, 1] for d in ((0, 0, 0), (.0022, -.0024, 0), (.0030, -.0070, 0), (.0020, -.0125, 0), (-.0020, -.0160, 0))] + [np.array([EX + sx * (.2040 + (.183 - .2040) * t), p[1] - .0160 + (min(p[1] - .0165, max(.843, .934 - .353 * (p[2] - .539))) - p[1] + .0160) * t ** 1.5, p[2]]) for t in np.linspace(0, 1, q(2, 4, 8))[1:]] for p in r[7:]]); towards(grid(c, 'leather', 0x1d1e23, name='visor'), (EX + sx * 3, .5, .5))
+        c = np.array([[p + np.array(d) * [sx, 1, 1] for d in ((0, 0, 0), (.0022, -.0024, 0), (.0030, -.0070, 0), (.0020, -.0125, 0), (-.0020, -.0160, 0))] + [np.array([EX + sx * (.2040 + .0045 * t), p[1] - .0160 + (min(p[1] - .0165, max(.843, .934 - .353 * (p[2] - .539))) - p[1] + .0160) * t ** 1.5, p[2]]) for t in np.linspace(0, 1, q(2, 4, 8))[1:]] for p in r[7:]]); towards(grid(c, 'leather', 0x353536, name='visor'), (EX + sx * 3, .5, .5))
         m = c.shape[1]; e = r[7:0:-1]; e = np.stack([np.interp(np.linspace(0, len(e) - 1, m), np.arange(len(e)), e[:, k]) for k in range(3)], 1)  # and its nose is closed at the end
         towards(grid(np.array([e, (e + c[0]) / 2 + (sx * .0012, 0, -.0006), c[0]]), 'leather', HIDE, name='visor', smooth=60), (EX + sx * 3, .9, -1))
     if S.LEVEL:  # two rows of thread along the front, turning back at the corners
@@ -500,23 +508,28 @@ def visor():
 
 # ------------------------------------------------------------------------------------------------ the padded limbs and what is under them
 
-def limb(pts, ups, wide, thick, name='limb', rows=True, ext=1):
-    """A padded leather strut with a crease and two rows of thread along its crown."""
+def limb(pts, ups, wide, thick, name='limb', rows=True, off=0.0, col=None):
+    """A padded leather strut with clear edges, a crease and two rows of thread along its crown. off: how far the seam lies
+    from the middle, as a share of the width (+ to the right of the way it runs)."""
     P = spline(pts, q(3, 6, 14)); U = spline(ups, q(3, 6, 14)); U /= np.linalg.norm(U, axis=1)[:, None]; w = spline([(a, b) for a, b in zip(wide, thick)], q(3, 6, 14))
-    prof = rounded([(-.5, -1), (.5, -1), (.5, -.25), (.33, .0), (-.33, .0), (-.5, -.25)], [.1, .1, .16, .22, .22, .16], q(1, 2, 5)); sweep(P, prof, 'leather', HIDE, up=U, scale=per(w), name=name, smooth=60)
-    if rows: seam(P + U * .0003, U, w=.0052, deep=.0010)
+    prof = rounded([(-.5, -1), (.5, -1), (.5, -.20), (.36, .0), (-.36, .0), (-.5, -.20)], [.1, .1, .10, .14, .14, .10], q(1, 2, 5)); sweep(P, prof, 'leather', HIDE if col is None else col, up=U, scale=per(w), name=name, smooth=50)
+    if rows: T = np.gradient(P, axis=0); R = np.cross(T, U); R /= np.linalg.norm(R, axis=1)[:, None]; seam(P + U * .0003 + R * (w[:, :1] * off), U, w=.0046, deep=.0011)
     return P, U
 
 
 def limbs():
-    """The hoop's legs: one down past the door-side vent to the knee, one from the wing down to the tunnel."""
-    limb([(.556, .940, .625), (.586, .905, .548), (.600, .850, .512), (.606, .780, .496), (.614, .700, .494), (.630, .600, .492), (.646, .480, .470), (.660, .350, .465)], [(.35, .55, -.8), (.25, .35, -1), (.10, .1, -1), (0, .05, -1), (-.05, .05, -1), (-.10, .10, -1), (-.10, .15, -1), (-.10, .05, -1)], [.034, .034, .033, .032, .036, .044, .050, .052], [.040, .045, .050, .055, .060, .060, .060, .060])
-    P, U = limb([(.128, .800, .640), (.127, .784, .566), (.1235, .738, .507), (.1190, .678, .459), (.1150, .630, .425), (.1120, .606, .400)], [(.1, .6, -.8), (.1, .66, -.75), (.1, .70, -.72), (.08, .75, -.66), (.04, .86, -.5), (0, .99, -.1)], [.034, .034, .034, .033, .031, .030], [.050, .050, .048, .042, .030, .022])
+    """The arc round the driver's place: up from the knee past the door-side vent, over behind the visor and down into the
+    wing; and the strut from the wing down to the tunnel."""
+    limb([(.6020, .795, .500), (.6000, .850, .513), (.5930, .905, .556), (.5760, .938, .640), (.5380, .953, .745), (.4600, .953, .835), (.3600, .950, .865), (.2700, .941, .835), (.2000, .922, .762), (.1600, .898, .690), (.1420, .868, .640), (.1345, .833, .604), (.1315, .797, .574)],
+         [(.05, .05, -1), (.10, .15, -1), (.18, .45, -.9), (.20, .9, -.5), (.12, 1, -.25), (.04, 1, -.2), (0, 1, -.2), (-.04, 1, -.2), (-.08, 1, -.25), (-.05, 1, -.40), (.02, .9, -.6), (.06, .7, -.7), (.1, .66, -.75)],
+         [.046, .046, .050, .058, .064, .066, .066, .064, .056, .049, .046, .045, .044], [.070, .075, .085, .095, .100, .100, .098, .092, .080, .066, .056, .053, .052], name='arc', off=-.06, col=SKIN)
+    limb([(.6035, .792, .4965), (.6120, .715, .491), (.6270, .620, .488), (.6450, .490, .470), (.6600, .350, .462)], [(0, .05, -1), (-.05, .05, -1), (-.10, .10, -1), (-.10, .15, -1), (-.10, .05, -1)], [.050, .052, .058, .064, .066], [.068, .070, .070, .066, .066], name='strut', off=.10)
+    P, U = limb([(.132, .803, .640), (.131, .787, .566), (.1275, .741, .506), (.1225, .680, .458), (.1175, .631, .424), (.1130, .607, .398)], [(.1, .6, -.8), (.1, .66, -.75), (.1, .70, -.72), (.08, .75, -.66), (.04, .86, -.5), (0, .99, -.1)], [.044, .044, .044, .041, .036, .032], [.052, .052, .050, .044, .031, .022], name='strut', off=.06)
     m = q(4, 8, 16); a = even(P, m) + (-.0135, -.012, .004); towards(grid(np.array([[a[i] * (1 - t) + np.array([.0985, .598 + .10 * (min(a[i][2], .62) - .40), a[i][2]]) * t for t in (0, .5, 1)] for i in range(m)]), 'soft', DEEP, name='strutside'), (-.4, .8, .2))
     # the panel under it, on the driver's side, with a suede pocket
     n = q(5, 10, 20); a = even(P, n) + (.0125, -.012, .004); lo = np.array([(.140, .165, z) for z in np.linspace(.80, .40, n)]); G = np.array([[a[i] * (1 - t) + lo[i] * t + np.array([.010 * math.sin(t * PI), 0, 0]) for t in np.linspace(0, 1, q(4, 6, 12))] for i in range(n)])
     s = Sheet([G], (.5, .6, .2)); view = View((-1, 0, 0), (0, 1, 0)); view.u = Vector((0, 0, 1)); o = [(.445, .235), (.700, .235), (.660, .470), (.560, .590), (.500, .600), (.445, .500)]; o = rounded(o, [.02, .02, .05, .04, .03, .04], q(1, 3, 6))
-    piece = s.cut(o, view); s.patch(piece, 'soft', S.SUEDE, lift=-.004, name='pocket') if piece[1] else None
+    piece = s.cut(o, view); s.patch(piece, 'soft', 0x3a3a3b, lift=-.004, name='pocket') if piece[1] else None
     for loop, closed in s.rims(lambda c: .20 < c.y < .62 and .42 < c.z < .72 and inside(grow(o, .003), (c.z, c.y))): lip(loop, s, .005, 'soft', 0x0c0d10, roll=.002, closed=closed)
     s.part('soft', SOFT, name='strutside')
 
@@ -607,7 +620,7 @@ def centre(front, yf):
     pr = [(.050, .010), (.022, .0035), (.0140, -.0030), (.0118, -.0120), (.0125, -.0300), (.0165, -.0385), (.026, -.0430), (.060, -.0440)]; P = []
     for x in xs: z, y = fx(max(x, -.575)) - .03 * end(x), fy(max(x, -.575)) - .0165 - .006 * end(x); P.append([(x, y + h, z + d) for d, h in spline(pr, q(1, 2, 4))])
     P = np.array(P); s = Sheet([P], (-.3, .9, -.3)); s.part('soft', SOFT, name='ledge'); r = P[0]; towards(Part(np.concatenate([r, [r.mean(0) + (0, 0, .02)]]), [(j, j + 1, len(r)) for j in range(len(r) - 1)], 'soft', SOFT, name='ledge'), (.2, .75, .4))
-    L = np.array([(x, fy(max(x, -.575)) - .0205 - .006 * end(x), fx(max(x, -.575)) + .0118 - .03 * end(x)) for x in xs if x > -.598]); tube(even(L, q(8, 20, 50)), .0010, 'glow', AMB, n=q(4, 5, 6), name='ambient')
+    L = np.array([(x, fy(max(x, -.575)) - .0205 - .006 * end(x), fx(max(x, -.575)) + .0118 - .03 * end(x)) for x in xs if x > -.598]); tube(even(L, q(8, 20, 50)), .0007, 'glow', 0x8a141c, n=q(4, 5, 6), name='ambient')
     # the glovebox: lid with a shut line, a satin pull in a dish, a bright lower edge
     xs = np.linspace(-.150, -.690, q(7, 14, 34)); Q = []
     for x in xs: z, y = fx(max(x, -.575)) - .03 * end(x), fy(max(x, -.575)) - .0165; Q.append([(x, y + h, z + d) for d, h in spline([(.050, -.0420), (.034, -.0480), (.0315, -.0640), (.034, -.0950), (.042, -.1300), (.050, -.1500), (.062, -.1590), (.090, -.1620), (.20, -.1600), (.45, -.1500)], q(1, 3, 6))])
@@ -648,20 +661,21 @@ def tunnel():
 
 def cabin():
     """Everything in front of you that stays still."""
-    d = deck(); s, E, ye, front, yf, spot = pad(); carbonband(); instrument(); limbs(); driverside(); climate(); centre(front, yf); tunnel()
+    with gather() as g: deck(); s, E, ye, front, yf, spot = pad(); carbonband(); instrument(); limbs(); driverside(); climate(); centre(front, yf); tunnel()
+    tone(g)
 
 
 # ------------------------------------------------------------------------------------------------ steering wheel
 # Its own frame: x to the driver's right, y up the wheel, z towards the driver. The rim follows the numbers in r8_spec, by
 # which the game places the hands.
 
-RR, TR, SQ, FLOOR = S.RIM_R, S.RIM_TUBE, S.RIM_SQ, -S.RIM_R * S.RIM_FLAT
+RR, TR, SQ, FLOOR, RISE, SINK = S.RIM_R, S.RIM_TUBE, 2.2, -S.RIM_R * .87, .008, -.008      # as in js/r8.js. The middle of the rim lies RISE above the axis, the hub SINK below it, as in the real wheel
 
 
 def rim_out(th):
     """The middle line of the rim, th from the top, clockwise for the driver; the flat foot runs into the round softly."""
     s, c = math.sin(th), math.cos(th); k = (abs(s) ** SQ + abs(c) ** SQ) ** (-1 / SQ); x, y = RR * s * k, RR * c * k
-    return x, (y + FLOOR + math.sqrt((y - FLOOR) ** 2 + .00012)) / 2
+    return x, (y + FLOOR + math.sqrt((y - FLOOR) ** 2 + .00012)) / 2 + RISE
 
 
 def tube_at(th, a, lift=0.0):
@@ -676,6 +690,15 @@ def rim():
     n, m = q(56, 104, 408), q(8, 12, 26); a0, a1 = math.radians(-24), math.radians(206); th = np.linspace(0, TAU, n + 1)
     if S.LEVEL < 2:
         G = np.array([[tube_at(t, a) for a in np.linspace(0, TAU, m, endpoint=False)] for t in th[:-1]]); G = np.concatenate([G, G[:1]]); p = grid(G, 'leather', HIDE, wrap=True, name='rim', smooth=70); outward_ring(p, G)
+        if S.LEVEL:  # punched, as far round as the driver sees
+            V, F, r = [], [], .10
+            for i in range(n):
+                if min(abs(math.degrees(min(th[i], TAU - th[i])) - d) for d in (45, 139)) < 2.5: continue
+                for j in (*range(8), m - 1):
+                    A, B, C, D = G[i, j], G[i + 1, j], G[i, (j + 1) % m], G[i + 1, (j + 1) % m]; N = np.cross(B - A, C - A); N /= np.linalg.norm(N); N = N if N.dot((A + D) / 2 - G[i].mean(0)) > 0 else -N; a_, b_ = (B - A) / np.linalg.norm(B - A) * .0011, (C - A) / np.linalg.norm(C - A) * .0011; ok = np.cross(a_, b_).dot(N) > 0
+                    for u, v in ((.17, .25), (.67, .25), (.42, .75)):
+                        c = (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v + N * .00025; k = len(V); V += [c - a_, c - b_, c + a_, c + b_]; F.append((k, k + 1, k + 2, k + 3) if ok else (k + 3, k + 2, k + 1, k))
+            Part(np.array(V), F, 'soft', 0x050506, name='pricks')
     else:
         A = np.linspace(a0, a1, m + 1); G = np.array([[tube_at(t, a) for a in A] for t in th]); C = np.array([rim_out(t) for t in th]); C = np.concatenate([C, np.zeros((len(C), 1))], 1)
         i, j = np.meshgrid(np.arange(n), np.arange(m), indexing='ij'); d = np.degrees((th[:-1] + th[1:]) / 2); d = np.minimum(d, 360 - d); clear = np.min(np.abs(d[:, None] - np.array([[45, 139]])), axis=1) > .8
@@ -691,13 +714,6 @@ def rim():
         for sg in ((1,) if S.LEVEL < 2 else (1, -1)):
             h = q(.0, .023, .0102); P = np.array([tube_at(t + h * f * sg, a + w * f, l) for f, l in (((-1, .0002), (1, .0002)) if S.LEVEL < 2 else ((-1, -.0004), (-.72, .0005), (0, .0008 if sg > 0 else .0011), (.72, .0005), (1, -.0004)))])
             k_ = q(3, 3, 5); outward_ring(tube(P, q(.0005, .0005, .00046), 'soft', RED, n=k_, caps=False, name='stitch'), np.repeat(P[:, None], k_, 1), 1)
-    # housing for the nine shift lights, inside the top of the rim (the lamps come from the game)
-    t9 = [(i - 4) * .094 for i in range(9)]; mid = lambda t: (rim_out(t)[0] * .872, rim_out(t)[1] - TR - .0085 - abs(t) * .003)
-    sweep([(*mid(t), .001) for t in np.linspace(-.452, .452, q(9, 15, 39))], rounded([(-.0080, -.0075), (.0080, -.0075), (.0080, .0040), (.0064, .0052), (-.0064, .0052), (-.0080, .0040)], .0014, q(1, 2, 4)), 'gloss', 0x0c0d10, up=(0, 0, 1), name='shiftbar')
-    sweep([(rim_out(t)[0] * .925, rim_out(t)[1] - TR * .75, -.004) for t in np.linspace(-.42, .42, q(7, 13, 31))], rounded([(-.0075, -.0040), (.0075, -.0040), (.0075, .0040), (-.0075, .0040)], .002, q(1, 1, 3)), 'trim', 0x15161a, up=(0, 0, 1), name='shiftbar')
-    if S.LEVEL:
-        for t in [x + .047 for x in t9] + [t9[0] - .047]: box((*mid(t), .0056), (.0009, .0074, .0016), 'trim', 0x26282e, r=.0002, seg=1, M=None, name='shiftbar')
-        for v in (-1, 1): tube([(mid(t)[0], mid(t)[1] + v * .0043, .0054) for t in np.linspace(-.423, .423, q(9, 13, 33))], .0005, 'trim', 0x26282e, n=4, name='shiftbar')
 
 
 def outward_ring(p, R, step=7):
@@ -712,17 +728,20 @@ ARM = [(.018, .0415, -.014, .0110), (.040, .0440, -.006, .0110), (.074, .0435, .
        (.0960, -.0158, .0030, .0085), (.0730, -.0180, .0035, .0110), (.0585, -.0290, .0035, .0125), (.0480, -.0480, .0035, .0125), (.0395, -.0720, .0045, .0125), (.0345, -.0950, .0085, .0115), (.0320, -.1110, .0150, .0100), (.0280, -.1235, .0182, .0088), (.0190, -.1325, .0188, .0080), (0, -.1355, .0190, .0078), (-.004, -.1355, .0190, .0078)]
 
 
+def sunk(y): return y - .0115 * float(ease((-.030 - y) / .06))      # what hangs below the hub reaches down to the foot of the rim
+
+
 def spokes():
     """The bright frame of the spokes: along the top of the button panels, back under them and down round the R8 plate."""
     for sg in (-1, 1):
-        L = spline(ARM, q(2, 4, 12)); P = L[:, :3] * [sg, 1, 1]; w = [(a / .012, 1) for a in L[:, 3]]
+        L = spline([(x, sunk(y), z, w_) for x, y, z, w_ in ARM], q(2, 4, 12)); P = L[:, :3] * [sg, 1, 1]; w = [(a / .012, 1) for a in L[:, 3]]
         prof = rounded([(-.0060, -.0060), (.0060, -.0060), (.0060, .0012), (.0036, .0038), (-.0036, .0038), (-.0060, .0012)], [.001, .001, .0016, .0014, .0014, .0016], q(1, 2, 4)); sweep(P, prof, 'metal', 0xb9bec7, up=(0, 0, 1), scale=per(w), name='spoke', smooth=38)
         if S.LEVEL: e = L[len(L) // 12: len(L) * 11 // 18]; sweep(e[:, :3] * [sg, 1, 1] + (0, 0, .0036), [(-.0009, -.0004), (.0009, -.0004), (.0006, .0004), (-.0006, .0004)], 'metal', 0xe6e9ee, up=(0, 0, 1), name='spoke')
         # black carrier behind the panel and at the root of the arm
         o = [(.044, .046), (.075, .0465), (.130, .0330), (.1540, .0060), (.1545, -.0060), (.145, -.0130), (.060, -.0220), (.044, -.0300)]; o = [(sg * x, y) for x, y in o]; plate(rounded(o if sg < 0 else o[::-1], .004, q(1, 2, 4)), .0085, 'trim', 0x131418, at(Matrix(), 0, 0, -.0075), r=.0012, name='carrier')
         panel(sg); satellites(sg)
     # the plate at the foot of the wheel
-    o = [(-.0265, -.1085), (.0265, -.1085), (.0225, -.1290), (.0165, -.1325), (-.0165, -.1325), (-.0225, -.1290)]; plate(rounded(o, .003, q(1, 2, 5)), .0230, 'trim', 0x1b1c21, at(Matrix(), 0, 0, -.004), r=.0012, seg=q(1, 2, 3), name='foot'); plate(rounded([(-.0200, -.1130), (.0200, -.1130), (.0172, -.1272), (-.0172, -.1272)], .002, q(1, 2, 4)), .0008, 'gloss', 0x08090b, at(Matrix(), 0, 0, .0187), r=.0003, name='foot'); slash(at(Matrix(), 0, 0, .0194), .0100, .0009, .0012, -.1201, col=0xeceff3)
+    B = at(Matrix(), 0, -.0115, 0); o = [(-.0265, -.1085), (.0265, -.1085), (.0225, -.1290), (.0165, -.1325), (-.0165, -.1325), (-.0225, -.1290)]; plate(rounded(o, .003, q(1, 2, 5)), .0230, 'trim', 0x1b1c21, at(B, 0, 0, -.004), r=.0012, seg=q(1, 2, 3), name='foot'); plate(rounded([(-.0200, -.1130), (.0200, -.1130), (.0172, -.1272), (-.0172, -.1272)], .002, q(1, 2, 4)), .0008, 'gloss', 0x08090b, at(B, 0, 0, .0187), r=.0003, name='foot'); slash(at(B, 0, 0, .0194), .0104, .0009, .0012, -.1201, col=0xeceff3)
 
 
 def panel(sg):
@@ -766,30 +785,30 @@ def satellites(sg):
 
 def hub():
     """The airbag's cushion: leather sewn round a bright ring, the maker's diamonds in the middle."""
-    n = q(24, 48, 120); lathe([(.046, -.046), (.060, -.036), (.0660, -.018), (.0675, -.004), (.0665, .0060), (.0635, .0118), (.0590, .0152), (.0572, .0160), (.0560, .0159), (.0545, .0168), (.0500, .0184), (.0460, .0190)], n, 'leather', HIDE, name='hub', smooth=60)
-    if S.LEVEL: c = np.array([(math.cos(t) * .0566, math.sin(t) * .0566, .01585) for t in np.linspace(0, TAU, n * 2 + 1)]); tube(c[:-1], .00055, 'soft', 0x08080a, n=4, closed=True, name='seam'); [thread(c * [k, k, 1] + (0, 0, dz), (0, 0, 1), HIDE + 0x101010 if S.LEVEL == 1 else 0x4a4c54, gap=.0040, ln=.0028) for k, dz in ((.962, .0010), (1.045, -.0012))]
-    lathe([(.0462, .0185), (.0460, .0204), (.0452, .0212), (.0436, .0212), (.0428, .0203), (.0426, .0185)], n, 'metal', 0xd4d8de, name='hubring'); lathe([(.0428, .0190), (.0405, .0186), (.0300, .0180), (.0150, .0178), (0, .0178)], n, 'leather', 0x232429, name='hub')
-    diamonds(at(Matrix(), 0, .0012, .0186), .0610); legend('AIRBAG', .0058, at(Matrix(), 0, 0, .0181), 0, -.0215, 0x3a3c43, 'soft', space=1.25, fat=.006, depth=.0004, res=q(1, 1, 2))
-    lathe([(0, -.050), (.040, -.050), (.048, -.044)], q(12, 20, 32), 'trim', 0x15161a, name='hubback')
+    n = q(24, 48, 120); C = at(Matrix(), 0, SINK, 0); lathe([(.052, -.062), (.0610, -.048), (.0640, -.030), (.0648, -.012), (.0644, .0020), (.0622, .0100), (.0588, .0146), (.0572, .0160), (.0560, .0159), (.0545, .0168), (.0500, .0184), (.0460, .0190)], n, 'leather', HIDE, C, name='hub', smooth=60)
+    if S.LEVEL: c = np.array([(math.cos(t) * .0566, math.sin(t) * .0566 + SINK, .01585) for t in np.linspace(0, TAU, n * 2 + 1)]); tube(c[:-1], .00055, 'soft', 0x08080a, n=4, closed=True, name='seam'); [thread((c - (0, SINK, 0)) * [k, k, 1] + (0, SINK, dz), (0, 0, 1), 0x77757a, gap=.0040, ln=.0028) for k, dz in ((.962, .0010), (1.045, -.0012))]
+    lathe([(.0462, .0185), (.0460, .0204), (.0452, .0212), (.0436, .0212), (.0428, .0203), (.0426, .0185)], n, 'metal', 0xe4e7ec, C, name='hubring'); lathe([(.0428, .0190), (.0405, .0186), (.0300, .0180), (.0150, .0178), (0, .0178)], n, 'leather', INNER, C, name='hub')
+    diamonds(at(C, 0, .0012, .0186), .0610, col=0xf0f2f5); legend('AIRBAG', .0058, at(C, 0, 0, .0181), 0, -.0215, 0x6b6a6f, 'soft', space=1.25, fat=.006, depth=.0004, res=q(1, 1, 2))
+    lathe([(0, -.066), (.046, -.066), (.053, -.060)], q(12, 20, 32), 'trim', 0x15161a, C, name='hubback')
 
 
-def wheel(): rim(); spokes(); hub()
+def wheel():
+    with gather() as g: rim(); spokes(); hub()
+    tone(g, {'leather': (1.00, 1.09, 1.05), 'soft': (.95, 1.11, 1.06), None: (1.02, 1.08, 1.00)})
 
 
 def paddle(sg):
-    """A long aluminium blade behind the spoke that bends towards your fingertips (origin: its pivot, see js/solstice.js)."""
-    vs = np.linspace(0, 1, q(5, 9, 25)); V = lambda t: -.026 + .078 * t; li = pchip([0, .10, .45, .85, 1], [-.0130, -.0180, -.0215, -.0265, -.0230]); lo = pchip([0, .10, .45, .80, .94, 1], [.0080, .0170, .0270, .0265, .0200, .0120]); rows = []
-    us = np.array(q([0, .5, 1], [0, .12, .5, .88, 1], [0, .03, .08, .20, .35, .5, .65, .80, .92, .97, 1]), float); th = lambda u: .0024 * min(1, 6 * min(u, 1 - u) + .35)
+    """A blade of brushed aluminium behind the spoke; its upper end bends towards your fingertips and carries the sign
+    (origin: its pivot, see js/r8.js)."""
+    vs = np.linspace(0, 1, q(6, 11, 27)); V = lambda t: -.026 + .072 * t; li = pchip([0, .10, .45, .80, .95, 1], [-.0130, -.0180, -.0215, -.0275, -.0285, -.0265]); lo = pchip([0, .10, .45, .80, .93, 1], [.0080, .0170, .0270, .0265, .0215, .0150]); rows = []
+    us = np.array(q([0, .5, 1], [0, .06, .5, .94, 1], [0, .03, .08, .20, .35, .5, .65, .80, .92, .97, 1]), float); th = lambda u: .0024 * min(1, 6 * min(u, 1 - u) + .35)
+    z = lambda t, u: .0080 * u ** 3 + .0105 * max(0, t - .66) / .34 - .001
     for t in vs:
-        a, b = float(li(t)), float(lo(t)); e = min(1, .4 + 8 * min(t, 1 - t)); z = lambda u: .0090 * u ** 3 + .0060 * max(0, t - .72) / .28 * (1 - u * .4) - .001; F_ = [(sg * (a + (b - a) * u), V(t), z(u) + th(u) * e) for u in us]; B_ = [(sg * (a + (b - a) * u), V(t), z(u) - th(u) * e) for u in us[::-1]]; rows.append(F_ + B_)
-    p = grid(np.array(rows), 'metal', 0xa9aeb8, wrap=True, name='paddle', smooth=50); m = len(rows[0]); Part(np.array(rows[0] + rows[-1]), [tuple(range(m)), tuple(range(m, 2 * m))[::-1]], 'metal', 0xa9aeb8, name='paddle')
+        a, b = float(li(t)), float(lo(t)); e = min(1, .4 + 8 * min(t, 1 - t)); F_ = [(sg * (a + (b - a) * u), V(t), z(t, u) + th(u) * e) for u in us]; B_ = [(sg * (a + (b - a) * u), V(t), z(t, u) - th(u) * e) for u in us[::-1]]; rows.append(F_ + B_)
+    p = grid(np.array(rows), 'metal', 0xc3c7ce, wrap=True, name='paddle', smooth=35); m = len(rows[0]); Part(np.array(rows[0] + rows[-1]), [tuple(range(m)), tuple(range(m, 2 * m))[::-1]], 'metal', 0xc3c7ce, name='paddle')
     s = sum(np.dot(np.cross(p.V[f[1]] - p.V[f[0]], p.V[f[2]] - p.V[f[0]]), p.V[f[0]] - (p.V.mean(0))) for f in p.F)
     if s < 0: p.F = [f[::-1] for f in p.F]
-    # a dark inlay in the face, and its sign at the top where it can be seen
-    k = q(3, 6, 14); G = []
-    for t in np.linspace(.10, .93, k):
-        a, b = float(li(t)), float(lo(t)); G.append([(sg * (a + (b - a) * u), V(t), .0090 * u ** 3 + .0060 * max(0, t - .72) / .28 * (1 - u * .4) - .001 + .0024 + .0002) for u in np.linspace(.17, .78, q(3, 4, 7))])
-    towards(grid(np.array(G), 'carbon', CARB, name='paddle'), (0, 0, 2)); z = .0092; M = at(Matrix(), sg * -.0005, .0400, z)
-    flat([(-.0050, -.0008), (.0050, -.0008), (.0050, .0008), (-.0050, .0008)], [(0, 1, 2, 3)], 'glow', WHITE if sg > 0 else RED, M)
-    if sg > 0: flat([(-.0008, .0008), (.0008, .0008), (.0008, .0050), (-.0008, .0050), (-.0008, -.0050), (.0008, -.0050), (.0008, -.0008), (-.0008, -.0008)], [(0, 1, 2, 3), (4, 5, 6, 7)], 'glow', WHITE, M)
+    # its sign, let into the metal where it can be seen
+    M = Matrix.Translation((sg * -.0050, V(.925), z(.925, .5) + .00265)) @ Matrix.Rotation(-math.atan(.0105 / (.34 * .072)), 4, 'X'); box((0, 0, 0), (.0085, .0017, .0006), 'trim', 0x101012, r=0, seg=1, M=M, name='paddle')
+    if sg > 0: box((0, 0, 0), (.0017, .0080, .0006), 'trim', 0x101012, r=0, seg=1, M=M, name='paddle')
     box((sg * -.0060, -.012, -.0050), (.020, .040, .0070), 'trim', 0x15161a, r=.002, seg=q(1, 1, 2), name='paddle')
