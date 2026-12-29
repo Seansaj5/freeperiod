@@ -2,10 +2,10 @@ import { CARS, PAINT_SWATCHES } from './cars.js';
 import { ENTRY } from './city.js';
 
 // In fleet order, then the extra colours.
-const paintNames = ['Mango', 'Hibiscus', 'Lagoon', 'Cherry', 'Kiln Green', 'Pearl', 'Turbo Blue', 'Cobalt', 'Tangerine', 'Merlot', 'Lime', 'Suzuka Silver',
+const paintNames = ['Mango', 'Hibiscus', 'Lagoon', 'Cherry', 'Kiln Green', 'Pearl', 'Turbo Blue', 'Cobalt', 'Bare Steel', 'Tangerine', 'Merlot', 'Lime', 'Suzuka Silver', 'Paper White', 'Signal Red',
   'Obsidian', 'Graphite', 'Silver', 'Mulberry', 'Citron', 'Everglade', 'Ultramarine', 'Violet', 'Bubblegum'];
 const hex = h => '#' + h.toString(16).padStart(6, '0');
-const paintName = h => paintNames[PAINT_SWATCHES.indexOf(h)] || hex(h);
+export const paintName = h => paintNames[PAINT_SWATCHES.indexOf(h)] || hex(h);
 
 // Side elevations derived from the same axle, roof and deck dimensions as the mesh.
 // Only the active car needs to be built in WebGL.
@@ -42,7 +42,7 @@ export function setupShowroom(strip, paints, preview) {
   const cards = CARS.map((car,i) => {
     const button=document.createElement('button');
     button.type='button';
-    button.innerHTML=silhouette(car)+`<span>${car.name}</span>`;
+    button.innerHTML=silhouette(car)+`<span>${car.name.replace('Zuffen ', '')}</span>`;
     button.onclick=()=>preview(i);
     strip.append(button);
     return button;

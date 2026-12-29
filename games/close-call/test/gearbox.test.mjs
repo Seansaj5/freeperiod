@@ -127,3 +127,10 @@ test('the simple cabin shown while a car loads has all it needs', () => { // a m
     for (const k of ['cluster', 'wheel', 'console']) assert.ok(R[k], `${id}: no ${k}`);
   }
 });
+
+test('every paint in the garage has a name, and the cars the right one', async () => {
+  const { paintName } = await import('../js/showroom.js'), { PAINT_SWATCHES } = await import('../js/cars.js'), names = PAINT_SWATCHES.map(paintName);
+  assert.equal(new Set(names).size, names.length); assert.ok(names.every((n) => !n.startsWith('#')), names.join());
+  for (const [id, name] of [['mango', 'Mango'], ['tempo', 'Bare Steel'], ['solstice', 'Tangerine'], ['r8', 'Suzuka Silver'], ['gt3rs', 'Paper White'], ['gt2rs', 'Signal Red']]) assert.equal(paintName(carById(id).color), name);
+  assert.equal(names.at(-1), 'Bubblegum');
+});
