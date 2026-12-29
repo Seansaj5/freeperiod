@@ -858,6 +858,13 @@ export function lacquer(paint) {
   return { color, metalness: THREE.MathUtils.lerp(0.56, 0.20, solid), roughness: 0.29 };
 }
 
+/** Bare brushed steel instead of lacquer (a car with finish:'steel', as long as it has its own colour): dull, no clear coat, and a little warm, so the blue sky does not make it look like pale blue paint. */
+const BARE = { metalness: 0.94, roughness: 0.46, clearcoat: 0, envMapIntensity: 1.12 }, PAINTED = { clearcoat: 1, envMapIntensity: 1.15 };
+function dressPaint(m, spec, paint) {
+  if (!HI) { const own = paint === spec.color; m.color.setHex(own ? 0x8b8d8e : paint); m.specular.setHex(own ? 0x3c3d3e : 0x676879); return; }
+  if (paint === spec.color) { m.setValues(BARE); m.color.setHex(0xb3a797); } else m.setValues({ ...PAINTED, ...lacquer(paint) });
+}
+
 /** Materials for the four slots. For traffic, paint is white and instance colours paint it. */
 export function slotMaterials(paint, traffic = false) {
   if (!HI) {
@@ -962,7 +969,8 @@ export function buildCar(spec, paint, far = false) {
   }
   if (packed && !here) studioLoad(id, detail);
   const group = new THREE.Group();
-  const mats = slotMaterials(paint ?? spec.color);
+  const mats = slotMaterials(paint ?? spec.color), steel = spec.finish === 'steel';
+  if (steel) dressPaint(mats[PAINT], spec, paint ?? spec.color);
   if (geo.parts[4] || geo.wheel.parts[4]) mats.push(carbonMaterial());
   const slots = [];
   geo.parts.forEach((g, i) => { if (g) { const m = new THREE.Mesh(g, mats[i]); slots.push({ mesh: m, full: g }); group.add(m); } });
@@ -1006,7 +1014,7 @@ export function buildCar(spec, paint, far = false) {
     hover: hover && ((fold, alt, power, t) => hover.set(fold, alt, power, t)), // only on a car that flies
     hl: geo.hl, hw: geo.hw, exhausts: geo.exhausts, roofH: geo.roofH,
     wheels: wheels.map((w) => w.pivot), wheelR: W.r, paintMat: mats[PAINT],
-    setPaint: (c) => mats[PAINT].color.setHex(c),
+    setPaint: (c) => { if (steel) dressPaint(mats[PAINT], spec, c); else mats[PAINT].color.setHex(c); },
     // the finest version of this car (studio.js), once it has been fetched: see main.js for when it is shown
     finest: null,
     outdated: () => packed && !here && studioReady(id, detail), // a stand-in, and the real one has come
