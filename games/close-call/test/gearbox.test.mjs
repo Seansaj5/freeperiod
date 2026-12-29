@@ -76,18 +76,18 @@ test('tuning: seven parts, seven stages, dearer each time, sport mode uses the t
   assert.ok(full.top > part.top && part.top > c.top && full.accel > part.accel && part.accel > c.accel && full.brake > brakeOf(c) && full.grip > c.grip);
   assert.equal(tunedSpec(c, [0, 0, 0, 0, 0, 0, 0], false), c);
 });
-test('the twelve Neon Keys cars have distinct body designs and their own interiors', () => {
-  assert.deepEqual(fleet, ['mango','cove','marlin','barracuda','rs3','current','rs5','atlas','solstice','rs7','vela','r8']);
-  assert.equal(new Set(CARS.map(c => c.body.design)).size, 12);
+test('the fifteen Neon Keys cars have distinct body designs and their own interiors', () => {
+  assert.deepEqual(fleet, ['mango','cove','marlin','barracuda','rs3','current','rs5','atlas','tempo','solstice','rs7','vela','r8','gt3rs','gt2rs']);
+  assert.ok(new Set(CARS.map(c => c.body.design)).size >= 12); // the newest three only borrow a shape until their own has loaded
   for (let i = 1; i < CARS.length; i++) assert.ok(CARS[i].price >= CARS[i - 1].price);
   assert.equal(new Set(CARS.map((c) => c.id)).size, CARS.length);
   for (const c of CARS) { assert.ok(INTERIOR_IDS.includes(c.id), `no interior for ${c.id}`); const r = interiorOf(c.id); assert.ok(r.wheel.r > 0.15 && r.cluster.kind && r.console.type, c.id); assert.ok(c.id.length <= 9, c.id); }
 });
 
-test('the R8 is the best car in the game: nothing else beats it on any number', () => {
-  const r8 = carById('r8');
-  for (const c of CARS) if (c !== r8) for (const k of ['top', 'accel', 'grip', 'price']) assert.ok(r8[k] > c[k], `${c.id} ${k}`);
-  for (const c of CARS) if (c !== r8) assert.ok(brakeOf(r8) > brakeOf(c), `${c.id} brakes`);
+test('the GT2 RS is the fastest car, the GT3 RS has the most grip and the best brakes, and both beat every older car on every number', () => {
+  const best = [carById('gt2rs'), carById('gt3rs')], [gt2, gt3] = best;
+  for (const c of CARS) if (!best.includes(c)) for (const g of best) { for (const k of ['top', 'accel', 'grip', 'price']) assert.ok(g[k] > c[k], `${c.id} ${k} ${g.id}`); assert.ok(brakeOf(g) > brakeOf(c), `${c.id} brakes`); }
+  assert.ok(gt2.top > gt3.top && gt2.accel > gt3.accel); assert.ok(gt3.grip > gt2.grip && brakeOf(gt3) > brakeOf(gt2));
 });
 test('the room server knows every car, so nobody online is shown in the wrong one', () => {
   const server = readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');

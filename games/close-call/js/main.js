@@ -211,7 +211,7 @@ let me = { name: '', own: false }; // how the server knows us online (it checks 
 let wt = 600; // world clock (seconds): traffic positions are a function of it
 const scorer = new Scorer();
 const remotes = new Map(); // player id -> { mesh, tag, car, color }
-let camLift = 0, camMode = 0, camD = 0, fov = 66, shake = 0, menuAng = 0.6, lastV = 0, aLong = 0, playTime = 0;
+let camLift = 0, camAlt = 0, camMode = 0, camD = 0, fov = 66, shake = 0, menuAng = 0.6, lastV = 0, aLong = 0, playTime = 0;
 let revUntil = 0, lastGear = 0, lastBoost = false, prevS = 0, draftT = 0;
 // two lives mode: lives left (0 = mode off), the wreck after the second crash, and this run's numbers
 let lives = 0, wreck = null, wreckT = 0, wreckAng = 0, trailAcc = 0;
@@ -901,6 +901,7 @@ function updateRemotes(dt) {
     r.mesh.visible = r.tag.visible = vis;
     if (!vis) continue;
     RP.x = smp.x; RP.y = smp.up; RP.z = smp.z;
+    if (r.mesh.userData.hover) { const alt = smp.alt || 0; r.fold = clamp((r.fold || 0) + (alt > 0.9 ? dt : -dt) / 0.5, 0, 1); r.mesh.userData.hover(r.fold, alt, smp.b ? 1 : 0, ts / 1000); RP.y += alt; }
     r.mesh.position.set(RP.x, RP.y, RP.z);
     r.mesh.rotation.set(-Math.atan(smp.road.grade(smp.s)), smp.h, 0);
     r.mesh.userData.spin(dt, smp.v, 0);
@@ -1112,12 +1113,14 @@ function updateCamera(dt) {
     let lift = 0;
     for (let i = 0; i < world.trafficCount; i++) {
       const c = world.traffic[i];
-      if (Math.abs(c.s - (sim.s - dist)) < c.hl + 1.4 && Math.abs(c.d - camD) < c.hw + 1) lift = Math.max(lift, (c.hl > 4 ? 3.7 : 2.1) + 0.8 - h);
+      if (sim.alt < 3 && Math.abs(c.s - (sim.s - dist)) < c.hl + 1.4 && Math.abs(c.d - camD) < c.hw + 1) lift = Math.max(lift, (c.hl > 4 ? 3.7 : 2.1) + 0.8 - h);
     }
     camLift = damp(camLift, lift, lift > camLift ? 9 : 3, dt);
     camFix.k = Math.max(0, damp(camFix.k, 0, 3.4, dt) - dt * 0.05);
-    camera.position.copy(C2.eye).addScaledVector(camFix.eye, camFix.k); camera.position.y += camLift;
-    camera.lookAt(look.copy(C2.aim).addScaledVector(camFix.aim, camFix.k));
+    camAlt = damp(camAlt, sim.alt, 7, dt); // a flying car: the camera goes up with it, a little late
+    camera.position.copy(C2.eye).addScaledVector(camFix.eye, camFix.k); camera.position.y += camLift + camAlt;
+    look.copy(C2.aim).addScaledVector(camFix.aim, camFix.k); look.y += sim.alt * 0.94;
+    camera.lookAt(look);
     fov = damp(fov, 64 + rush.wide(kmh, sim.boosting) * 16, 3, dt);
   } else if (camMode === 3) {
     // from the driver's seat: the cockpit works out where the head is and which way it looks
@@ -1130,7 +1133,7 @@ function updateCamera(dt) {
     // at the middle of the cabin reveals the inside of the wings on low cars.
     camera.position.set(0,carMesh.userData.roofH-0.147,(spec.body.cab.f0-0.5)*spec.body.L+0.043);
     carMesh.localToWorld(camera.position);
-    camera.lookAt(P.x + fwd.x * 30, road.center(sim.s + 30, P2).y + 0.9, P.z + fwd.z * 30);
+    camera.lookAt(P.x + fwd.x * 30, road.center(sim.s + 30, P2).y + 0.9 + sim.alt, P.z + fwd.z * 30);
     fov = damp(fov, 72 + rush.wide(kmh, sim.boosting) * 10, 3, dt);
   }
   // shake: crashes only (speed: rush.js)
@@ -1209,6 +1212,7 @@ function frame() {
         FV.set(FP.x, FP.y + 0.5, FP.z);
         fx.burst(FV, FD.set(0, 0.5, 0), 26 + Math.min(40, e.impact * 2), 10, BV.copy(CV).multiplyScalar(0.6));
         if (net) net.send({ t: 'ev', k: 'crash', p: 0 });
+      } else if (e.type === 'land') { shake = Math.max(shake, 0.22); touchdown();
       } else if (e.type === 'wall') { scorer.scrape(); sound.wall(e.impact); shake = Math.max(shake, 0.3); if (scorer.timer > 0) pop('WALL', '-1.5s', '#ff8a95'); }
     }
     updateRouteHud();
@@ -1217,14 +1221,14 @@ function frame() {
     prevS = sim.s;
     // slipstream: tuck in close behind a car for a moment to pull harder and refill nitro
     let behind = false;
-    for (let i = 0; i < n; i++) { const c = traffic[i], gap = c.s - sim.s - sim.hl - c.hl; if (gap > 0.5 && gap < 16 && Math.abs(c.d - sim.d) < 1.1) behind = true; }
+    for (let i = 0; i < n; i++) { const c = traffic[i], gap = c.s - sim.s - sim.hl - c.hl; if (gap > 0.5 && gap < 16 && sim.alt < 1 && Math.abs(c.d - sim.d) < 1.1) behind = true; }
     draftT = behind && sim.v > 22 && sim.ghost <= 0 ? draftT + dt : 0;
     sim.draft = draftT > 0.4;
     if (sim.draft) sim.nitro = Math.min(1, sim.nitro + dt * 0.08);
     scorer.update(dt, sim, traffic, n, ev, sim.road, camMode === 3, net?.inTandem(sim));
     // road works: clip the cones on the shoulder and they go flying (a little bonus, a little slower)
     for (const z of world.works || []) {
-      if (z.road !== sim.road) continue;
+      if (z.road !== sim.road || sim.alt > 0.8) continue;
       if (sim.s < z.a - sim.hl - 1 || sim.s > z.b + sim.hl + 1 || sim.d * z.side + sim.hwEff < sim.road.edgeAt(sim.s, z.side) + 0.38) continue;
       const i0 = Math.max(0, Math.floor((sim.s - sim.hl - z.a) / sim.road.coneGap)), i1 = Math.floor((sim.s + sim.hl + 0.3 - z.a) / sim.road.coneGap);
       for (let i = i0; i <= i1; i++) {
@@ -1268,14 +1272,15 @@ function frame() {
   // place the player's car (a wreck places itself)
   if (!wreck) {
     sim.road.toWorld(sim.s, sim.d, P);
-    carMesh.position.set(P.x, P.y, P.z);
+    carMesh.position.set(P.x, P.y + sim.alt + (sim.alt > 3 ? 0.07 * Math.sin(now / 420) : 0), P.z);
     fx.floorY = P.y;
     const acc = (sim.v - lastV) / Math.max(dt, 1e-3); lastV = sim.v;
     aLong = damp(aLong, acc, 6, dt);
-    carMesh.rotation.set(clamp(-aLong * 0.0035, -0.035, 0.035) - Math.atan(sim.road.grade(sim.s)), P.h + sim.yaw, sim.steer * clamp(sim.v / 70, 0, 1) * 0.045);
+    carMesh.rotation.set(clamp(-aLong * 0.0035, -0.035, 0.035) - Math.atan(sim.road.grade(sim.s)) - 0.7 * Math.atan2(sim.climb, Math.max(sim.v, 14)), P.h + sim.yaw, sim.steer * clamp(sim.v / 70, 0, 1) * (0.045 + 0.2 * sim.fold)); // in the air: nose up or down, and it banks
     carMesh.visible = !(playing && camMode !== 3 && camMode !== 1 && sim.ghost > 0 && Math.floor(now / 90) % 2 === 0);
     carMesh.userData.setBrake(sim.braking);
-    carMesh.userData.spin(dt, frozen ? 0 : sim.v, sim.steer);
+    carMesh.userData.spin(dt, frozen ? 0 : sim.v * (1 - sim.fold), sim.steer);
+    carMesh.userData.hover?.(sim.fold, sim.alt, sim.boosting ? 1 : 0, now / 1000);
     // sparks off the barrier while scraping it, backfire pops when lifting off at high revs
     CV.set(Math.sin(P.h + sim.yaw) * sim.v, 0, Math.cos(P.h + sim.yaw) * sim.v);
   } else CV.set(0, 0, 0);
@@ -1306,6 +1311,7 @@ function frame() {
     if (sim.limiter) { limiterOn = true; sound.cut(Math.floor(now / 42) % 2 ? 1 : 0.28); } else if (limiterOn) { limiterOn = false; sound.cut(1); }
     if (sim.boosting && !lastBoost) sound.nitro();
     lastBoost = sim.boosting;
+    if (sim.spec.fly) takeoff(dt);
     // tyres squeal when the car is pointed well off the road's line at speed or braking hard
     const slide = clamp((Math.abs(sim.yaw) - 0.12) / 0.12, 0, 1) * clamp((sim.v - 25) / 20, 0, 1) * 0.8 + (sim.braking && sim.v > 30 ? 0.45 : 0);
     sound.tires(mode === 'play' ? Math.min(1, slide) : 0);
@@ -1460,6 +1466,23 @@ function updateWreck(dt) {
   if (wreckT > 3.4 && mode === 'play') showOver();
 }
 /** Down to the last life: smoke pours off the bonnet, with the odd lick of flame. */
+/** The Tempo 88 takes off: at 88 mph and over it leaves two burning tracks on the road, in a crackle of blue sparks. */
+let tracks = 0, flew = false, trackAt = 0;
+function takeoff(dt) {
+  const up = sim.alt > 0;
+  if (up && !flew && sim.v > 39.3) { tracks = 0.7; trackAt = sim.s; FV.set(Math.sin(P.h), 0.3, Math.cos(P.h)); for (const k of [-1, 1]) { sim.road.toWorld(sim.s + sim.hl, sim.d + k * 0.6, FP); FD.set(FP.x, FP.y + 0.6, FP.z); fx.burst(FD, FV, hi ? 26 : 12, 7, CV, false); } }
+  flew = up;
+  if (tracks <= 0) return;
+  tracks -= dt;
+  for (; trackAt < sim.s; trackAt += hi ? 0.36 : 0.9) for (const k of [-1, 1]) {
+    sim.road.toWorld(trackAt - sim.hl * 0.5, sim.d + k * 0.78, FP);
+    fire.emit(FP.x + (Math.random() - 0.5) * 0.12, FP.y + 0.03, FP.z + (Math.random() - 0.5) * 0.12, 0, 0.5 + Math.random() ** 2 * 1.6, 0, 0.25 + Math.random() * 0.5, 0.09 + Math.random() * 0.15, 0.03, hi ? [4.4, 2.3, 0.7] : [1, 0.8, 0.35], hi ? [1.5, 0.2, 0.03] : [0.75, 0.12, 0.02], 0.85, 1);
+  }
+}
+/** And lands again: a puff from each tyre. */
+function touchdown() {
+  for (const [a, k] of [[1.18, 1], [1.18, -1], [-1.23, 1], [-1.23, -1]]) { sim.road.toWorld(sim.s + a, sim.d + k * 0.8, FP); for (let i = 0; i < 4; i++) smoke.emit(FP.x, FP.y + 0.1, FP.z, CV.x * 0.4 + (Math.random() - 0.5) * 1.6, 0.5 + Math.random() * 0.6, CV.z * 0.4 + (Math.random() - 0.5) * 1.6, 0.5 + Math.random() * 0.3, 0.3, 1.2, [0.62, 0.61, 0.6], [0.7, 0.7, 0.7], 0.22, 0); }
+}
 function trail(dt) {
   trailAcc += dt * (9 + sim.v * 0.18);
   const roof = carMesh.userData.roofH;

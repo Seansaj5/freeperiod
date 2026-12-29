@@ -36,7 +36,7 @@ function makeCode() {
 
 const MAPS = ['keys'];
 const cleanMap = () => MAPS[0];
-const fleet = new Set(['mango', 'marlin', 'barracuda', 'current', 'solstice', 'cove', 'atlas', 'vela', 'rs3', 'rs5', 'rs7', 'r8']);
+const fleet = new Set(['mango', 'marlin', 'barracuda', 'current', 'solstice', 'cove', 'atlas', 'vela', 'rs3', 'rs5', 'rs7', 'r8', 'gt3rs', 'gt2rs', 'tempo']);
 const cleanCar = (id) => fleet.has(id) ? id : 'marlin';
 const cleanLanes = (l) => ([2, 3, 4, 5].includes(l) ? l : 4);
 
@@ -119,7 +119,7 @@ wss.on('connection', (ws) => {
     if (!me) return;
     switch (m.t) {
       case 'st':
-        me.st = [me.id, Date.now(), num(m.s, -1e3, 1e8), num(m.d, -20, 20), num(m.y, -2, 2), num(m.v, 0, 200), m.b ? 1 : 0, num(m.sc, 0, 1e10) | 0, num(m.pd, 0, 1e9) | 0, num(m.m, 0, 20)];
+        me.st = [me.id, Date.now(), num(m.s, -1e3, 1e8), num(m.d, -20, 20), num(m.y, -2, 2), num(m.v, 0, 200), m.b ? 1 : 0, num(m.sc, 0, 1e10) | 0, num(m.pd, 0, 1e9) | 0, num(m.m, 0, 20), num(m.a, 0, 30)];
         break;
       case 'ping':
         send(ws, { t: 'pong', c: m.c, now: Date.now() });

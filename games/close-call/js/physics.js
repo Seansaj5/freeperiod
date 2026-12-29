@@ -2,6 +2,7 @@
 // yaw = the car's heading relative to the road (0 = straight down the lane, + = pointing left).
 import { LANE_W, AUX } from './city.js';
 import { clamp, damp, smooth } from './util.js';
+import { Flight, roofOf } from './flight.js';
 
 export const GEAR_TOPS = [0.22, 0.38, 0.53, 0.68, 0.84, 1.0];
 export const REDLINE = 7400;
@@ -45,6 +46,7 @@ export const PULL = 1.25; // an exit lane draws in a car whose middle is this cl
 
 export class CarSim {
   constructor(spec) {
+    this.flight = new Flight(); // only the Tempo 88 uses it
     this.setSpec(spec);
     this.reset(300, 0, 0);
   }
@@ -53,7 +55,12 @@ export class CarSim {
     this.spec = spec;
     this.hl = spec.body.L / 2;
     this.hw = spec.body.W / 2;
+    if (!spec.fly) this.flight.reset();
   }
+  /** Metres above the road, metres a second upwards, and the wheels: 0 on the road .. 1 folded flat. */
+  get alt() { return this.flight.alt; }
+  get climb() { return this.flight.climb; }
+  get fold() { return this.flight.fold; }
 
   /** Put the car on a road (the current one unless another is given). */
   reset(s, d, v, road = this.road) {
@@ -69,6 +76,7 @@ export class CarSim {
     this.wallCool = 0;
     this.scrape = 0;
     this.draft = false; // in another car's slipstream (set by the game each frame)
+    this.flight.reset();
   }
 
   /** Carry on along another road from exactly where we are now: same place, same direction. */
@@ -143,7 +151,7 @@ export class CarSim {
     const sp = this.spec;
     const boost = input.nitro && this.nitro > 0.02 && this.v > 5;
     this.boosting = boost;
-    if (boost) this.nitro = Math.max(0, this.nitro - dt * 0.28);
+    if (boost) this.nitro = Math.max(0, this.nitro - dt * (sp.fly ? 0.2 : 0.28));
     const vmax = (sp.top / 3.6) * (boost ? 1 + 0.1 * (sp.nitroPush ?? 1) : 1) * (this.draft ? 1.04 : 1);
 
     // --- gearbox: automatic picks the gear from the speed; manual keeps yours and has a rev limiter ---
@@ -209,9 +217,17 @@ export class CarSim {
     this.d += -v * Math.sin(this.yaw) * dt;
     if (this.road) { this.follow(ev); road = this.road; }
 
+    // --- in the air (Tempo 88)
+    if (sp.fly) {
+      if (this.flight.step(dt, { want: boost, v, s: this.s, d: this.d, hl: this.hl, hw: this.hw, road, traffic, n: nTraffic })) ev.push({ type: 'land' });
+      if (this.flight.safe) this.ghost = Math.max(this.ghost, 1.2);
+    }
+    const alt = this.alt;
+
     // --- walls (the left and right ones are not the same distance away) ---
     const side = this.d > road.midAt(this.s) ? 1 : -1, lim = road.wallAt(this.s, side) - this.hwEff;
-    if (this.d * side > lim - 0.01) {
+    if (alt > 1.2) { if (this.d * side > lim) { this.d = side * lim; if (-Math.sin(this.yaw) * side > 0) this.yaw = damp(this.yaw, 0, 8, dt); } } // nothing to scrape up there
+    else if (this.d * side > lim - 0.01) {
       const lat = -v * Math.sin(this.yaw) * side; // speed into the wall
       this.d = side * Math.min(this.d * side, lim);
       this.scrape = side;
@@ -228,6 +244,7 @@ export class CarSim {
     if (this.ghost <= 0 && !this.noHit) { // noHit: the owner's god mode drives straight through traffic
       for (let i = 0; i < nTraffic; i++) {
         const c = traffic[i];
+        if (alt > 0 && alt > roofOf(c)) continue; // over it
         const ds = this.s - c.s, dd = this.d - c.d;
         if (Math.abs(ds) > this.hl + c.hl + 1 || Math.abs(dd) > this.hl + c.hw + 1) continue; // nowhere near
         const gap = boxGap(this.s, this.d, this.hl, this.hw, this.yaw, c.s, c.d, c.hl, c.hw, c.yaw || 0, AX);

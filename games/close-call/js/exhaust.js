@@ -4,7 +4,7 @@
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 /** How hot each car runs as it leaves the shop: 0 never a flame .. 1 whenever it can. Small and quiet engines hardly glow; big, loud and racing ones do. */
-const TEMPER = { mango: 0.05, marlin: 0.08, cove: 0.14, atlas: 0.24, barracuda: 0.42, solstice: 0.48, rs5: 0.50, rs3: 0.52, rs7: 0.55, r8: 0.60, vela: 0.66 };
+const TEMPER = { mango: 0.05, marlin: 0.08, cove: 0.14, atlas: 0.24, barracuda: 0.42, solstice: 0.48, rs5: 0.50, rs3: 0.52, rs7: 0.55, r8: 0.60, vela: 0.66, gt3rs: 0.64, gt2rs: 0.7, tempo: 0.2 };
 /** The same with its parts. crackle: 0 (standard) .. 1.6 (ECU tune, exhaust and sport mode; see Sound.setTune). */
 export function temper(spec, crackle = 0) {
   const voice = spec?.engine?.voice; if (voice === 'ev') return 0;

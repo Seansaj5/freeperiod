@@ -82,7 +82,7 @@ export class Net {
         break;
       }
       case 'snap':
-        for (const [id, ts, s, d, y, v, b, sc, pd, mult] of m.p) {
+        for (const [id, ts, s, d, y, v, b, sc, pd, mult, alt = 0] of m.p) { // alt: metres above the road (a flying car)
           if (id === this.id) continue;
           const p = this.players.get(id);
           if (!p) continue;
@@ -91,7 +91,7 @@ export class Net {
           const at = this.place(s, d, y);
           if (!at) continue;
           if (last && Math.hypot(at.x - last.x, at.z - last.z) > 400) p.snaps.length = 0; // they started again somewhere else
-          p.snaps.push({ ts, v, b, ...at });
+          p.snaps.push({ ts, v, b, alt, ...at });
           if (p.snaps.length > 30) p.snaps.shift();
           p.sc = sc; p.pd = pd; p.m = mult;
         }
@@ -113,7 +113,7 @@ export class Net {
     const now = performance.now();
     if (now - this.sentAt < 100) return;
     this.sentAt = now;
-    this.send({ t: 'st', s: +(car.road.index * ROAD + car.road.station(car.s)).toFixed(2), d: +car.d.toFixed(3), y: +car.yaw.toFixed(4), v: +car.v.toFixed(2), b: car.boosting ? 1 : 0, sc: scorer.run, pd: Math.round(scorer.pending), m: scorer.mult });
+    this.send({ t: 'st', s: +(car.road.index * ROAD + car.road.station(car.s)).toFixed(2), d: +car.d.toFixed(3), y: +car.yaw.toFixed(4), v: +car.v.toFixed(2), b: car.boosting ? 1 : 0, sc: scorer.run, pd: Math.round(scorer.pending), m: scorer.mult, ...(car.alt > 0 && { a: +car.alt.toFixed(2) }) });
   }
 
   /** A packed position as a place in the city: { road, s, d, y, x, up, z, h }, or null if it makes no sense here. */
@@ -136,7 +136,7 @@ export class Net {
     const out = [], ts = this.serverNow() - 180;
     for (const p of this.players.values()) {
       const q = this.sample(p, ts, {});
-      if (q && Math.hypot(q.x - car.x, q.z - car.z) < 250) out.push({ road: q.road, s: q.s, d: q.d, v: q.v, yaw: q.y, hl: 2.3, hw: 0.97, braking: false });
+      if (q && Math.hypot(q.x - car.x, q.z - car.z) < 250) out.push({ road: q.road, s: q.s, d: q.d, v: q.v, yaw: q.y, hl: 2.3, hw: 0.97, alt: q.alt, braking: false });
     }
     return out;
   }
@@ -169,12 +169,12 @@ export class Net {
     if (a && ts >= a.ts && ts <= b.ts) {
       // in world space, so taking an exit between two snapshots is just another step
       const f = (ts - a.ts) / Math.max(1, b.ts - a.ts), mix = (k) => a[k] + (b[k] - a[k]) * f;
-      out.x = mix('x'); out.up = mix('up'); out.z = mix('z'); out.v = mix('v');
+      out.x = mix('x'); out.up = mix('up'); out.z = mix('z'); out.v = mix('v'); out.alt = mix('alt');
       out.h = a.h + (b.h - a.h - 2 * Math.PI * Math.round((b.h - a.h) / (2 * Math.PI))) * f;
       if (a.road === b.road) { out.s = b.s - b.road.near(b.s - a.s) * (1 - f); out.d = mix('d'); out.y = mix('y'); } else { out.s = b.s; out.d = b.d; out.y = b.y; }
     } else {
       const late = Math.min(0.5, Math.max(0, (ts - b.ts) / 1000));
-      out.s = b.s + b.v * late; out.d = b.d; out.y = b.y; out.v = b.v;
+      out.s = b.s + b.v * late; out.d = b.d; out.y = b.y; out.v = b.v; out.alt = b.alt;
       const q = b.road.toWorld(out.s, b.d, near);
       out.x = q.x; out.up = q.y; out.z = q.z; out.h = q.h + b.y;
     }

@@ -227,7 +227,7 @@ export class Cockpit {
         gear: ev1 ? (sim.v < 0.5 ? 'P' : 'D') : sim.manual || sim.v >= 0.5 ? String(gear + 1) : 'N',
         speed: sim.v * k, unit: mph ? 'MPH' : 'KM/H', max: sp.top * (mph ? 0.6214 : 1) * 1.06, nitro: sim.nitro, boost: sim.boosting, manual: sim.manual && !ev1, limiter: sim.limiter,
         t: now, sport: !!sp.tuned?.sport, gx: this.gx || 0, gz: this.gz || 0, load: sim.load,
-        brake: !!sim.braking, steer: sim.steer, dark: clamp(world.lampStrength ?? 0), dist: (this.dist = (this.dist ?? 0) + sim.v * Math.min(dt, 0.1)),
+        brake: !!sim.braking, steer: sim.steer, dark: clamp(world.lampStrength ?? 0), fly: sim.fold || 0, alt: sim.alt || 0, dist: (this.dist = (this.dist ?? 0) + sim.v * Math.min(dt, 0.1)),
       };
       cab.live?.(state, dt);
       if ((cab.slow ? this.frame % 4 === 3 : this.frame % 2 === 0) || !cab.initialized) { // slow: a large picture that is never the same twice, with real needles in front of it

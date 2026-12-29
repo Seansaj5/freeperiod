@@ -144,6 +144,7 @@ export class Drivers {
     this.slow = dt > 0 ? damp(this.slow, clamp((P.v - this.wasV) / dt, -40, 20), 14, dt) : this.slow; // how hard you are braking
     const add = (q, me) => {
       const b = B[k] || (B[k] = { fx: NaN, v: 0, acc: 0 }), x = b.fx, v = b.v;
+      if (q.alt > 3) return; // nobody brakes for a car in the air
       if (!this.flat(b, q.road, q.s, q.d) || Math.abs(b.fx - P.s) > 400) return;
       const yaw = q.yaw || 0;
       b.v = q.v * Math.cos(yaw); b.vy = -q.v * Math.sin(yaw); b.hl = q.hl ?? 2.3; b.hw = (q.hw ?? 0.95) + (q.hl ?? 2.3) * Math.abs(Math.sin(yaw)) * 0.8; b.braking = !!q.braking; b.me = me; b.ghost = q.ghost > 0; 

@@ -5,6 +5,7 @@
 //   head / tail - headlights and tail lights, drawn unlit so they glow
 //   headGlow / tailGlow - soft additive flares around the lights
 // Cars face +z, sit on y = 0, and are centred on x = 0, z = 0.
+import { Hover } from './hover.js';
 import * as THREE from 'three';
 import { carbonTexture, Finest } from './studio.js';
 import { isPacked, studioBest, studioCar, studioHold, studioLoad, studioReady } from './studio-cars.js';
@@ -999,8 +1000,10 @@ export function buildCar(spec, paint, far = false) {
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(spec.body.W + 0.7, spec.body.L + 0.9), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.9 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.033;
   group.add(shadow);
+  const hover = spec.fly ? new Hover(group, wheels, W.r, spec.body.clear, shadow) : null;
   let roll = 0;
   group.userData = {
+    hover: hover && ((fold, alt, power, t) => hover.set(fold, alt, power, t)), // only on a car that flies
     hl: geo.hl, hw: geo.hw, exhausts: geo.exhausts, roofH: geo.roofH,
     wheels: wheels.map((w) => w.pivot), wheelR: W.r, paintMat: mats[PAINT],
     setPaint: (c) => mats[PAINT].color.setHex(c),
@@ -1024,7 +1027,7 @@ export function buildCar(spec, paint, far = false) {
       for (const w of wheels) { w.spin.rotation.x = roll; if (w.front) w.pivot.rotation.y = -steer * 0.35; }
     },
     // Body/wheel geometry is shared from MODEL_CACHE; dispose only instance-owned resources.
-    dispose: () => { letGo?.(); shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, glass, ...(lens ? [lens] : []), headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
+    dispose: () => { letGo?.(); hover?.dispose(); shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, glass, ...(lens ? [lens] : []), headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
   };
   const best = !far && spec.body.studio && studioBest(spec.body.studio); if (best) group.userData.dress(best);
   return group;

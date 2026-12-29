@@ -95,7 +95,7 @@ export class Scorer {
       }
       r.seen = this.time;
       const gap = boxGap(car.s, car.d, car.hl, car.hw, car.yaw, c.s, c.d, c.hl, c.hw, c.yaw || 0);
-      if (gap < -HIT_SLACK || car.ghost > 0 || !inBounds) r.dead = true;
+      if (gap < -HIT_SLACK || car.ghost > 0 || !inBounds || car.alt > 0.8) r.dead = true; // flying over somebody is not a close call
       r.min = Math.min(gap, r.min);
       r.cockpit &&= cockpit;
       // Sample the divider and passing side while abreast. Steering back onto
