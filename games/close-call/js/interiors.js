@@ -63,6 +63,12 @@ Object.assign(cockpit, {
   rs7: vorsa('rs7', { fam:'gt', dash:0x262223, panel:0x4a2d28, door:0x663830, seat:0x854639, liner:0x2a2628, accent:0xe0b08c, glow:0xff5a4a, trim:['metal',0x545963], wheel:{r:0.184, sq:2.45, flat:0.8}, suit:0x2a2023 }),
   r8: vorsa('r8', { fam:'superc', dash:0x373738, panel:0x313132, door:0x353536, seat:0x2f2f30, accent:0xe0202c, glow:0xff3b40, wheel:{r:0.174, sq:2.2, flat:0.87, tube:0.0168}, suit:0x2b2b2c }),
 });
+// Zuffen GT3 RS and GT2 RS, and the Tempo 88 (dash.py and trim.py in art/cars)
+for (const [id, r] of Object.entries({
+  gt3rs: { dash:0x343434, panel:0x2d2d2e, door:0x323233, seat:0x343435, accent:0xd01822, glow:0xf2f4f6, trim:carbon, shift:'paddle', suit:0x2a2b2e },
+  gt2rs: { dash:0x343333, panel:0x2d2d2e, door:0x323233, seat:0x7a1c1f, accent:0xd81e24, glow:0xf2f4f6, trim:carbon, shift:'paddle', suit:0x2b2729 },
+  tempo: { dash:0x6d6f71, panel:0x333335, door:0x77797c, seat:0x7b7d80, accent:0xff9a2e, glow:0xffb060, trim:nickel, shift:'stick', knob:'leather', suit:0x3b3f46 },
+})) cockpit[id] = { ...cockpit.marlin, screen:'none', ...r };
 export const INTERIOR_IDS = Object.keys(cockpit);
 export function interiorOf(id) {
   const r = cockpit[id] ?? cockpit.marlin;

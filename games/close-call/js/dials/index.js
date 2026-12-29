@@ -8,4 +8,7 @@ import atlas from './atlas.js';
 import vela from './vela.js';
 import solstice from './solstice.js';
 import r8 from './r8.js';
-export const OWN_DIALS = { mango, cove, marlin, barracuda, current, atlas, vela, solstice, r8 };
+import gt3rs from './gt3rs.js';
+import gt2rs from './gt2rs.js';
+import tempo from './tempo.js';
+export const OWN_DIALS = { mango, cove, marlin, barracuda, current, atlas, vela, solstice, r8, gt3rs, gt2rs, tempo };

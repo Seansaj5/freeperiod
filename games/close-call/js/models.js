@@ -6,6 +6,7 @@
 //   headGlow / tailGlow - soft additive flares around the lights
 // Cars face +z, sit on y = 0, and are centred on x = 0, z = 0.
 import { Hover } from './hover.js';
+import { cutFlap, Flap } from './flap.js';
 import * as THREE from 'three';
 import { carbonTexture, Finest } from './studio.js';
 import { isPacked, studioBest, studioCar, studioHold, studioLoad, studioReady } from './studio-cars.js';
@@ -973,7 +974,9 @@ export function buildCar(spec, paint, far = false) {
   if (steel) dressPaint(mats[PAINT], spec, paint ?? spec.color);
   if (geo.parts[4] || geo.wheel.parts[4]) mats.push(carbonMaterial());
   const slots = [];
-  geo.parts.forEach((g, i) => { if (g) { const m = new THREE.Mesh(g, mats[i]); slots.push({ mesh: m, full: g }); group.add(m); } });
+  const cut = spec.body.flap && geo.parts[4] && cutFlap(geo.parts[4], spec.body.flap), flap = cut ? new Flap(group, spec.body.flap) : null; // a wing with a flap that moves
+  geo.parts.forEach((g, i) => { if (g) { if (cut && i === 4) g = cut[0]; const m = new THREE.Mesh(g, mats[i]); slots.push({ mesh: m, full: g }); group.add(m); } });
+  if (cut) slots.push({ mesh: flap.hang(new THREE.Mesh(cut[1], mats[4])), full: cut[1] });
   const glass = HI
     ? new THREE.MeshStandardMaterial({ vertexColors:true, metalness:0.43, roughness:0.125, envMap:ENV, envMapIntensity:0.83 })
     : new THREE.MeshPhongMaterial({vertexColors:true,shininess:65,specular:0x7d86a7});
@@ -1011,6 +1014,7 @@ export function buildCar(spec, paint, far = false) {
   const hover = spec.fly ? new Hover(group, wheels, W.r, spec.body.clear, shadow) : null;
   let roll = 0;
   group.userData = {
+    flap: flap && ((want, dt) => flap.set(want, dt)), // 1 flat, -1 up as an air brake
     hover: hover && ((fold, alt, power, t) => hover.set(fold, alt, power, t)), // only on a car that flies
     hl: geo.hl, hw: geo.hw, exhausts: geo.exhausts, roofH: geo.roofH,
     wheels: wheels.map((w) => w.pivot), wheelR: W.r, paintMat: mats[PAINT],
@@ -1018,7 +1022,7 @@ export function buildCar(spec, paint, far = false) {
     // the finest version of this car (studio.js), once it has been fetched: see main.js for when it is shown
     finest: null,
     outdated: () => packed && !here && studioReady(id, detail), // a stand-in, and the real one has come
-    dress: (list) => { const slot = { paint: mats[PAINT], gloss: mats[GLASS], trim: mats[TRIM], metal: mats[METAL], carbon: mats[4] ?? mats[GLASS], glass, lens: lens ?? glass, head: headMat, tail: tailMat }; group.userData.finest = new Finest(list, places, (k) => slot[k] ?? mats[TRIM], plain); },
+    dress: (list) => { const slot = { paint: mats[PAINT], gloss: mats[GLASS], trim: mats[TRIM], metal: mats[METAL], carbon: mats[4] ?? mats[GLASS], glass, lens: lens ?? glass, head: headMat, tail: tailMat }; group.userData.finest = new Finest(list, places, (k) => slot[k] ?? mats[TRIM], plain); flap?.dress(group.userData.finest); },
     // blown up: everything scorched, lights dead, no shadow blob (it would tumble with the body)
     burn: () => {
       for (const m of mats) if (m && m.color) { m.color.lerp(CHAR, 0.82); if (m.envMapIntensity !== undefined) m.envMapIntensity = 0.12; if (m.roughness !== undefined) m.roughness = Math.max(m.roughness, 0.85); }

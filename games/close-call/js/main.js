@@ -901,6 +901,7 @@ function updateRemotes(dt) {
     r.mesh.visible = r.tag.visible = vis;
     if (!vis) continue;
     RP.x = smp.x; RP.y = smp.up; RP.z = smp.z;
+    r.mesh.userData.flap?.(smp.b ? 1 : 0, dt);
     if (r.mesh.userData.hover) { const alt = smp.alt || 0; r.fold = clamp((r.fold || 0) + (alt > 0.9 ? dt : -dt) / 0.5, 0, 1); r.mesh.userData.hover(r.fold, alt, smp.b ? 1 : 0, ts / 1000); RP.y += alt; }
     r.mesh.position.set(RP.x, RP.y, RP.z);
     r.mesh.rotation.set(-Math.atan(smp.road.grade(smp.s)), smp.h, 0);
@@ -1279,6 +1280,7 @@ function frame() {
     carMesh.rotation.set(clamp(-aLong * 0.0035, -0.035, 0.035) - Math.atan(sim.road.grade(sim.s)) - 0.7 * Math.atan2(sim.climb, Math.max(sim.v, 14)), P.h + sim.yaw, sim.steer * clamp(sim.v / 70, 0, 1) * (0.045 + 0.2 * sim.fold)); // in the air: nose up or down, and it banks
     carMesh.visible = !(playing && camMode !== 3 && camMode !== 1 && sim.ghost > 0 && Math.floor(now / 90) % 2 === 0);
     carMesh.userData.setBrake(sim.braking);
+    if (!frozen) carMesh.userData.flap?.(sim.boosting ? 1 : sim.braking && sim.v > 14 ? -1 : 0, dt);
     carMesh.userData.spin(dt, frozen ? 0 : sim.v * (1 - sim.fold), sim.steer);
     carMesh.userData.hover?.(sim.fold, sim.alt, sim.boosting ? 1 : 0, now / 1000);
     // sparks off the barrier while scraping it, backfire pops when lifting off at high revs
