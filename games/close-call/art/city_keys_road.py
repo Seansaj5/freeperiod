@@ -34,7 +34,7 @@ def tiki():  # a big thatched bar open on all sides
     if LV.now:
         [stool(x, .35, .16, .78, 0x6a4424) for x in np.linspace(-3.8, 2.6, 8)]; man(-2.4, .16, -1.7, 0, 'stand', 0xe05a7a, 0x3a3a40); man(.6, .16, -1.6, .2, 'wave', 0x3f9a92, 0x3a3a40, 0x8a5a3c); man(-1.5, .16, .5, PI, 'lean', 0xf0b040, 0x4a5a70, 0xe0b08a); man(1.2, .16, .5, PI + .3, 'lean', 0xf4f0e6, 0x2f6f86, 0xb98462, 0xe0c890); man(2.1, .16, .55, PI - .4, 'lean', 0x6a9ad0, 0x5a4a3a, 0xc8966e)
         for x in (-4.2, 0, 4.2): table(x, 2.7, .16, 0x9a7848, 2, 0x6a4424, x); lantern(x, 2.85, 1.6); fan(x, 3.1, 0, .6, 0x9a7848)
-        [bulbs((a, 2.72, D / 2 + .5), (b, 2.72, D / 2 + .5), 9, .28) for a, b in ((-5.6, -1.9), (-1.9, 1.9), (1.9, 5.6))]; [torch(x, D / 2 + 1.4) for x in (-6.4, 6.4)]; board(5.9, 3.2, 2.2, 0x2fa8a8, ry=.5); board(6.3, 2.8, 2.0, 0xf08a3a, ry=.8); cb(-6.0, 0, 2.0, .7, .55, .5, ('paint', 0xd8584a))
+        [torch(x, D / 2 + 1.4) for x in (-6.4, 6.4)]; board(5.9, 3.2, 2.2, 0x2fa8a8, ry=.5); board(6.3, 2.8, 2.0, 0xf08a3a, ry=.8); cb(-6.0, 0, 2.0, .7, .55, .5, ('paint', 0xd8584a))
     with at(0, 3.55, D / 2 + .85, 0, rx=-.12):
         plaque([(math.cos(t) * 2.9, math.sin(t) * .55) for t in np.linspace(0, TAU, 25 if LV.now == 2 else 13)[:-1]], 0, .1, ('wood', 0x7a4f2a), ('wood', 0xe8d8b0), back=True); words('Mango Bay', .82, ('neon', 0xffa63a), 0, .06, .1, .05, font='script', far=True); words('TIKI BAR', .22, ('sign', 0x9ff0dc), 1.5, -.33, .1, .03)
 
@@ -238,7 +238,7 @@ def silver():  # a polished aluminium trailer under its awning
     bar((L / 2 - .3, .5, 0), (L / 2 + 1.1, .5, 0), .12, .1, IRON); cb(L / 2 + .9, 0, 0, .1, .5, .1, IRON); [cb(x, 0, z, .12, y + .2, .12, IRON, 'ud') for x in (-2.9, 2.7) for z in (-.8, .8)]
     stripes(-2.9, 2.4, 2.75, W / 2, 2.3, .45, 0xf4efe0, 0x2f9a96, 14); [rod((x, 0, W / 2 + 2.25), (x, 2.3, W / 2 + 2.25), .025, ALU, 5) for x in (-2.8, 2.3)]
     if LV.now:
-        table(-1.4, W / 2 + 1.3, 0, 0xf2efe6, 2, 0xf08a6a); bulbs((-2.8, 2.36, W / 2 + 2.3), (2.3, 2.36, W / 2 + 2.3), 10, .22); turn([(.32, 0), (.3, .3), (.12, .34)], ('metal', 0x2b2d31), 9, 1.9, 2.9); man(-1.4 + .85, .02, W / 2 + 1.35, PI / 2 + PI, 'sit', 0xf0b040, 0x4a6a80, hat=0xe8dcc0)
+        table(-1.4, W / 2 + 1.3, 0, 0xf2efe6, 2, 0xf08a6a); turn([(.32, 0), (.3, .3), (.12, .34)], ('metal', 0x2b2d31), 9, 1.9, 2.9); man(-1.4 + .85, .02, W / 2 + 1.35, PI / 2 + PI, 'sit', 0xf0b040, 0x4a6a80, hat=0xe8dcc0)
         for x, z in ((3.4, 2.4), (3.8, 2.9)): rod((x, 0, z), (x, .5, z), .012, IRON, 3); ball(x, .62, z, .14, ('paint', 0xf07aa0), 7, 5, (.8, .8, 1.3)); pipe([(x, .66, z + .15), (x, .86, z + .24), (x, .98, z + .16), (x, .96, z + .30)], .03, ('paint', 0xf07aa0), 5)
 
 
@@ -249,7 +249,7 @@ def mobile():  # a mobile home that has not moved for forty years
     if LV.now: [bx(-L / 2 - .02, L / 2 + .02, y + v, y + v + .3, W / 2, W / 2 + .025, ('metal', 0xf4f1e8), 'b') for v in (.05,)]
     P = [(-L / 2 - .2, y + h, W / 2 + .2), (L / 2 + .2, y + h, W / 2 + .2), (L / 2 + .2, y + h + .4, 0), (-L / 2 - .2, y + h + .4, 0)]; roof_face(P, TIN); roof_face([(-p[0], p[1], -p[2]) for p in P], TIN); bx(-L / 2 - .2, L / 2 + .2, y + h - .1, y + h, -W / 2 - .2, W / 2 + .2, WHITE); [face([(s * (L / 2 + .2), y + h, W / 2 * s + .2 * s), (s * (L / 2 + .2), y + h, -W / 2 * s - .2 * s), (s * (L / 2 + .2), y + h + .4, 0)], WHITE) for s in (1, -1)]
     x0, x1, z0, z1 = -3.6, 2.6, W / 2, W / 2 + 2.6; bx(x0, x1, y - .14, y, z0, z1, ('deck', 0xa89478)); piers(x0, x1, z0 + .2, z1 - .1, y - .14, 3, 2, s=.2); roof_face([(x0 - .2, y + 2.2, z1 + .2), (x1 + .2, y + 2.2, z1 + .2), (x1 + .2, y + h, z0), (x0 - .2, y + h, z0)], ('metal', 0xe4e6e0)); q((x1 + .2, y + 2.14, z1 + .2), (x0 - .2, y + 2.14, z1 + .2), (x0 - .2, y + h - .06, z0), (x1 + .2, y + h - .06, z0), WHITE); [post(x, z1 - .08, y, 2.15, WHITE, 'square') for x in (x0 + .1, -.5, x1 - .1)]; rail((x0 + .1, z1 - .08), (-2.2, z1 - .08), y); rail((-.9, z1 - .08), (x1 - .1, z1 - .08), y); steps(-1.55, z1, y, 1.2, OLD)
-    if LV.now: rocker(.4, y, z0 + 1.0, 0x4fb0a8); rocker(1.6, y, z0 + 1.0, 0x4fb0a8); lantern(-.6, y + 2.3, z0 + .5); pot(2.9, z1 + .4, 0, bloom=0xf0609a); pot(-4.2, z0 + .5, 0, bloom=0xf0c040); ac(5.2, 0, W / 2 + .5); bulbs((x0, y + 2.05, z1 + .15), (x1, y + 2.05, z1 + .15), 11, .2); rod((5.4, y + h, -1), (5.4, y + h + 2.2, -1), .025, STEEL, 4); [rod((4.9 + i * .1, y + h + 1.7 + i * .12, -1), (5.9 - i * .1, y + h + 1.7 + i * .12, -1), .012, STEEL, 3) for i in range(4)]
+    if LV.now: rocker(.4, y, z0 + 1.0, 0x4fb0a8); rocker(1.6, y, z0 + 1.0, 0x4fb0a8); lantern(-.6, y + 2.3, z0 + .5); pot(2.9, z1 + .4, 0, bloom=0xf0609a); pot(-4.2, z0 + .5, 0, bloom=0xf0c040); ac(5.2, 0, W / 2 + .5); rod((5.4, y + h, -1), (5.4, y + h + 2.2, -1), .025, STEEL, 4); [rod((4.9 + i * .1, y + h + 1.7 + i * .12, -1), (5.9 - i * .1, y + h + 1.7 + i * .12, -1), .012, STEEL, 3) for i in range(4)]
 
 
 @model('pie')

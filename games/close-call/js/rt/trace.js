@@ -74,15 +74,15 @@ export const SPOT = `
     if (own.a < 0.99) {
       if (kind == 201 && h.car >= 0 && min(col.r, min(col.g, col.b)) > 0.8) col *= paint * paint;
       float sun = max(dot(n, uSunW), 0.0); sun = sun > 0.0 ? sun * sunShade(p, n) : 0.0;
-      vec3 sky = mix(uSkyDown, uSkyUp, 0.5 + 0.5 * n.y) * (0.35 + 0.65 * open) + uSide * pow(0.5 + 0.5 * dot(n, normalize(vec3(uSunW.x, 0.25, uSunW.z))), 2.0);
+      vec3 sky = mix(uSkyDown, uSkyUp, 0.5 + 0.5 * n.y) * (0.35 + 0.65 * open) + uSide * pow(max(0.5 + 0.5 * dot(n, normalize(vec3(uSunW.x, 0.25, uSunW.z))), 0.0), 2.0);
       L = col * 0.3183 * (uSunLight * sun + sky);
       if (kind == 254) L = col * float((D.y >> 16u) & 255u) / 32.0;
       else if (kind == 14) L += col * mix(0.25, 5.0, eve); else if (kind == 15) L += col * mix(0.22, 3.4, eve); else if (kind == 16) L += col * mix(0.10, 0.95, eve); else if (kind == 22) L += col * eve;
       else if (kind == 8 || kind == 9) {
         vec2 uv = uintBitsToFloat(uvec2(B.w, C.w)) + unpackHalf2x16(D.x) * h.b.x + unpackHalf2x16(D.z) * h.b.y; float seed = float(D.y & 255u) / 255.0; vec2 cell = floor(uv); float a = hs(cell + seed * 57.0), b = hs(cell.yx * 1.7 + seed * 31.0 + 4.0), c = hs(cell + 19.0 + seed * 13.0);
-        vec3 lamp = mix(vec3(1.0, 0.63, 0.30), b > 0.86 ? vec3(0.45, 0.65, 1.0) : vec3(1.0, 0.80, 0.56), b); vec3 r = reflect(d, n); float f = 0.10 + 0.9 * pow(1.0 - abs(dot(d, n)), 5.0);
+        vec3 lamp = mix(vec3(1.0, 0.63, 0.30), b > 0.86 ? vec3(0.45, 0.65, 1.0) : vec3(1.0, 0.80, 0.56), b); vec3 r = reflect(d, n); float f = 0.10 + 0.9 * pow(max(1.0 - abs(dot(d, n)), 0.0), 5.0);
         L = skyAt(normalize(vec3(r.x, abs(r.y), r.z)), 3.0) * f + (kind == 8 ? lamp * step(0.42, a) * mix(0.55, 1.0, c) * 0.55 * eve : vec3(0.0));
-      } else if (kind == 201 || kind == 7) { vec3 r = reflect(d, n); L += skyAt(normalize(vec3(r.x, abs(r.y), r.z)), 3.0) * (kind == 7 ? 0.7 : 0.05 + 0.5 * pow(1.0 - abs(dot(d, n)), 5.0)); }
+      } else if (kind == 201 || kind == 7) { vec3 r = reflect(d, n); L += skyAt(normalize(vec3(r.x, abs(r.y), r.z)), 3.0) * (kind == 7 ? 0.7 : 0.05 + 0.5 * pow(max(1.0 - abs(dot(d, n)), 0.0), 5.0)); }
       L = mix(L, own.rgb, own.a);
     } else L = own.rgb;
     return mix(L, airColour(d * h.t), hazeOver(d * h.t, o.y, uFar) * uAir.w);

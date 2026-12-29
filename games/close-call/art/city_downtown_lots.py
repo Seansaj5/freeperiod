@@ -105,8 +105,7 @@ def truck(x, z, hue, lv, R):
 @model
 def trucks(lv, R):
     """Two food trucks, tables and strings of light."""
-    ground(M('asphalt', 0x7b7772)); truck(-5.0, -5, 0xc9573f, lv, R); truck(4.6, -5.6, 0x3a8f96, lv, R); P = [(-9.8, -1.6), (0, -1.6), (9.8, -1.6), (-9.8, 8.8), (0, 8.8), (9.8, 8.8)]; [rod((x, 0, z), (x, 4.4, z), .06, WOODD, 6 if lv else 3) for x, z in P]; S = [(0, 1), (1, 2), (3, 4), (4, 5), (0, 4), (1, 5), (1, 3), (2, 4)]
-    for a, b in (S if lv else S[:4]): lights((P[a][0], 4.4, P[a][1]), (P[b][0], 4.4, P[b][1]), .7, lv, 13)
+    ground(M('asphalt', 0x7b7772)); truck(-5.0, -5, 0xc9573f, lv, R); truck(4.6, -5.6, 0x3a8f96, lv, R); P = [(-9.8, -1.6), (0, -1.6), (9.8, -1.6), (-9.8, 8.8), (0, 8.8), (9.8, 8.8)]; [rod((x, 0, z), (x, 4.4, z), .06, WOODD, 6 if lv else 3) for x, z in P]  # the strings between the posts: js/fairy.js, SETS
     W = M('wood', 0xb98a55)
     for x, z in ((-6.4, 1.6), (0, 2.4), (6.4, 1.4), (-4, 6.2), (3.6, 6.4)): cb(x, .72, z, 1.9, .07, .78, W); [cb(x, .43, z + s * .72, 1.9, .06, .28, W) for s in (-1, 1)]; ([bar((x + e, 0, z - .6), (x + e, .72, z + .25), .08, .1, W) or bar((x + e, 0, z + .6), (x + e, .72, z - .25), .08, .1, W) for e in (-.7, .7)] if lv else None)
 
@@ -119,7 +118,6 @@ def conbar(lv, R):
         sheet(-5.6, .2, 5.6, 2.45, 0, M('paint', 0x2f6f7f, 0)); room(-4.6, 1.0, 4.6, 2.3, .02, 5, 1); cb(0, .92, .3, 9.6, .08, .7, WOODD); q((-4.8, 2.35, .02), (4.8, 2.35, .02), (4.8, 2.75, 1.5), (-4.8, 2.75, 1.5), M('fabric', 0xe6dcc8))
         if lv == 2: goods(-4.4, 4.4, 1.0, .1, R, 2); [cb(x, .6, .95, .32, .06, .32, WOODD) or rod((x, 0, .95), (x, .6, .95), .03, DARK, 4) for x in np.arange(-4, 4.1, 1.15)]
     bx(-7.5, 4.7, 5.3, 5.38, -7, -4.6, DECK_); rail([(-7.4, -4.6), (4.6, -4.6)], 5.38, DARK, lv, 1.0, None, False); bx(-7.5, 4.7, 5.24, 5.32, -4.56, -4.5, LED(0xffb04a)); [rod((x, 0, z), (x, 4.6, z), .05, DARK, 5) for x, z in ((-9.8, 8), (0, 8.4), (9.8, 8))]
-    [lights(a, b, .8, lv, 14) for a, b in (((-9.8, 4.6, 8), (-7, 5.6, -4.6)), ((0, 4.6, 8.4), (-1, 5.6, -4.6)), ((9.8, 4.6, 8), (4.4, 5.6, -4.6)), ((-9.8, 4.6, 8), (0, 4.6, 8.4)), ((0, 4.6, 8.4), (9.8, 4.6, 8)))[:5 if lv else 2]]
     for x, z in ((-6, 2), (-1, 3.6), (4, 1.6), (-4, 6.4), (2, 7)): lathe_(x, z, [(.42, .08), (.48, .5), (.42, .95), (0, .97)], WOODD, 10 if lv else 5)
 
 
@@ -278,7 +276,7 @@ def terrace(lv, R):
     r = rect(14, 3.6); slab(r, 0, .1, DECK_); P = M('wood', 0x5f4632)
     for s in (-1, 1): bx(s * 7 - .3, s * 7 + .3, .1, .75, -1.8, 1.8, P, 'd'); [crown_leaves(s * 7, 1.0, z, .5, lv, R) for z in (-1.2, 0, 1.2)] if lv else None
     for x0, x1 in ((-6.7, -1.6), (1.6, 6.7)): bx(x0, x1, .1, .7, 1.5, 1.85, P, 'd'); planting(x0 + .1, x1 - .1, .68, 1.68, .3, lv, R, .5) if lv else None
-    [rod((x, .1, z), (x, 3.3, z), .04, DARK, 5) for x in (-6.9, 0, 6.9) for z in (-1.7, 1.7)] if lv else None; [lights((a, 3.3, z), (b, 3.3, z), .35, lv, 9) for a, b in ((-6.9, 0), (0, 6.9)) for z in (-1.7, 1.7)] if lv else None
+    [rod((x, .1, z), (x, 3.3, z), .04, DARK, 5) for x in (-6.9, 0, 6.9) for z in (-1.7, 1.7)] if lv else None
 
 
 MODELS = {'garden': garden, 'basin': basin, 'pavilion': pavilion, 'court': court, 'play': play, 'parking': parking, 'sculpture': sculpture, 'trucks': trucks, 'conbar': conbar, 'yard': yard, 'paintwalls': paintwalls, 'fuel': fuel, 'motel': motel, 'house0': house0, 'house1': house1, 'house2': house2, 'flats0': flats0, 'flats1': flats1,

@@ -92,7 +92,9 @@ def cull(m, eyes=None, n=64):
                 if hits >= need: return True
             elif hits + len(dirs) - q - 1 < need: return False
         return False
-    front = np.array([seen(f, g[f]) for f in range(len(P))]); solid = ~np.isin(m['slot'], list(SEE_THROUGH)); back = np.array([solid[f] and (plainly if front[f] else seen)(f, -g[f]) for f in range(len(P))])
+    # the wheel houses show through slits that 64 directions can miss: they always stay, and face the wheel
+    kept = np.isin(m['name'], ['liner', 'arch']) if eyes is None else np.zeros(len(P), bool); hub = np.where(mid[:, 2] > 0, body.AXF, body.AXR); inward = g[:, 1] * (body.WR - mid[:, 1]) + g[:, 2] * (hub - mid[:, 2]) - g[:, 0] * np.sign(mid[:, 0]) * -.02 > 0
+    front = np.array([inward[f] if kept[f] else seen(f, g[f]) for f in range(len(P))]); solid = ~np.isin(m['slot'], list(SEE_THROUGH)); back = np.array([solid[f] and (not front[f] if kept[f] else (plainly if front[f] else seen)(f, -g[f])) for f in range(len(P))])
     turned = {k: (v[back][:, ::-1] * (-1 if k == 'N' else 1) if k in 'PNCA' else v[back]) for k, v in m.items()}
     r = {k: np.concatenate([v[front], turned[k]]) for k, v in m.items()}; say('   front', front.sum(), 'behind', back.sum(), 'both', (front & back).sum(), 'of', len(P))
     if os.environ.get('PARTS'): n, c = np.unique(r['name'], return_counts=True); print('     ', ', '.join('%s %d' % (n[i], c[i]) for i in np.argsort(-c)[:26]))
@@ -169,8 +171,9 @@ def outside(low):
     with gather() as g: passengers(low)
     g.set(group='shell')
     car = list(Part.all); Part.all.clear()
-    turn, still, letters = parts.wheel(); near, far = letters(False), letters(True)
-    for q, k in ((turn, 'turn'), (still, 'still'), (near, 'near'), (far, 'far')): q.set(group=k)
+    turn, still, letters, tyre = parts.wheel(); near, far, tnear, tfar = letters(False), letters(True), tyre(False), tyre(True)
+    for q, k in ((turn, 'turn'), (still, 'still'), (near, 'near'), (far, 'far'), (tnear, 'turnnear'), (tfar, 'turnfar')):
+        if len(q): q.set(group=k)
     w = list(Part.all); Part.all.clear()
     return car, w
 
@@ -277,7 +280,7 @@ def blend(keep, path):
             if not len(p.F): continue
             c = p.C; p.C = c * lin(0xff5422) if tint and p.slot == 'paint' else c; o = preview.mesh_of(p, M); p.C = c; bpy.context.collection.objects.unlink(o); col.objects.link(o); o.matrix_world = UPRIGHT @ X
     add(car, 'Solstice R', tint=True)
-    for i, (x, z) in enumerate(((.849, body.AXF), (-.849, body.AXF), (.857, body.AXR), (-.857, body.AXR))): add([p for p in w if p.group != ('far' if x > 0 else 'near')], 'Wheel %d' % (i + 1), Matrix.Translation((x, parts.WR, z)) @ Matrix.Diagonal((1 if x > 0 else -1, 1, 1, 1)))
+    for i, (x, z) in enumerate(((.849, body.AXF), (-.849, body.AXF), (.857, body.AXR), (-.857, body.AXR))): add([p for p in w if p.group not in (('far', 'turnfar') if x > 0 else ('near', 'turnnear'))], 'Wheel %d' % (i + 1), Matrix.Translation((x, parts.WR, z)) @ Matrix.Diagonal((1 if x > 0 else -1, 1, 1, 1)))
     add(still, 'Cabin', Matrix.Translation((3, 0, 0))); r = cabin.RAKE
     add(sw, 'Steering wheel', Matrix.Translation((3, 0, 0)) @ Matrix(((-1, 0, 0, cabin.WHEEL[0]), (0, math.cos(r), math.sin(r), cabin.WHEEL[1]), (0, math.sin(r), -math.cos(r), cabin.WHEEL[2]), (0, 0, 0, 1))))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path), compress=True); say('saved', path)

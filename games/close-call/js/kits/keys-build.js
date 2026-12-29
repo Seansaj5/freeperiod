@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { has, model, want } from '../assets.js';
 import { Faces, S, surfaceMaterial } from '../surface.js';
+import { SETS } from '../fairy.js';
 
 // Colours of the lamplight that is baked into the models (city_keys_kit.py, WASH), in the order of their numbers there.
 const WASH = [[1, 0.62, 0.3], [1, 0.1, 0.42], [0.08, 0.7, 1], [0.42, 0.18, 1], [0.1, 1, 0.55], [1, 0.34, 0.05], [0.95, 0.9, 0.85], [1, 0.06, 0.05]];
@@ -66,7 +67,7 @@ export function wakeMaterial(ctx) {
       float kn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(kh(i), kh(i + vec2(1., 0.)), f.x), mix(kh(i + vec2(0., 1.)), kh(i + 1.), f.x), f.y); }
       ` + sh.fragmentShader.replace('#include <color_fragment>', `
       float edge = abs(vK.x), arm = smoothstep(0.55, 0.85, edge) * smoothstep(1.0, 0.92, edge), mid = smoothstep(0.42, 0.1, edge) * 0.9, f = kn(vS * 1.6 + vec2(0.0, uHour.w * 1.2)) * 0.6 + kn(vS * 4.5 - uHour.w) * 0.4;
-      float a = max(arm, mid) * smoothstep(0.25, 0.75, f + (1.0 - vK.y) * 0.45) * pow(1.0 - vK.y, 1.3); if (a < 0.02) discard; diffuseColor = vec4(vec3(0.82, 0.90, 0.92), a * 0.85);`);
+      float a = max(arm, mid) * smoothstep(0.25, 0.75, f + (1.0 - vK.y) * 0.45) * pow(max(1.0 - vK.y, 0.0), 1.3); if (a < 0.02) discard; /* max: at the edge of a triangle MSAA reads a little past the end */ diffuseColor = vec4(vec3(0.82, 0.90, 0.92), a * 0.85);`);
   };
   return mat;
 }
@@ -97,7 +98,7 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0
 export class Stock {
   constructor(ctx, from, mat, { r = 5, far = 900, max = 200, near = 70, mid = 220, moves = false, size = null, order = 0, small = false, both = null, levels = null } = {}) {
     const own = typeof from !== 'string', use = levels || (ctx.hi ? [0, 1, 2] : [0, 1]), count = own ? 1 : use.length; // the versions of the model it is drawn with, coarse first
-    this.slots = []; this.far = far; this.reach = 1; this.moves = moves; this.max = max; this.r = r; this.back = (r < 5 ? 70 : 170) ** 2;
+    this.crowd = own ? null : ctx.crowd; this.name = from; this.slots = []; this.far = far; this.reach = 1; this.moves = moves; this.max = max; this.r = r; this.back = (r < 5 ? 70 : 170) ** 2;
     this.near2 = count > 2 ? near * near : 0; this.mid2 = count > 1 ? mid * mid : 0; this.N = new Int32Array(3); this.ready = own;
     const stand = own ? from : box(...(size || [0.02, 0.02, 0.02])); // never without points: the ray tracer reads it before the file is here
     this.meshes = Array.from({ length: count }, (_, i) => {
@@ -106,7 +107,7 @@ export class Stock {
       m.count = 0; m.visible = false; m.frustumCulled = false; m.renderOrder = order; if (small) m.userData.noShadow = true;
       ctx.group.add(m); return m;
     });
-    this.last = new THREE.Vector3(1e9, 0, 0); this.facing = new THREE.Vector3(); this.dirty = true;
+    this.last = new THREE.Vector3(1e9, 0, 0); this.facing = new THREE.Vector3(); this.dirty = true; this.lights = SETS[from] && ((slot, ...at) => ctx.fairy.set(slot, from, ...at)); // strings of bulbs that belong to it
     ctx.pools.push(this);
     if (own) return;
     const [file, name] = from.split('/');
@@ -126,10 +127,11 @@ export class Stock {
   clear(slot) { const s = this.slots[slot]; if (s && s.n) { s.n = 0; this.dirty = true; } }
   /** v: what it does (see MOVE). o: { sx, sy, sz, rx, bob, a, b, w, ph } where a, b, w, ph describe the ellipse it follows. */
   put(slot, x, y, z, ry = 0, k = 1, tint = 0xffffff, v = 0, o = null) {
+    if (this.crowd?.takes(slot, this.name, x, y, z, ry, tint, k, o?.sx || 1)) return;
     const s = (this.slots[slot] ||= { n: 0, a: new Float32Array(W * 8), x0: 0, x1: 0, z0: 0, z1: 0 });
     if ((s.n + 1) * W > s.a.length) { const a = new Float32Array(s.a.length * 2); a.set(s.a); s.a = a; }
     if (!s.n) { s.x0 = s.x1 = x; s.z0 = s.z1 = z; } else { s.x0 = Math.min(s.x0, x); s.x1 = Math.max(s.x1, x); s.z0 = Math.min(s.z0, z); s.z1 = Math.max(s.z1, z); }
-    const i = s.n++ * W, a = s.a;
+    const i = s.n++ * W, a = s.a; this.lights?.(slot, x, y, z, ry, k);
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(o?.rx || 0, ry, 0)), Z.set(k * (o?.sx || 1), k * (o?.sy || 1), k * (o?.sz || 1))).toArray(a, i);
     C.set(tint).toArray(a, i + 16);
     a[i + 19] = ((Math.abs(Math.floor(x)) * 7 + Math.abs(Math.floor(z)) * 13) % 97) / 97; a[i + 20] = v; a[i + 21] = o?.bob ?? 1;

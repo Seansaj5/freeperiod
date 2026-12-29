@@ -41,7 +41,7 @@ export function propMaterial({ uTop, uGlow }) {
         outgoingLight = diffuseColor.rgb * 1.72;
       } else if ( vColor.a < 0.75 ) {
         vec3 reflected = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-        float rim = pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.0);
+        float rim = pow(max(1.0-abs(dot(normal,normalize(vViewPosition))),0.0),3.0);
         vec3 sky = mix(uTop, uGlow,exp(-abs(reflected.y-0.04)*8.0));
         outgoingLight = diffuseColor.rgb * 0.78 + sky*(0.42+0.54*rim);
       } else {

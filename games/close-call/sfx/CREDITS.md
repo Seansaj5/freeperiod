@@ -39,3 +39,6 @@ Credit isn't required under CC0, but thanks to the recordists:
 | squeak | [104026](https://freesound.org/people/RutgerMuller/sounds/104026/) | RutgerMuller |
 | bov_a, bov_b, spool_up (turbo spool, blow-off flutter) | [659544](https://freesound.org/people/EwanPenman11/sounds/659544/) | EwanPenman11 |
 | burble_a/b/c (anti-lag crackle) | [797835](https://freesound.org/people/modusmogulus/sounds/797835/) | modusmogulus |
+
+The exhaust's bang_*, snap_* and crack_* are mixed from pop_a, pop_b/c/d and boom above, with a synthesized thump, pipe ring and
+tail (see `art/pops.py`). pop_* and burble_* themselves are no longer played.

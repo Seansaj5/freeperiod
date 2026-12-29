@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { contents, fetched, lumps, whole } from './unpack.js';
 
-const FILES = { solstice: new URL('../art/solstice.bin.gz?v=r1', import.meta.url) };
-const PARTS = { r8: new URL('../art/r8.bin.gz?v=r1', import.meta.url) }; // packed tighter, unpacked in a worker
-const BEST = { r8: new URL('../art/r8-best.bin.gz?v=r1', import.meta.url) }; // a second file with millions of triangles, for the top settings
+const FILES = { solstice: new URL('../art/solstice.bin.gz?v=r2', import.meta.url) };
+const PARTS = { r8: new URL('../art/r8.bin.gz?v=r2', import.meta.url) }; // packed tighter, unpacked in a worker
+const BEST = { r8: new URL('../art/r8-best.bin.gz?v=r2', import.meta.url) }; // a second file with millions of triangles, for the top settings
 const got = new Map(), asked = new Map(), best = new Map(), bestAsked = new Map();
 
 /** Ask for a car's model. Resolves to true once it can be used. detail: which version to have unpacked by then. */
@@ -48,12 +48,13 @@ export function studioFetchBest(id) {
   return bestAsked.get(id);
 }
 
-/** Fetch and unpack a file away from the game's own thread. each(level, mesh) is called as they come. Resolves to what else is in the file. */
-function apart(url, ask, each) {
+/** Fetch and unpack a file away from the game's own thread. each(level, mesh) is called as they come. Resolves to what else is in the file. job.stop() gives up. */
+export function apart(url, ask, each, job = {}) {
   return new Promise((done, fail) => {
+    job.stop = () => { job.stopped = true; w?.terminate(); fail(Error('no longer wanted')); };
     const here = async () => { // no worker to be had: do it here, with room for a frame after every piece
       const bytes = await fetched(url, ask.options), head = contents(bytes);
-      for (const [levels, read] of [[ask.whole ?? [], whole], [ask.lumps ?? [], lumps]]) for (const level of levels) for (const m of read(bytes, head, level)) { each(level, m); await new Promise((r) => setTimeout(r, 4)); }
+      for (const [levels, read] of [[ask.whole ?? [], whole], [ask.lumps ?? [], lumps]]) for (const level of levels) for (const m of read(bytes, head, level)) { if (job.stopped) return null; each(level, m); await new Promise((r) => setTimeout(r, 4)); }
       const { mesh, ...extra } = head; return extra;
     };
     let w = null, first = true;
@@ -65,9 +66,9 @@ function apart(url, ask, each) {
 }
 
 /** What unpack.js makes of the first file, under the same names as in Model: level 1 is 'high', level 0 'low'. */
-class Parts {
+export class Parts {
   constructor() { this.made = new Map(); }
-  static from(bytes) { const p = new Parts(), head = contents(bytes); for (const level of [1, 0]) for (const m of whole(bytes, head, level)) p.put(level, m); return Object.assign(p, { mirror: head.mirror }); }
+  static from(bytes) { const p = new Parts(), { mesh, car, mirror } = contents(bytes); for (const level of [1, 0]) for (const m of whole(bytes, { mesh }, level)) p.put(level, m); return Object.assign(p, { car, mirror }); }
   put(level, m) {
     const g = new THREE.BufferGeometry();
     for (const [k, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) if (m[k]) g.setAttribute(k, new THREE.BufferAttribute(m[k], size));
@@ -140,7 +141,7 @@ export class Model {
 }
 
 /** One lump of the finest version as geometry. Its numbers are whole ones: -1 .. 1 stands for `size` metres either way. */
-function lump({ group, slot, data, uv, index, step, ball }) {
+export function lump({ group, slot, data, uv, index, step, ball }) {
   const g = new THREE.BufferGeometry(), all = new THREE.InterleavedBuffer(data, 12);
   ['position', 'normal', 'color'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(all, 3, i * 4, true)));
   if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -174,18 +175,18 @@ export class Finest {
   }
 }
 
-const NAMES = ['paint', 'gloss', 'trim', 'metal', 'carbon']; // in the order of the materials in models.js
+export const NAMES = ['paint', 'gloss', 'trim', 'metal', 'carbon']; // in the order of the materials in models.js
 
 /** The outside, in the shape buildCar expects (see playerGeometry in coachwork.js). */
 export function studioCar(b, detail, flareQuads) {
   if (b.studio === 'r8') return r8Car(b, detail, flareQuads);
   const M = studioModel(b.studio), q = detail ? 'high' : 'low', hl = b.L / 2;
   const some = (group) => NAMES.map((s) => M.mesh(q, group, s));
-  const lettered = (side) => merge([M.mesh(q, 'still', 'trim'), M.mesh(q, side, 'trim')]);
+  const lettered = (side) => merge([M.mesh(q, 'still', 'trim'), M.mesh(q, side, 'trim')]), turning = (side) => NAMES.map((s) => merge([M.mesh(q, 'turn', s), M.mesh(q, side, s)]) ?? null);
   return {
     parts: some('car'), windows: M.mesh(q, 'car', 'glass'), lens: M.mesh(q, 'car', 'lens'), head: M.mesh(q, 'car', 'head'), tail: M.mesh(q, 'car', 'tail'),
     headGlow: flareQuads(1, [-0.70, 0.70], 0.50, 0.36, 0xcce5ff, hl - 0.16), tailGlow: flareQuads(-1, [-0.66, 0.66], 0.745, 0.36, 0xff1b25, hl),
-    wheel: { parts: some('turn'), brakes: lettered('near'), brakesFar: lettered('far'), r: b.wheel, at: [[0.853, b.axle[0]], [0.849, b.axle[1]]].flatMap(([x, t], i) => [-1, 1].map((s) => [s * x, b.wheel, (t - 0.5) * b.L, !!i])) },
+    wheel: { parts: turning('turnnear'), partsFar: turning('turnfar'), brakes: lettered('near'), brakesFar: lettered('far'), r: b.wheel, at: [[0.853, b.axle[0]], [0.849, b.axle[1]]].flatMap(([x, t], i) => [-1, 1].map((s) => [s * x, b.wheel, (t - 0.5) * b.L, !!i])) },
     exhausts: [[-0.124, 0.572, -hl], [0.124, 0.572, -hl]], hl, hw: b.W / 2, roofH: b.cab.h,
   };
 }
@@ -204,7 +205,7 @@ function r8Car(b, detail, flareQuads) {
     headGlow: flareQuads(1, [-0.72, 0.72], 0.575, 0.36, 0xcce5ff, 2.0), tailGlow: flareQuads(-1, [-0.70, 0.70], 0.71, 0.36, 0xff1b25, 2.06),
     lensTint: 0x1c2228, // clear covers over deep dark lamps: the usual light tint would lie on them like mist
     wheel: { ...wheel('f'), rear: wheel('r'), r: b.wheel, at: [[0.814, -1.373], [0.810, 1.276]].flatMap(([x, z], i) => [-1, 1].map((s) => [s * x, b.wheel, z, !!i])) },
-    exhausts: [[-0.615, 0.29, -hl], [0.615, 0.29, -hl]], hl, hw: b.W / 2, roofH: b.cab.h,
+    exhausts: [[-0.615, 0.29, 0.09 - hl, 0.048], [0.615, 0.29, 0.09 - hl, 0.048]], hl, hw: b.W / 2, roofH: b.cab.h,
   };
   if (detail) { // what ray tracing uses instead (rt/scene.js): it has room for 130,000 triangles
     const low = r8Car(b, false, flareQuads), all = (c) => [...c.parts, c.head, c.tail, ...[c.wheel, c.wheel.rear].flatMap((w) => [...w.parts, ...w.partsFar, ...w.stand, ...w.standFar])], L = all(low);
@@ -212,10 +213,10 @@ function r8Car(b, detail, flareQuads) {
   }
   return car;
 }
-const STILL = ['gloss', 'trim', 'metal'];
+export const STILL = ['gloss', 'trim', 'metal'];
 
 /** Join indexed geometries that carry the same attributes. */
-function merge(list) {
+export function merge(list) {
   const all = list.filter(Boolean);
   if (all.length < 2) return all[0];
   const g = new THREE.BufferGeometry();

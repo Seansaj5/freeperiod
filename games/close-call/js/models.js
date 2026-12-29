@@ -6,7 +6,8 @@
 //   headGlow / tailGlow - soft additive flares around the lights
 // Cars face +z, sit on y = 0, and are centred on x = 0, z = 0.
 import * as THREE from 'three';
-import { carbonTexture, Finest, studioBest, studioCar, studioLoad, studioReady } from './studio.js';
+import { carbonTexture, Finest } from './studio.js';
+import { isPacked, studioBest, studioCar, studioHold, studioLoad, studioReady } from './studio-cars.js';
 import { occupant } from './occupants.js';
 import { label } from './fascia.js';
 import { rail, seq, pod } from './surfaces.js';
@@ -500,7 +501,7 @@ function flareQuads(dir, xs, y, s, hex, hl) {
  * bakeWheels: put the wheels into the body (traffic) instead of returning them separately.
  */
 export function carGeometry(b, { detail = true, bakeWheels = false } = {}) {
-  if (b.studio && studioReady(b.studio)) return studioCar(b, detail, flareQuads);
+  if (b.studio && studioReady(b.studio, detail)) return studioCar(b, detail, flareQuads);
   if (b.v) return vorsaGeometry(b,detail,bakeWheels,{Builder,bake,flareQuads});
   if (b.design) return playerGeometry(b,bodyShape(b),detail,bakeWheels,{Builder,bake,flareQuads});
   const B = new Builder(), head = new Builder(), tail = new Builder();
@@ -846,6 +847,16 @@ export function setCarLook(env, hi) { ENV = env; HI = hi; }
 export const carLookHi = () => HI;
 export const carLookEnv = () => ENV;
 
+/** A player's colour as metallic lacquer: deeper than the swatch, because the sun and the reflections lift it again. The hue stays;
+ *  white and yellow stay solid, bright paints. */
+export function lacquer(paint) {
+  const color = new THREE.Color(paint), top = Math.max(color.r, color.g, color.b, 1e-4), low = Math.min(color.r, color.g, color.b), white = THREE.MathUtils.smoothstep(low, 0.70, 0.84);
+  const solid = Math.max(white, color.r >= color.g ? THREE.MathUtils.smoothstep(Math.min(color.r, color.g) - color.b, 0.25, 0.45) : 0); // yellow too: metallic, it would be gold
+  const deep = THREE.MathUtils.lerp(0.66, 0.90, solid);
+  for (const k of ['r', 'g', 'b']) color[k] *= deep * Math.pow(Math.max(color[k], 1e-5) / top, 0.07);
+  return { color, metalness: THREE.MathUtils.lerp(0.56, 0.20, solid), roughness: 0.29 };
+}
+
 /** Materials for the four slots. For traffic, paint is white and instance colours paint it. */
 export function slotMaterials(paint, traffic = false) {
   if (!HI) {
@@ -861,7 +872,7 @@ export function slotMaterials(paint, traffic = false) {
   return [
     traffic
       ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.34, roughness: 0.29, envMap, envMapIntensity: 1 })
-      : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.36, roughness: 0.247, clearcoat: 1, clearcoatRoughness: 0.102, envMap, envMapIntensity: 1.15 }),
+      : new THREE.MeshPhysicalMaterial({ ...lacquer(paint), vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.035, envMap, envMapIntensity: 1.15 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.48, roughness: 0.215, envMap, envMapIntensity: 1.04 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.15, roughness: 0.6, envMap, envMapIntensity: 0.6 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: traffic ? 1 : 0.73, roughness: 0.2, envMap, envMapIntensity: traffic ? 1.2 : 1.39 }),
@@ -930,7 +941,7 @@ function seatView(geometry) {
     view.boundingSphere = geometry.boundingSphere;
     view.setDrawRange(0, geometry.userData.outer);
     view.userData.light = geometry.userData.light;
-    SEAT_VIEWS.set(geometry, view);
+    SEAT_VIEWS.set(geometry, view); geometry.addEventListener('dispose', () => view.dispose());
   }
   return view;
 }
@@ -938,15 +949,17 @@ function seatView(geometry) {
 /** A drivable car as a Group. userData: setPaint(hex), setBrake(on), spin(dt, v, steer), exhausts, dispose(). */
 /** far: somebody else's car. Those modelled in Blender come in a light version, so a full room stays smooth. */
 export function buildCar(spec, paint, far = false) {
-  const detail = HI && !(far && spec.body.studio);
+  const id = spec.body.studio, detail = HI && !(far && id), packed = isPacked(id), here = packed && studioReady(id, detail);
+  const letGo = here ? studioHold(id, detail) : null; // studio-cars.js keeps the models of these cars, and frees those no longer shown
   let variants = MODEL_CACHE.get(spec.body);
   if (!variants) MODEL_CACHE.set(spec.body, variants = new Map());
-  let geo = variants.get(detail);
+  let geo = here ? null : variants.get(detail);
   if (!geo) {
     geo = carGeometry(spec.body, { detail });
     // a car from Blender may still be on its way: do not keep its stand-in
-    if (!spec.body.studio || studioReady(spec.body.studio)) variants.set(detail, geo); else studioLoad(spec.body.studio, HI);
+    if (!here && (!id || packed || studioReady(id))) variants.set(detail, geo); else if (!here) studioLoad(id, HI);
   }
+  if (packed && !here) studioLoad(id, detail);
   const group = new THREE.Group();
   const mats = slotMaterials(paint ?? spec.color);
   if (geo.parts[4] || geo.wheel.parts[4]) mats.push(carbonMaterial());
@@ -993,6 +1006,7 @@ export function buildCar(spec, paint, far = false) {
     setPaint: (c) => mats[PAINT].color.setHex(c),
     // the finest version of this car (studio.js), once it has been fetched: see main.js for when it is shown
     finest: null,
+    outdated: () => packed && !here && studioReady(id, detail), // a stand-in, and the real one has come
     dress: (list) => { const slot = { paint: mats[PAINT], gloss: mats[GLASS], trim: mats[TRIM], metal: mats[METAL], carbon: mats[4] ?? mats[GLASS], glass, lens: lens ?? glass, head: headMat, tail: tailMat }; group.userData.finest = new Finest(list, places, (k) => slot[k] ?? mats[TRIM], plain); },
     // blown up: everything scorched, lights dead, no shadow blob (it would tumble with the body)
     burn: () => {
@@ -1010,7 +1024,7 @@ export function buildCar(spec, paint, far = false) {
       for (const w of wheels) { w.spin.rotation.x = roll; if (w.front) w.pivot.rotation.y = -steer * 0.35; }
     },
     // Body/wheel geometry is shared from MODEL_CACHE; dispose only instance-owned resources.
-    dispose: () => { shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, glass, ...(lens ? [lens] : []), headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
+    dispose: () => { letGo?.(); shadow.geometry.dispose(); shadow.material.dispose(); for (const m of [...mats, glass, ...(lens ? [lens] : []), headMat, tailMat, headGlowMat, tailGlowMat]) m.dispose(); },
   };
   const best = !far && spec.body.studio && studioBest(spec.body.studio); if (best) group.userData.dress(best);
   return group;

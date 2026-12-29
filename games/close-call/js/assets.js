@@ -2,8 +2,8 @@
 // fetched, the simple shapes made in code stand in.
 import * as THREE from 'three';
 
-const V = 'r3'; // raise after rebuilding any of the files
-const FILES = Object.fromEntries(['plants', 'street', 'beach', 'downtown', 'west', 'keys'].map((k) => [k, new URL(`../art/city-${k}.bin.gz?v=${V}`, import.meta.url)]));
+const V = 'r4'; // raise after rebuilding any of the files
+const FILES = Object.fromEntries(['plants', 'street', 'beach', 'downtown', 'west', 'keys', 'crowd'].map((k) => [k, new URL(`../art/city-${k}.bin.gz?v=${V}`, import.meta.url)]));
 const asked = new Map(), models = new Map(); // "file/name" -> [far, middle, close]
 const begin = new Map(), share = new Map(); // file -> starts its download, how much of it is here (0 to 1)
 const first = new Set(['plants', 'street']); // what every district needs; the district of the start line joins them
@@ -15,6 +15,8 @@ export function lean(on) { spare = on; }
 export function lead(file) { if (!FILES[file]) return; first.add(file); want(file); begin.get(file)?.(); }
 /** Resolves when the first files are in, or after `most` milliseconds. */
 export const ready = (most) => Promise.race([Promise.all([...first].map(want)), new Promise((r) => setTimeout(r, most))]);
+/** Resolves when every file there is has been unpacked. */
+export const all = () => Promise.all(Object.keys(FILES).map(want));
 /** How much of the first files is here, 0 to 1. */
 export const loaded = () => [...first].reduce((a, f) => a + (share.get(f) || 0), 0) / first.size;
 
@@ -60,7 +62,7 @@ export async function unpackAll(file, buffer, pause = () => new Promise((r) => s
   const b = new Uint8Array(buffer), size = new DataView(buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + size)));
   let at = 4 + size, spent = performance.now(); const made = new Map(), plain = new Set(spare ? head.mesh.filter((m) => m.level === 1).map((m) => m.name) : []);
   for (const m of head.mesh) {
-    const from = at, key = file + '/' + m.name; at += m.n * (m.uv ? 22 : 18) + m.i * 3;
+    const from = at, key = file + '/' + m.name; at += m.n * ((m.uv ? 22 : 18) + (m.skin ? 8 : 0)) + m.i * 3;
     if (m.level === 2 && plain.has(m.name)) continue;
     const g = unpack(b, from, m);
     if (!made.has(key)) made.set(key, [null, null, null]);
@@ -71,7 +73,7 @@ export async function unpackAll(file, buffer, pause = () => new Promise((r) => s
   for (const [k, v] of made) models.set(k, v);
 }
 
-function unpack(b, at, { n, i: count, lo, hi, uv, both, name }) {
+function unpack(b, at, { n, i: count, lo, hi, uv, both, name, skin }) {
   const pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), col = new Uint8Array(n * 4), aux = new Uint8Array(n * 4), run = new Float32Array(n * 2), oct = new Float32Array(n * 2);
   let o = at;
   const plane = (out) => { let v = 0; for (let i = 0; i < n; i++) { v = (v + b[o + i] + (b[o + n + i] << 8)) & 65535; out(i, v); } o += n * 2; };
@@ -90,6 +92,11 @@ function unpack(b, at, { n, i: count, lo, hi, uv, both, name }) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(run, 2));
   g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aux', new THREE.BufferAttribute(aux, 4, true)); g.setIndex(new THREE.BufferAttribute(index, 1));
+  if (skin) { // four bones a point and how much it follows each (see art/city_street_crowd.py)
+    const bone = new Uint8Array(n * 4), heft = new Uint8Array(n * 4); o += count * 3;
+    for (const to of [bone, heft]) for (let k = 0; k < 4; k++) { for (let i = 0; i < n; i++) to[i * 4 + k] = b[o + i]; o += n; }
+    g.setAttribute('bone', new THREE.BufferAttribute(bone, 4)); g.setAttribute('heft', new THREE.BufferAttribute(heft, 4, true));
+  }
   g.userData = { both: !!both, name }; g.computeBoundingSphere();
   return g;
 }

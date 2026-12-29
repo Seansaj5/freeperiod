@@ -82,14 +82,22 @@ A game can run in a folder in this repo (for example, `url: 'games/my-game/'`) o
   light, `js/sunlight.js` the shadows, `js/ground.js` and `js/lawn.js` the sea and the grass. The top graphics setting traces rays
   in its own shaders (`js/rt/`): a worker sorts the scene into a tree of boxes, then light, reflections and shadows are followed
   through it, gathered over a few frames and smoothed. It needs no ray tracing hardware. When frames come late the game shoots
-  fewer rays and draws a slightly smaller picture (`adaptResolution` in `js/main.js`).
-  Everyone starts with all twelve cars. The four Vorsa cars (RS3, RS5, RS7 and the R8, the best car in the game)
-  have their own builders: `js/vorsa.js` (bodies), `js/vorsa-cabin.js` and `js/vorsa-gauges.js` (interiors). The Solstice R is modelled in
-  Blender: `art/solstice.py` builds and packs it (its first lines say how to run it) into `art/solstice.bin.gz`, and
-  `js/studio.js`, `js/solstice.js` and `js/solstice-screens.js` load it, its cabin and its live screens. Until the file has
-  arrived the car made in code stands in. After a rebuild, raise the `?v=` in `js/studio.js`. The R8 is made the same
+  fewer rays and draws a slightly smaller picture (`js/pace.js` decides, `LEVELS` in `js/main.js` says what each step gives up).
+  `js/warm.js` draws everything once behind the loading bar so nothing stutters on the road, and `js/thrift.js` leaves out sums
+  that make no difference. A model without the `aux` data (see `js/surface.js`) needs a shader of its own: `BARE` in `js/sunlight.js`.
+  The city between the roads and out to the horizon is `js/horizon/` (pictures and lists in `art/horizon*`, made with
+  `art/horizon-tools/`). The people are `js/crowd*.js`, their bodies `art/city_street_crowd.py`; a kit says where they may walk with
+  `crowd.walk(...)`. Fairy lights are `js/fairy.js`, the blur at speed `js/rush.js` (it can be switched off in Settings).
+  Everyone starts with all twelve cars, all modelled in Blender. Until a car's file has arrived, the car made in code stands in
+  (`js/coachwork.js`; the four Vorsa cars: `js/vorsa.js`, `js/vorsa-cabin.js`, `js/vorsa-gauges.js`). The Solstice R came first:
+  `art/solstice.py` builds and packs it (its first lines say how to run it) into `art/solstice.bin.gz`, and
+  `js/studio.js`, `js/solstice.js` and `js/solstice-screens.js` load it, its cabin and its live screens. After a
+  rebuild, raise the `?v=` in `js/studio.js`. The R8 is made the same
   way in several files (`art/r8.py`, `art/r8_*.py`; shared measurements in `art/r8_spec.py`; `js/r8.js`, `js/r8-screens.js`).
-  It has a third, very fine version in `art/r8-best.bin.gz`, fetched last and only on the two top graphics settings. A new car id
+  It has a third, very fine version in `art/r8-best.bin.gz`, fetched last and only on the two top graphics settings. The other ten
+  share one kit: `python3 art/car.py CAR` (needs Blender) builds `art/cars/CAR/` with `art/kit/` into three files and lists them in
+  `js/studio-files.js`; `js/studio-cars.js` and `js/studio-cabin.js` show them. `js/flames.js` and `js/exhaust.js` are the fire and
+  the pops, whose sounds `art/pops.py` makes. A new car id
   also goes in the `fleet` list in `server/index.js`, or other players online see a Marlin. The migration in
   `js/garage.js` keeps previous records, maps each old car to a successor and carries over the best stage
   for each part. The garage supports an orbit camera, three fixed angles and each car’s cockpit.

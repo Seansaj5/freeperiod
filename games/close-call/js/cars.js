@@ -12,7 +12,7 @@ export const CARS = [
     id: 'mango', name: 'Mango RS', cls: 'Hot hatch', motor: '1.8 L turbo four', trait: 'Eager turn-in',
     price: 24000, top: 248, accel: 10.3, brake: 21, grip: 1.43, color: 0xffc317,
     engine: { voice: 'i4', pitch: 1.14, turbo: true },
-    body: {
+    body: { studio:'mango',
       ...road, design: 'rally', L: 3.94, W: 1.82, clear: 0.135, wheel: 0.318, axle: [0.165,0.811],
       nose: 0.19, tail: 0.13, flare: [0.042,0.06], fender: [0.047,0.053], tumble: 0.032,
       top: [[0,0.88],[0.05,0.95],[0.28,0.92],[0.63,0.87],[0.86,0.805],[1,0.7]],
@@ -28,7 +28,7 @@ export const CARS = [
     id:'cove',name:'Cove 92',cls:'Retro coupe',motor:'2.0 L turbo four',trait:'Light and agile',
     price:32500,top:281,accel:11.1,brake:22.5,grip:1.39,color:0xff4676,
     engine:{voice:'i4',pitch:1.27,turbo:true},
-    body:{
+    body:{ studio:'cove',
       ...road,design:'wedge',L:4.32,W:1.829,clear:0.113,wheel:0.316,axle:[0.181,0.787],
       nose:0.183,tail:0.103,flare:[0.059,0.067],fender:[0.052,0.06],tumble:0.028,
       top:[[0,0.822],[0.118,0.878],[0.304,0.866],[0.608,0.797],[0.803,0.714],[1,0.538]],
@@ -41,7 +41,7 @@ export const CARS = [
     id:'marlin', name:'Marlin S6', cls:'Street coupe', motor:'3.2 L turbo six', trait:'Balanced grip',
     price:42000, top:302, accel:11.4, brake:24, grip:1.27, color:0x12d2c5,
     engine:{voice:'i6', pitch:1.07, turbo:true},
-    body:{
+    body:{ studio:'marlin',
       ...road, design:'six', L:4.48, W:1.94, clear:0.102, wheel:0.345, axle:[0.19,0.79],
       nose:0.205, noseLen:0.136, tail:0.13, tailLen:0.08, flare:[0.058,0.095], fender:[0.093,0.064], hoodCrown:0.018,
       top:[[0,0.821],[0.056,0.884],[0.2,0.87],[0.51,0.809],[0.736,0.751],[0.905,0.68],[1,0.572]],
@@ -57,7 +57,7 @@ export const CARS = [
     id:'barracuda', name:'Barracuda 8', cls:'Muscle', motor:'6.4 L V8', trait:'Strong launch',
     price:51000, top:319, accel:13.8, brake:22.5, grip:1.05, color:0xe42041,
     engine:{voice:'v8',pitch:0.81},
-    body:{
+    body:{ studio:'barracuda',
       ...road, design:'eight', L:4.872,W:1.992,clear:0.125,wheel:0.358,axle:[0.188,0.799],
       nose:0.092,tail:0.081,noseLen:0.08,tailLen:0.069,flare:[0.033,0.069],fender:[0.059,0.093],tumble:0.017,
       top:[[0,0.91],[0.073,0.966],[0.238,0.894],[0.45,0.872],[0.732,0.866],[0.955,0.811],[1,0.758]],
@@ -73,7 +73,7 @@ export const CARS = [
     id:'rs3',name:'Vorsa RS3',cls:'Hyper hatch',motor:'2.5 L turbo five',trait:'All-wheel-drive launch',
     price:59000,top:292,accel:13.1,brake:25,grip:1.37,color:0x6fae2c,
     engine:{voice:'i6',pitch:0.92,turbo:true},
-    body:{
+    body:{ studio:'rs3',
       ...road,design:'vrs3',L:4.39,W:1.87,clear:0.118,wheel:0.334,axle:[0.196,0.795],
       nose:0.12,tail:0.1,flare:[0.02,0.02],tumble:0.03,hoodCrown:0.012,crown:0.024,
       top:[[0,0.9],[0.06,0.925],[0.2,0.94],[0.4,0.92],[0.6,0.9],[0.77,0.875],[0.89,0.76],[1,0.66]],
@@ -104,7 +104,7 @@ export const CARS = [
     id:'current', name:'Current GT', cls:'Sport wagon', motor:'Dual motor EV', trait:'Instant torque',
     price:67000,top:288,accel:15.1,brake:26.3,grip:1.17,color:0xf2efff,
     engine:{voice:'ev',pitch:1},
-    body:{
+    body:{ studio:'current',
       ...road,design:'arc', L:4.812,W:1.971,clear:0.134,wheel:0.362,axle:[0.172,0.814],
       nose:0.237,tail:0.176,flare:[0.037,0.069],fender:[0.074,0.075],crown:0.048,
       top:[[0,0.854],[0.095,0.946],[0.323,0.912],[0.71,0.815],[0.868,0.746],[1,0.599]],
@@ -120,7 +120,7 @@ export const CARS = [
     id:'rs5',name:'Vorsa RS5',cls:'Grand coupe',motor:'2.9 L twin turbo V6',trait:'Planted in fast bends',
     price:74000,top:309,accel:13.2,brake:26,grip:1.31,color:0x1c5fd6,
     engine:{voice:'i6',pitch:1.03,turbo:true},
-    body:{
+    body:{ studio:'rs5',
       ...road,design:'vrs5',L:4.72,W:1.91,clear:0.112,wheel:0.347,axle:[0.226,0.81],
       nose:0.12,tail:0.1,flare:[0.02,0.02],tumble:0.03,hoodCrown:0.012,crown:0.024,
       top:[[0,0.86],[0.06,0.88],[0.226,0.915],[0.4,0.9],[0.6,0.875],[0.735,0.85],[0.9,0.73],[1,0.63]],
@@ -152,7 +152,7 @@ export const CARS = [
     id:'atlas',name:'Atlas XR',cls:'Sport SUV',motor:'4.4 L turbo V8',trait:'Stable at speed',
     price:81000,top:313,accel:12.6,brake:25,grip:1.115,color:0x507af7,
     engine:{voice:'v8',pitch:0.91,turbo:true},
-    body:{
+    body:{ studio:'atlas',
       ...road,design:'utility',L:4.918,W:2.011,clear:0.194,wheel:0.397,axle:[0.19,0.805],
       nose:0.148,tail:0.102,flare:[0.078,0.071],fender:[0.041,0.051],tumble:0.027,
       top:[[0,1.061],[0.111,1.118],[0.371,1.07],[0.692,1.033],[0.924,0.979],[1,0.918]],
@@ -182,7 +182,7 @@ export const CARS = [
     id:'rs7',name:'Vorsa RS7',cls:'Super sedan',motor:'4.0 L twin turbo V8',trait:'Big-power cruiser',
     price:122000,top:341,accel:14.4,brake:28,grip:1.24,color:0x7d1428,
     engine:{voice:'v8',pitch:0.97,turbo:true},
-    body:{
+    body:{ studio:'rs7',
       ...road,design:'vrs7',L:5.01,W:1.99,clear:0.114,wheel:0.372,axle:[0.226,0.811],
       nose:0.12,tail:0.1,flare:[0.02,0.02],tumble:0.03,hoodCrown:0.012,crown:0.024,
       top:[[0,0.9],[0.05,0.92],[0.226,0.95],[0.4,0.93],[0.6,0.905],[0.745,0.88],[0.9,0.755],[1,0.65]],
@@ -213,7 +213,7 @@ export const CARS = [
     id:'vela',name:'Vela LM',cls:'Track hypercar',motor:'3.8 L twin turbo V8',trait:'Track-bred downforce',
     price:146000,top:386,accel:13.8,brake:30.8,grip:1.168,color:0x91f344,
     engine:{voice:'v8',pitch:1.46,turbo:true},
-    body:{
+    body:{ studio:'vela',
       ...road,design:'aero',L:4.771,W:2.047,clear:0.081,wheel:0.362,axle:[0.212,0.793],
       nose:0.267,noseLen:0.193,tail:0.161,flare:[0.094,0.128],fender:[0.139,0.137],hoodCrown:0.004,tumble:0.047,
       top:[[0,0.729],[0.117,0.819],[0.228,0.793],[0.483,0.713],[0.777,0.641],[0.9,0.555],[1,0.437]],

@@ -25,7 +25,7 @@ export class Corners {
     this.look = pass({ ...V, uSpan: U(1) }, LOOK); this.blur = pass({ ...V, uNew: U(), uStep: U(new THREE.Vector2()) }, BLUR);
   }
   update(cam) {
-    const { r, V } = this; r.getDrawingBufferSize(this.size); const W = Math.round(this.size.x / 2), H = Math.round(this.size.y / 2), K = light.uLK.value; K.set(0, 0, 1 / this.size.x, 1 / this.size.y);
+    const { r, V } = this; if (this.picture) this.size.set(this.picture.width, this.picture.height); else r.getDrawingBufferSize(this.size); const W = Math.round(this.size.x / 2), H = Math.round(this.size.y / 2), K = light.uLK.value; K.set(0, 0, 1 / this.size.x, 1 / this.size.y);
     if (W !== this.W || H !== this.H) { this.W = W; this.H = H; for (const t of [this.g, this.a, this.b]) t?.dispose(); const rt = (type, depthBuffer) => new THREE.WebGLRenderTarget(W, H, { type, depthBuffer, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.g = rt(THREE.HalfFloatType, true); this.a = rt(THREE.UnsignedByteType, false); this.b = rt(THREE.UnsignedByteType, false); }
     this.facts.draw(r, cam, this.g); const t = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom, e = cam.matrixWorld.elements, was = r.getRenderTarget(), tone = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
     V.uG.value = this.g.texture; V.uRight.value.set(e[0], e[1], e[2]).multiplyScalar(t * cam.aspect); V.uUp.value.set(e[4], e[5], e[6]).multiplyScalar(t); V.uAhead.value.set(-e[8], -e[9], -e[10]); this.look.u.uSpan.value = 0.5 / (t * cam.aspect);

@@ -6,6 +6,9 @@ export { CHUNK } from './city.js';
 export { SLOTS };
 
 
+/** Metres: how a pool's copies are ordered, so that a pass can stop early. See `parts` below. */
+export const RINGS = [90, 230];
+const MANY = new Int32Array(12), START = new Int32Array(12);
 /**
  * An instanced mesh split into SLOTS parts (one per live chunk), each holding up to `per` copies.
  * add() places one copy in a slot; clear() hides a slot's copies.
@@ -53,10 +56,11 @@ export class Pool {
   /** Replace the shapes by finished models: close up, across the street, far away (see assets.js). near, far: metres. */
   dress(mat, [close, middle, distant], near, far) {
     for (const m of [this.near, this.far]) if (m) m.removeFromParent();
-    this.near = this.far = null;
+    this.near = this.far = this.bulk = null;
     this.m.geometry = middle; this.m.material = mat; this.m.userData.sorted = false;
     if (close !== middle) this.detail(close, mat, near);
     if (distant !== middle) this.thin(distant, mat, far);
+    if (this.near) this.near.userData.plainer = [middle, distant]; this.m.userData.plainer = [middle, distant]; // for wide shadow maps
     this.dirty = true;
   }
 
@@ -67,20 +71,31 @@ export class Pool {
     this.facing.copy(forward);
     this.dirty = false;
     this.last.copy(camera);
-    this.m.count = 0;
-    if (this.near) this.near.count = 0;
-    if (this.far) this.far.count = 0;
-    const a = this.source;
+    // Which model each copy gets, and where it stands: near by in any direction, ahead within the second ring, ahead beyond it, or behind.
+    // They are stored in that order, and `parts` holds how many to draw for the first one, two, three or all four of these groups:
+    // the picture has no use for what is behind, nor a shadow map 36 metres wide for a tree three streets off.
+    const a = this.source, meshes = [this.m,this.near,this.far], { maxSq = 930*930 } = this, size = this.bulk ??= bulk(this.m.geometry), big = size > 20;
+    const KIND = this.kind ||= new Uint8Array(this.per*SLOTS); MANY.fill(0); let seen = 0;
     for (let slot=0;slot<SLOTS;slot++) for (let j=0;j<this.used[slot];j++) {
-      const i = slot*this.per+j, offset = 16*i;
-      const dx=a[offset+12]-camera.x,dz=a[offset+14]-camera.z;
-      const distSq=dx*dx+dz*dz;
+      const offset = 16*(slot*this.per+j), dx=a[offset+12]-camera.x, dz=a[offset+14]-camera.z, distSq=dx*dx+dz*dz;
       // Keep the cheap model in the rear-view mirror. Buildings use the
       // full fog range. Small props don't need to be submitted out to 1 km.
-      if (distSq > (this.maxSq ?? 930*930)) continue;
-      const close = this.near && distSq < this.radiusSq && dx*forward.x+dz*forward.z > -12;
-      const mesh = close ? this.near : this.far && distSq > this.thinSq ? this.far : this.m, k = mesh.count++;
-      const dest = mesh.instanceMatrix.array;
+      if (distSq > maxSq) { KIND[seen++] = 255; continue; }
+      const along = dx*forward.x+dz*forward.z, room = size*Math.max(Math.abs(a[offset])+Math.abs(a[offset+2]),Math.abs(a[offset+5]),1), dist = Math.sqrt(distSq);
+      const mesh = this.near && distSq < this.radiusSq && along > -12 ? 1 : this.far && distSq > this.thinSq ? 2 : 0;
+      const part = dist-room < RINGS[0] ? 0 : along < 0.3*dist-room ? 3 : dist < RINGS[1] || big ? 1 : 2, kind = mesh*4+part;
+      KIND[seen++] = kind; MANY[kind]++;
+    }
+    for (let m=0;m<3;m++) if (meshes[m]) {
+      const p = meshes[m].userData.parts ||= [0,0,0,0]; let n = 0;
+      for (let k=0;k<4;k++) { START[m*4+k] = n; n += MANY[m*4+k]; p[k] = n; }
+      if (big) p[0] = p[1] = n; // a tower's shadow reaches any map
+      meshes[m].count = n;
+    }
+    seen = 0;
+    for (let slot=0;slot<SLOTS;slot++) for (let j=0;j<this.used[slot];j++) {
+      const kind = KIND[seen++]; if (kind === 255) continue;
+      const i = slot*this.per+j, offset = 16*i, mesh = meshes[kind >> 2], k = START[kind]++, dest = mesh.instanceMatrix.array;
       for (let n=0;n<16;n++) dest[k*16+n] = a[offset+n];
       if (this.tints) for (let n=0;n<3;n++) mesh.instanceColor.array[k*3+n] = this.tints[i*3+n];
     }
@@ -111,6 +126,8 @@ export class Pool {
   }
 }
 
+/** How far a model reaches from where it stands. */
+const bulk = (g) => { if (!g.boundingSphere) g.computeBoundingSphere(); const s = g.boundingSphere; return s ? s.center.length()+s.radius : 0; };
 export function triMesh(tris, mat) {
   const pos = new Float32Array(tris.length * 3);
   tris.forEach((v, i) => { pos[i * 3] = v[0]; pos[i * 3 + 1] = v[1]; pos[i * 3 + 2] = v[2]; });

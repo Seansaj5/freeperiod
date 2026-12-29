@@ -14,7 +14,7 @@ import { coastAt } from '../land.js';
 import { rng } from '../util.js';
 
 const { ASPHALT, BARK, CONCRETE, DECK, GRASS, METAL, PAINT, RUBBER, SAND, STONE } = KIND;
-const LAWN = 0x5c7340, TAR = 0x55565a, WALK = 0xc9beb0, TERRAZZO = 0xdcb9a8, PROM = 0xdfc3ae, CORAL = 0xe0cfae, KERB = 0xc6c0b4, LINE = 0xf2efe6, WOOD = 0xb08a62, DRIVE = 0xc9a792, TRACK = 0xc9b797;
+const LAWN = 0x5c7340, TAR = 0x6b6863, WALK = 0xc9beb0, TERRAZZO = 0xdcb9a8, PROM = 0xdfc3ae, CORAL = 0xe0cfae, KERB = 0xc6c0b4, LINE = 0xf2efe6, WOOD = 0xb08a62, DRIVE = 0xc9a792, TRACK = 0xc9b797;
 const FRONT = { ocean: 11.4, belle: 16, marina: 9, resort: 42 }; // front wall of the first row, metres beyond the kerb
 const DEEP = { ocean: 33, belle: 52, marina: 30, resort: 66 }; // where the first row ends and the street grid begins
 const TREES = ['almond', 'oak', 'poinciana', 'almond'];
@@ -102,12 +102,18 @@ export class Beach {
     this.c = c; this.lay = new Lay(c); this.town.begin(c); this.coast = this.coastline(c);
     const kit = c.zone.kit, ocean = this.coast[this.coast.length >> 1] > 84;
     this.right(c, kit); if (ocean) this.sands(c); else this.bay(c, kit);
-    this.landmarks(c);
+    this.ways(c, kit, ocean); this.landmarks(c);
     for (const lots of [false, true]) for (const q of this.sites[c.i]) if ((q.type === 'lot' || q.type === 'green') === lots) this.build(c, q); // the front row has first call on the shared palms
     if (this.lay.size) c.meshes.push(new THREE.Mesh(this.lay.geometry(), this.skin));
     this.town.finish(c);
   }
 
+  /** Where people walk (js/crowd.js). */
+  ways(c, kit, ocean) {
+    const { crowd } = this.x, front = kit === 'ocean', wave = (s) => 19.4 + 1.7 * Math.sin(s * 0.045) + 0.6 * Math.sin(s * 0.13), pass = this.cross.filter((q) => q > c.s0 - 6 && q < c.s1 + 6).map((q) => [q - 5.5, q + 5.5]); if (!crowd) return;
+    if (kit !== 'resort') crowd.walk(c, 1, 3.55, 7.05, 0.18, { kerb: -1, busy: front ? 20 : 7, pass });
+    if (ocean) { crowd.walk(c, -1, (s) => wave(s) - 2.3, (s) => wave(s) + 2.2, 0.14, { kind: 'prom', busy: 16, key: 1 }); crowd.walk(c, -1, (s) => this.shoreAt(s) - 9, (s) => this.shoreAt(s) - 5, 0.02, { kind: 'sand', busy: 5, key: 2 }); } else crowd.walk(c, -1, (s) => this.shoreAt(s) - 6.4, (s) => this.shoreAt(s) - 1.7, 0.14, { kind: 'prom', busy: 9, level: 3.12, pier: true, key: 3 });
+  }
   /** Metres beyond the kerb to the water on the left, every 8 m. */
   coastline(c) {
     const out = [], p = {}, { road } = c;
@@ -155,7 +161,7 @@ export class Beach {
       const far = c.free(mid, 1, deep - 9, 9) ? deep : c.free(mid, 1, 17, 8) ? 25 : 11;
       if (kit === 'resort') { lay.strip(1, 2.6, Math.min(far, 24), LAWN, GRASS, o); if (far > 24) lay.strip(1, 24, far, WALK, CONCRETE, o); continue; }
       lay.strip(1, 0.34, 3.3, TAR, ASPHALT, { ...o, lift: 0.05 }); lay.curb(1, 3.38, 0.16, 0.2, KERB, CONCRETE, { ...o, y: 0.03 });
-      lay.strip(1, 3.46, 7.1, ocean ? TERRAZZO : WALK, ocean ? STONE : CONCRETE, { ...o, lift: 0.18, glow: ocean ? [GLOW.pink, 0.25, 0.62] : null });
+      lay.strip(1, 3.46, 7.1, ocean ? TERRAZZO : WALK, ocean ? STONE : CONCRETE, { ...o, lift: 0.18, glow: ocean ? [GLOW.pink, 0.16, 0.42] : null });
       lay.strip(1, 7.1, far, ocean ? 0xc9b6a6 : 0xbfb6aa, CONCRETE, { ...o, lift: 0.13, glow: ocean ? [GLOW.warm, 0.6, 0.3] : null });
     }
     for (const x0 of this.cross) if (x0 >= c.s0 && x0 < c.s1 && open(x0)) this.side(c, x0, kit);
@@ -168,6 +174,7 @@ export class Beach {
     for (let s = c.s0 + 6, i = 0; s < c.s1; s += 13, i++) { // palms, things and people on the pavement
       if (this.nearCross(s, 7) || !open(s)) continue;
       const at = this.stand(s, 1, 4.3), k = (c.i * 5 + i) % 6; this.palm(0, 0, 0.86 + r() * 0.2, 0.12);
+      if (ocean && k % 3 === 1) this.x.fairy.trunk(c.slot, this.x.palms.last);
       lay.box(at, 0, 0.12, 0, 1.5, 0.12, 1.5, 0x8d7c6a, CONCRETE); lay.box(at, 0, 0.2, 0, 1.24, 0.06, 1.24, 0x4a3a2c, BARK); t.plant('philodendron', 0.3, 0.2, 0.2, i, { k: 0.5, near: 18, lv: 0 });
       if (k === 0) t.street('bin', 2.6, 0.18, 0.4, 0); else if (k === 1) t.street('bike_rack', 3.4, 0.18, 0.3, 0); else if (k === 2) t.street('newsbox', 2.4, 0.18, 0.4, Math.PI);
       else if (k === 3) for (const u of [2.8, 3.7]) t.street('scooter', u, 0.18, 0.3, 1.2, { tint: any(SHIRTS, r) }); else if (k === 4) this.bench(3, 0.3, Math.PI, 0.18); else t.street('hydrant', 2.4, 0.18, 0.6, 0);
@@ -235,6 +242,7 @@ export class Beach {
       if (r() < 0.5) this.bed(x, 4.95, flower, 0.05); else t.plant(any(['croton', 'bush_flower', 'hibiscus', 'agave'], r), x, 0.05, 4.95, x, { k: 0.62, tint: flower, near: 20, lv: 0 });
     }
     for (const k of [-1, 1]) t.plant('planter', H.gx + k * 2.15, 0.08, 4.95, k, { k: 0.8, near: 22 });
+    if (out && !this.dry && r() < 0.7) this.x.fairy.terrace(this.c.slot, t.f, q.name, q.w, 0.1);
   }
   /** Where a building won't fit beside a ramp: palms and flowers. */
   pocket(c, q, r) {
@@ -291,7 +299,7 @@ export class Beach {
     lay.flat(at, [[-27, 15.6], [27, 15.6], [27, 5], [-27, 5]], 0.08, DRIVE, STONE, g); lay.flat(at, Array.from({ length: 20 }, (_, i) => [Math.sin((i / 20) * 6.283) * 9.4, 24.5 + Math.cos((i / 20) * 6.283) * 8.4]), 0.06, DRIVE, STONE, g);
     for (const k of [-1, 1]) {
       const end = lim(k * 30), z0 = lim(k * 26.4), z1 = lim(k * 33.6), A = [k * 30 - 3.6, (k > 0 ? z0 : z1) + 1.4], E = [k * 30 + 3.6, (k > 0 ? z1 : z0) + 1.4]; lay.flat(at, [A, E, [k * 25 + 3.4, 12], [k * 25 - 3.4, 12]], 0.075, DRIVE, STONE);
-      for (let i = 0; i < 3; i++) { this.palm(k * (22.6 - i * 0.6), 19 + (i * (end - 23)) / 2, 1 + r() * 0.12); this.palm(k * (36 - i * 0.6), 20 + (i * (end - 24)) / 2, 0.96 + r() * 0.12); }
+      for (let i = 0; i < 3; i++) { this.palm(k * (22.6 - i * 0.6), 19 + (i * (end - 23)) / 2, 1 + r() * 0.12); if (!this.dry && i !== 1) this.x.fairy.trunk(c.slot, this.x.palms.last); this.palm(k * (36 - i * 0.6), 20 + (i * (end - 24)) / 2, 0.96 + r() * 0.12); }
       for (let i = 0; i < 3; i++) if (r() < 0.75) t.car(k * (34 + i * 3), 0.1, 14 + i * 0.4, 0, r);
       t.hedge(k * 37, end - 1.2, k * 44, end - 1.2); t.hedge(k * 12, end - 1.2, k * 25.6, end - 1.2); for (let i = 0; i < 4; i++) this.bed(k * (12.6 + i * 2.2), end - 2.4, i % 2 ? 0xf4a0c0 : 0xf6cf5a);
       this.tree(k * 41, 25, 0.8 + r() * 0.2, k > 0 ? 'poinciana' : 'almond'); t.plant('banana', k * 40, 0, 17, 1); t.plant('fern', k * 14, 0.05, 17, 1, { k: 1.4 }); t.plant('bush_flower', k * 16.4, 0.05, 18, 2, { tint: 0xe5538a, k: 1.2 });
@@ -352,11 +360,11 @@ export class Beach {
     }
     const it = c.i % 4; if (it === 0 || it === 2) this.volley(c.s0 + 112, r);
     if (it === 1) { const at = this.stand(c.s0 + 116, -1, 31.5); lay.flat(at, [[-6, 3], [8, 3], [8, -5], [-6, -5]], 0.08, 0xb77a60, RUBBER); t.put('gym', 0, 0.08, 0, 0, { near: 0, lv: fine }); for (let i = 0; i < 4; i++) t.person('stand', -3 + i * 2.8, 0.08, 1 + r(), r() * 6, r); }
-    if (it === 3) { this.stand(c.s0 + 128, -1, 33); t.put('kiosk', 0, 0, 0, 0, { tint: any(PARASOLS, r), lv: fine, near: 0 }); for (let i = 0; i < 4; i++) t.person('stand', Math.sin(i * 1.7) * 3.4, 0.15, Math.cos(i * 1.7) * 3.4, i * 1.7 + Math.PI, r); }
+    if (it === 3) { this.stand(c.s0 + 128, -1, 33); t.put('kiosk', 0, 0, 0, 0, { tint: any(PARASOLS, r), lv: fine, near: 0 }); this.x.fairy.set(c.slot, 'beach/kiosk', t.f.x, t.f.y, t.f.z, t.f.h); for (let i = 0; i < 4; i++) t.person('stand', Math.sin(i * 1.7) * 3.4, 0.15, Math.cos(i * 1.7) * 3.4, i * 1.7 + Math.PI, r); }
     if (it % 2) for (let i = 0; i < 4; i++) { const s = c.s0 + 24 + i * 5; this.stand(s, -1, coast(s) - 17 + (i % 2) * 2, 0.5 + r() * 0.3); t.put('hobie', 0, 0, 0, 0, { tint: PARASOLS[(c.i + i * 2) % 7], near: 0 }); }
     if (c.i % 3 < 2) { const s = c.s0 + 60, p = c.spot(s, -1, coast(s) + 110 + r() * 80); t.at(p.x, 0, p.z, p.h + r() * 6); t.put(c.i % 3 ? 'yacht_a' : 'sail_b', 0, 0, 0, 0, { near: 0, tint: any(HULLS, r) }); }
   }
-  volley(s, r) { const { stage: t } = this; for (let n = 0; n < 2; n++) { this.stand(s + n * 18, -1, 38.5); t.put('volley', 0, 0.03, 0, 0, { near: 0, lv: this.low ? 1 : 2 }); for (const [x, z] of [[-2, 4], [2, 5.4], [-1.4, -3.6], [2.4, -5]]) t.person(r() < 0.5 ? 'run' : 'stand', x + r(), 0, z + r(), z > 0 ? Math.PI : 0, r, { near: 0, lv: this.rich ? 1 : 0 }); } }
+  volley(s, r) { const { stage: t } = this; for (let n = 0; n < 2; n++) { this.stand(s + n * 18, -1, 38.5); t.put('volley', 0, 0.03, 0, 0, { near: 0, lv: this.low ? 1 : 2 }); for (let i = 0; i < 28; i++) r(); this.x.crowd?.game(this.c, t.X(0, n ? 4.6 : -4.6), t.f.y + 0.02, t.Z(0, n ? 4.6 : -4.6), 2.5, 3 + n); } }
 
   // ---- the left, on the bay: lawn, promenade, sea wall, boats
 
@@ -393,6 +401,7 @@ export class Beach {
       const s = c.s0 + 40 + k * 80, out = Math.min(26, edge(s) - 17), kind = (c.i + k * 2) % 4; if (!c.free(s, -1, out, 10, 12)) continue;
       this.stand(s, -1, out - 7.5); t.f.y = top; t.put(['tiki', 'drystack', 'dockhouse', 'shops_c'][kind], 0, 0.02, 0, 0, { tint: any(TINTS, r) });
       if (kind === 0) {
+        this.x.fairy.set(c.slot, 'beach/tiki', t.f.x, t.f.y + 0.02, t.f.z, t.f.h);
         for (const a of [-9, -6.4, 6.4, 9]) for (const b of [-3.4, -7.5, -11.6]) { t.street('cafe_set', a, 0.32, b, r() * 6, { tint: 0xf2b632 }); t.street('umbrella', a, 0.32, b, 0, { tint: a > 0 ? 0x2fa68c : 0xf0855a }); if (r() < 0.7) t.person('sit', a + 0.64, 0.32, b, -1.57, r); }
         for (let i = 0; i < 5; i++) t.person('stand', -3.2 + i * 1.6, 0.32, -3.6, Math.PI, r);
       } else {

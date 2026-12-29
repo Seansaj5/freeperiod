@@ -295,7 +295,7 @@ def heron():  # an open-fronted bar with a neon heron on its false front
     with at(-5.0, h + .35, zf + .04, 0, .62):  # the bird itself, in tube
         cy = ('neon', 0x4fe0ff); neon([(.0, 0), (.0, 1.0), (-.25, 1.3), (-.1, 1.75), (.35, 1.85), (.7, 1.6), (.55, 1.3), (.1, 1.15), (0, 1.0)], cy, .05); neon([(.35, 1.85), (.55, 2.3), (.35, 2.7), (.5, 3.1), (.75, 3.05), (1.35, 2.95), (.78, 2.9), (.62, 2.75), (.78, 2.35), (.7, 1.6)], cy, .05); neon([(.2, 0), (.2, .6), (.45, .75), (.3, 1.15)], ('neon', 0xff9a4a), .045); neon([(1.35, 2.95), (1.5, 2.6), (1.62, 2.6), (1.55, 2.95)], ('neon', 0xffe060), .035)
     q((-w / 2, h + .28, zf - .2), (w / 2, h + .28, zf - .2), (w / 2, h + .28, zb), (-w / 2, h + .28, zb), ('concrete', 0xb4b0a6))
-    if LV.now: [ac(x, h + .28, -2) for x in (-3, -1.4, 3)]; [bulbs((x, h - .4, zf + .02), (x + w / 3, h - .4, zf + .02), 9, .3) for x in (-w / 2, -w / 6, w / 6)]; words('BAR', .8, ('neon', 0xff5a4a), -1.2, 3.0, zi + .2, .04, font='fat')
+    if LV.now: [ac(x, h + .28, -2) for x in (-3, -1.4, 3)]; words('BAR', .8, ('neon', 0xff5a4a), -1.2, 3.0, zi + .2, .04, font='fat')
 
 
 @model('hank')
@@ -322,7 +322,7 @@ def hank():  # two storeys, shutters thrown open, a balcony full of people
         bx(-.09, .09, -1.0, 1.0, 0, 1.6, ('paint', 0x1d2a3c))
         for s in (1, -1):
             with at(s * .09, 0, .8, s * PI / 2): words('RUM', .72, ('neon', 0xffc04a), 0, .45, 0, .05, font='fat', far=True); words('BAR', .72, ('neon', 0xff4a3a), 0, -.42, 0, .05, font='fat', far=True); neon([(-.72, -.92), (.72, -.92), (.72, .92), (-.72, .92)], ('neon', 0x3fe0d0), .022, True, .03)
-    if LV.now: [bulbs((x, H - .5, zp + .06), (x + w / 5, H - .5, zp + .06), 7, .28) for x in np.linspace(-w / 2, w / 2, 6)[:-1]]; [flag(x, h1 + 1.0, zp + .1, c) for x, c in ((-4.2, 0x2f7f8f), (4.2, 0xe9b03c), (6.9, 0xd8584a))]
+    if LV.now: [flag(x, h1 + 1.0, zp + .1, c) for x, c in ((-4.2, 0x2f7f8f), (4.2, 0xe9b03c), (6.9, 0xd8584a))]
 
 
 @model('cinema', reach=2.5)
@@ -436,11 +436,6 @@ def fence():  # three metres of pickets; tint = paint
     for x in (-1.5, 1.5):
         cb(x, 0, 0, .12, 1.08, .12, m, 'd')
         if LV.now == 2: turn([(.09, 1.08), (.02, 1.13), (.065, 1.2), (.01, 1.28)], m, 8, x, 0)
-
-
-@model('festoon')
-def festoon():  # lamps on a line, 21 m, hung across the pavement at 4.4 m
-    for a in (0, 7, 14): bulbs((a - 10.5, 4.4, 0), (a - 3.5, 4.4, 0), 9, .55, r=.075)
 
 
 @model('kiosk')

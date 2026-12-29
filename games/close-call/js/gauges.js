@@ -190,7 +190,7 @@ export function drawScreen(g,W,H,kind,st,s) {
       rect(100,227+j*24,144*Math.min(1,Math.max(0,v)),9,2,j===2?'#59cbf6':glow);
     }
   }
-  label(kind==='media'?'AUDIO':kind==='perf'?'SOLSTICE':'NAVIGATION',10,12,11,muted);
+  label(kind==='media'?'AUDIO':kind==='perf'?st.name??'SOLSTICE':'NAVIGATION',10,12,11,muted);
   label('9:41',W-12,12,13,fg,'right');
   const glass=g.createLinearGradient(W*0.2,0,W*0.6,H);
   glass.addColorStop(0,'#e1e6ff0a');glass.addColorStop(0.32,'#ffffff12');glass.addColorStop(0.335,'#ffffff04');glass.addColorStop(1,'#ffffff00');

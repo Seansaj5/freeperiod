@@ -13,6 +13,8 @@ import { buildDashboard } from './dashboard.js';
 import { vorsaConsole, vorsaDashboard, vorsaDoor, vorsaSeat, vorsaWheel } from './vorsa-cabin.js';
 import { solsticeCabin, solsticeReady } from './solstice.js';
 import { r8Cabin, r8Mirror, r8Ready } from './r8.js';
+import { cabinNumbers, cabinReady, packedCabin } from './studio-cabin.js';
+import { isPacked } from './studio-cars.js';
 import { Driver, POSE, blendPose, handQuat } from './driver.js';
 import { clamp, damp, smooth } from './util.js';
 import { GEAR_TOPS, REDLINE, singleSpeed } from './physics.js';
@@ -55,7 +57,7 @@ export class Cockpit {
   // A single small render target follows the selected car. Stop rendering it outside cockpit view.
   rearView(renderer, scene, now) {
     if (!this.rear) {
-      this.rear = new THREE.PerspectiveCamera(24, 4.6, 0.4, 2200);
+      this.rear = new THREE.PerspectiveCamera(24, 4.6, 0.4, 7000);
       const height = this.graphics.mirrorHeight;
       this.reflection = new THREE.WebGLRenderTarget(Math.round(height * this.rear.aspect), height);
       this.reflection.texture.repeat.x = -1;
@@ -107,7 +109,7 @@ export class Cockpit {
     const gx = this.sx.step(lat, Math.min(dt, 0.033)), gz = this.sz.step(lon, Math.min(dt, 0.033));
     this.gx = gx; this.gz = gz;
     this.kick = damp(this.kick, 0, 9, dt);
-    const buzz = Math.sin(performance.now() * 0.071) * 0.0009 * clamp(sim.v / 70, 0, 1.6) + Math.sin(performance.now() * 0.0329) * 0.0006 * clamp(sim.rpm / 7000, 0, 1);
+    const buzz = this.hum === false ? 0 : Math.sin(performance.now() * 0.071) * 0.0004 * clamp(sim.v / 70, 0, 1.6) + Math.sin(performance.now() * 0.0329) * 0.0004 * clamp(sim.rpm / 7000, 0, 1); // hum: Settings, speed effects
     E.set(-0.14 + gz * 0.03 - this.kick * 0.02, PI - gx * 0.085, -gx * 0.045, 'YXZ');
     Q1.setFromEuler(E);
     V1.set(this.eye.x + gx * 0.032, this.eye.y - Math.abs(gz) * 0.006 + buzz, this.eye.z - gz * 0.034 + this.kick * 0.012);
@@ -287,7 +289,7 @@ function buildCabin(spec, paint, hi) {
   X += 0.04;
   const rf1 = sh.section(cab.f1).pts, rx = rf1[7][0], yr = rf1[7][1] + lift;
 
-  if (b.studio && (b.studio === 'r8' ? r8Ready() : solsticeReady())) return studioCabin({ spec, R, b, G, group, mats, paint, hi, eye, hw, yb, yr, zf: tZ(cab.f1), zb, xin });
+  if (b.studio && (isPacked(b.studio) ? cabinReady(b.studio, hi) : b.studio === 'r8' ? r8Ready() : solsticeReady())) return studioCabin({ spec, R, b, G, group, mats, paint, hi, eye, hw, yb, yr, zf: tZ(cab.f1), zb, xin });
 
   // ---- floor, back wall
   G.box(0, floorY - 0.02, (zRear + zb) / 2, hw * 2 + 0.1, 0.04, zb - zRear + 0.3, R.carpet, 'soft');
@@ -458,13 +460,15 @@ function buildCabin(spec, paint, hi) {
 
 /** A cabin modelled in Blender: only the mirrors, the screens, the driver's arms and the moving parts are made here. */
 function studioCabin({ b, R: base, G, group, mats, paint, hi, eye, hw, yb, yr, zf, zb, xin }) {
-  const R = { ...base, cluster: { ...base.cluster, kind: b.studio === 'r8' ? 'v10' : 'dusk' } };
-  const mirror = buildMirrors({ G, group, paint, hw, yb, yr, zf, zm: Math.max(eye.z + 0.53, zb - 0.217), xin, doors: b.studio === 'r8' ? r8Mirror() : null });
+  const E = isPacked(b.studio) ? cabinNumbers(b.studio, hi) : null; // where art/car.py says things are; the other two have it in their own files
+  const R = E ? base : { ...base, cluster: { ...base.cluster, kind: b.studio === 'r8' ? 'v10' : 'dusk' } };
+  if (E) eye = new THREE.Vector3(...E.eye).setY(E.eye[1] + (E.lift ?? 0));
+  const mirror = buildMirrors({ G, group, paint, hw, yb, yr, zf, zm: Math.max(eye.z + 0.53, zb - 0.217), xin, doors: E ? E.mirror : b.studio === 'r8' ? r8Mirror() : null });
   for (const m of G.meshes(mats)) group.add(m);
-  const pivot = steeringPivot(eye.x, eye.y - 0.32, eye.z + 0.473, 0.3);
+  const pivot = E ? steeringPivot(...E.wheel, E.rake) : steeringPivot(eye.x, eye.y - 0.32, eye.z + 0.473, 0.3);
   group.add(pivot);
-  const made = (b.studio === 'r8' ? r8Cabin : solsticeCabin)(group, mats, pivot, hi);
-  const driver = new Driver(mats, { accent: R.accent, suit: R.suit }, hi);
+  const made = E ? packedCabin(b.studio, group, mats, pivot, hi, R) : (b.studio === 'r8' ? r8Cabin : solsticeCabin)(group, mats, pivot, hi);
+  const driver = new Driver(mats, { accent: R.accent, suit: R.suit ?? 0x252835 }, hi);
   group.add(driver.group);
   group.traverse((o) => { o.frustumCulled = false; });
   const shoulders = [1, -1].map((s) => new THREE.Vector3(eye.x + s * 0.19, eye.y - 0.2, eye.z - 0.07));

@@ -72,7 +72,7 @@ def market(lv, R):
         if lv: B = grow(r, 2.8); [bar((p[0], 4.5, p[1]), (s[0], 4.5, s[1]), .18, .18, W_) for p, s in zip(B, B[1:] + B[:1])]; loft(B, 4.6, r, 5.2, M('metal', 0xd8dcdc)); [rod((px, .1, B[0][1]), (px, 4.5, B[0][1]), .09, W_, 5) for px in np.linspace(B[0][0], B[1][0], max(3, int(w / 5)))]
     wing(-23, 0, 20, 27, STUCCO[0], M('metal', 0xb8574a)); wing(23, 0, 20, 27, STUCCO[1], M('metal', 0x4f8f8c)); wing(0, -13, 24, 12, STUCCO[2], M('metal', 0xc99a4a))
     rod((0, 0, 4), (0, 13.6, 4), .16, STEEL, 6); lathe_(0, 4, [(6.2, 5.4), (3, 7.6), (.3, 10.4)], M('fabric', 0xe8e0d0), {2: 12, 1: 8, 0: 5}[lv]); lathe_(0, 4, [(4.4, .1), (4.4, .8), (0, .8)], DECK_, 16 if lv else 6)
-    if lv: [lights((s * 13, 8.2, z), (0, 11, 4), 1.0, lv, 14) for s in (-1, 1) for z in (12, 2, -5)]; [palm(x, .1, 20, 7, lv, R, 3) for x in (-34, -11, 11, 34)]
+    if lv: [palm(x, .1, 20, 7, lv, R, 3) for x in (-34, -11, 11, 34)]
 
 
 @model

@@ -17,11 +17,12 @@ export function beachSkin(ctx, side = THREE.FrontSide) {
   m.onBeforeCompile = (sh, r) => {
     first(sh, r); // where rays are traced, most of this light comes by itself
     sh.vertexShader = sh.vertexShader.replace('vAux.w = fract(', 'if (abs(vPaint.a - 8.0) < 0.5) vAux.w = fract(');
-    sh.fragmentShader = sh.fragmentShader.replace('totalEmissiveRadiance += glowOwn;', `
+    // taken apart at the corners: between a cyan corner and a dark one the packed number would run through pink, a bright hairline along the wall
+    sh.vertexShader = `centroid varying vec4 vNeon;\n` + sh.vertexShader.replace('vAux = aux;', `vAux = aux; { const vec3 WASH[8] = vec3[](${WASH.map((c) => `vec3(${c.map((v) => v.toFixed(3)).join(',')})`).join(',')});
+        float w = aux.w * 255.0 + 0.004, h = floor(w / 32.0), k = clamp((w - h * 32.0) / 30.0, 0.0, 1.0); vNeon = vec4(WASH[int(min(h, 7.0))] * k, k); }`);
+    sh.fragmentShader = `centroid varying vec4 vNeon;\n` + sh.fragmentShader.replace('totalEmissiveRadiance += glowOwn;', `
       if (kind < ${S.ROOM} || kind == ${S.FABRIC} || kind == ${S.TILES} || kind == ${S.LEAF} || kind == ${S.BARK} || kind >= ${S.RUBBER} && kind != ${S.POOL}) {
-        const vec3 WASH[8] = vec3[](${WASH.map((c) => `vec3(${c.map((v) => v.toFixed(3)).join(',')})`).join(',')});
-        float w = vAux.w * 255.0 + 0.004, h = floor(w / 32.0), k = clamp((w - h * 32.0) / 30.0, 0.0, 1.0);
-        glowOwn += (diffuseColor.rgb + 0.012) * WASH[int(min(h, 7.0))] * k * k * eve * ${ctx.graphics.rays ? '1.1' : ctx.hi ? '1.9' : '1.1'};
+        glowOwn += (diffuseColor.rgb + 0.012) * vNeon.rgb * vNeon.a * eve * ${ctx.graphics.rays ? '1.1' : ctx.hi ? '1.9' : '1.1'};
       }
       ${ctx.hi ? `if (kind == ${S.ROOM} && vAux.y > 0.5) { // from afar a wall of windows is one face: floors, walls between the rooms, and rooms that are dark
         vec2 f = fract(vRun), cell = floor(vRun); float b = hs(cell * 1.7 + 7.0 + vAux.w * 13.0), pane = step(0.09, min(f.x, 1.0 - f.x)) * step(0.24, f.y);
@@ -106,7 +107,7 @@ export class Town {
    * Stand a model at a place in the world. ry: which way its front (+z) looks, kx: stretch along the front, near: metres up to which its
    * finest version is drawn, lv: version used across the street, far: version used further away (-1: none).
    */
-  add(name, x, y, z, ry, { file = 'beach', small = file !== 'beach', kx = 1, k = 1, tint = 0xffffff, near = 62, lv = 1, far = 0 } = {}) { this.now.q[file === 'plants' ? 1 : 0].push({ file, name, small, x, y, z, ry, kx, k, tint, near: near * this.scale, lv, far, on: false, at: 0, n: 0, r: 0, cx: 0, cz: 0 }); }
+  add(name, x, y, z, ry, { file = 'beach', small = file !== 'beach', kx = 1, k = 1, tint = 0xffffff, near = 62, lv = 1, far = 0 } = {}) { if (this.x.crowd?.takes(this.now.c.slot, file + '/' + name, x, y, z, ry, tint, k, kx)) return; this.now.q[file === 'plants' ? 1 : 0].push({ file, name, small, x, y, z, ry, kx, k, tint, near: near * this.scale, lv, far, on: false, at: 0, n: 0, r: 0, cx: 0, cz: 0 }); }
   /** Everything of a chunk has been added: make its far mesh. */
   finish(c) {
     const b = this.now, big = [...b.q[0], ...b.q[1]].filter(BIG); for (const L of b.q) L.sort((p, q) => p.small - q.small);
@@ -169,7 +170,7 @@ export class Town {
       const p = b.c.middle, d = Math.hypot(b.x - x, b.z - z) - b.r, e = Math.hypot(p.x - x, p.z - z) - 80, near = this.fine ? Math.min(d, e) : e; // to its buildings, to its road
       const t = performance.now(), here = near < 20;
       if (near < this.mid + 40 && !b.mid) { if (time > 0) { if (!this.grow(b, 'mid', middle, BIG, here ? 14 : time)) this.more = true; } else this.more = true; }
-      if (e < this.near + 60 && !b.close) { if (time > 0) { if (!this.grow(b, 'close', this.fine ? fine : plain, SMALL, here ? 14 : time)) this.more = true; } else this.more = true; }
+      if (e < this.near + 60 && !b.close) { if (time > 0) { if (!this.grow(b, 'close', this.fine ? fine : plain, SMALL, e < 20 ? 14 : time)) this.more = true; } else this.more = true; }
       time -= performance.now() - t;
       const mid = !!b.mid && near < this.mid + (b.midOn ? 20 : 0), close = mid && !!b.close && e < this.near + (b.closeOn ? 12 : 0); b.midOn = mid; b.closeOn = close;
       for (const m of b.far) if (m) m.visible = !mid; show(b.mid, mid); show(b.close, close); if (b.mid) for (const p of b.mid) if (p) p.m.geometry.setDrawRange(0, close ? p.big : p.all);

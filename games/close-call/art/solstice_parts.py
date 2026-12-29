@@ -298,12 +298,6 @@ def trims(s, c, P):
     if not LOW:
         tube([lay(q, .017) for q in dense([(.0, .80, 1.19), (.33, .855, 1.05)], .06)], .0052, 'trim', 0x0e0f12, n=6)
         tube([lay(q, .008) for q in dense([(.06, .845, 1.08), (.60, .835, .98)], .05)], .0042, 'trim', 0x0e0f12, n=6)
-    # B-pillar mark, fender badge
-    q = surf(s, SV, (.925, .640)); n = s.normal(q)
-    M = frame(q + n * .001, (0, 0, -1), (0, 1, 0))
-    if not LOW:
-        text('R', .046, .003, 'metal', 0xdfe3e8, M, shear=.22, bevel=.0006, res=3)
-        for i in range(3): plate([(.030 + i * .013, -.016), (.035 + i * .013, -.016), (.043 + i * .013, .016), (.038 + i * .013, .016)], .0025, 'trim', EMBER, M)
 
 
 # ------------------------------------------------------------------------------------------------ one side only
@@ -311,6 +305,10 @@ def trims(s, c, P):
 def middle(s, c, P):
     """Lettering and other pieces that must not be mirrored."""
     z = lambda y, d: surf(s, RV, (0, y))[2] + d
+    q = surf(s, SV, (.925, .640)); q = q + s.normal(q) * .001
+    for sg in (1, -1) if not LOW else ():  # the fender badge reads the right way on both sides, its three bars behind the R
+        M = frame((sg * q.x, q.y, q.z), (0, 0, -sg), (0, 1, 0)); text('R', .046, .003, 'metal', 0xdfe3e8, M, shear=.22, bevel=.0006, res=3)
+        for i in range(3): u = .030 + i * .013 if sg > 0 else -.043 - i * .013; plate([(u, -.016), (u + .005, -.016), (u + .013, .016), (u + .008, .016)], .0025, 'trim', EMBER, M)
     if not LOW: text('SOLSTICE', .043, .004, 'tail', 0xff3a3a, frame((0, .733, z(.733, .030)), (-1, 0, 0), (0, 1, 0)), space=1.75, res=2)
     zp = z(.300, -.004)
     box((0, .302, zp + .020), (.40, .128, .030), 'gloss', 0x0e0f13, r=.008)
@@ -345,12 +343,6 @@ def wheel(P=None):
                 for sx in (-1, 1):
                     M = Matrix.Rotation(a, 4, 'X') @ Matrix.Translation((sx * (f - .045), r - .0004, 0)) @ Matrix.Rotation(sx * .30, 4, 'Y')
                     p = Part([(-.022, 0, -.0022), (.024, 0, -.0022), (.024, 0, .0022), (-.022, 0, .0022), (-.022, .001, 0), (.024, .001, 0)], [(0, 1, 5, 4), (4, 5, 2, 3)], 'trim', 0x050506, smooth=10); p.F = [q[::-1] for q in p.F]; p.move(M)
-            for k, word in enumerate(('SOLSTICE R', 'APEX·S 315')):
-                for i, ch in enumerate(word):
-                    if ch == ' ': continue
-                    a = k * PI + (i - (len(word) - 1) / 2) * .086
-                    M = Matrix.Rotation(-a, 4, 'X') @ frame((f + .0014, .3165, 0), (0, 0, -1), (0, 1, 0))
-                    text(ch, .0235, .0012, 'trim', 0x9a9da3 if k == 0 else 0x4a4c52, M, res=1)
         # rim: outer lip, barrel, and the well behind the spokes
         X([(R * .995, f - .008), (R * 1.004, f + .001), (R * .992, f + .0035), (R * .972, f + .002), (R * .962, f - .006), (R * .952, f - .022), (R * .930, f - .050), (R * .925, -f + .05), (R * .96, -f + .012)], 'metal', GOLD, smooth=32)
         X([(R * .9935, f + .0033), (R * .972, f + .0025)], 'metal', 0xf1dcae)
@@ -413,4 +405,14 @@ def wheel(P=None):
                     M = Matrix.Translation((.0955, .200 * math.sin(a), -.200 * math.cos(a))) @ Matrix.Rotation(-a, 4, 'X').inverted() @ frame((0, 0, 0), (0, 1, 0), (0, 0, 1))
                     text(ch, .026, .0012, 'trim', 0xffffff, M, res=1)
         return g.move(np.diag([1.0, -1, 1, 1])) if flip else g
-    return turn, still, letters
+    def tyre(flip):
+        """The words on the tyre, which turn with it. flip: as above; a quarter turn on, clear of the others while the shadows are baked."""
+        with gather() as g:
+            for k, word in enumerate(('SOLSTICE R', 'APEX·S 315') if not LOW else ()):
+                for i, ch in enumerate(word):
+                    if ch == ' ': continue
+                    a = k * PI + (i - (len(word) - 1) / 2) * .086 + (PI / 2 if flip else 0)
+                    M = Matrix.Rotation(-a, 4, 'X') @ frame((f + .0023, .3165, 0), (0, 0, -1), (0, 1, 0))
+                    text(ch, .0235, .0012, 'trim', 0x9a9da3 if k == 0 else 0x4a4c52, M, res=1)
+        return g.move(np.diag([1.0, 1, -1, 1])) if flip else g
+    return turn, still, letters, tyre

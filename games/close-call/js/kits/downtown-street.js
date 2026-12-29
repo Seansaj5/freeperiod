@@ -1,6 +1,7 @@
 // Street level in downtown: what stands on the pavement and what fills the open ground beside the road. A scene is a piece of
 // ground from Blender (art/city_downtown_lots.py) with the people, cars, plants and furniture everybody shares set out on it, all put
 // into one model, so a whole terrace costs one draw call. x runs along the road, +z faces it, the ground is y = 0.
+import { stays } from '../crowd-plan.js';
 import * as THREE from 'three';
 import { has, model } from '../assets.js';
 import { Pile } from './downtown-mass.js';
@@ -77,6 +78,7 @@ export function compose(def, level) {
   const pile = new Pile(1 << 14, 1 << 15), g = def.base && has('downtown', def.base) ? model('downtown', def.base, level) : null;
   if (g) pile.add(g, M.identity());
   for (const [name, x, z, turn, scale, tint, y] of def.parts || []) {
+    if (name.startsWith('person_') && !stays(name)) continue; // they live: see scene() in downtown.js
     const file = fileOf(name), f = has(file, name) ? finenessOf(name, level, def.close) : null; if (f === null) continue;
     pile.add(model(file, name, f), M.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, turn, 0)), S.setScalar(scale)), C.set(tint), Math.abs(x * 0.37 + z * 0.71) % 1);
   }

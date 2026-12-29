@@ -50,7 +50,7 @@ export class Havana {
         if (t.free(mid, side, FRONT + 7, 7)) { last = i; facing.push([mid, i]); this.shop(t, c, side, mid, K); if (r() < 0.28 && next - s - K.w > 11) { this.lot(t, c, side, s + K.w, 9.5); s += 9.5; } } else this.yard(t, c, side, s, K.w);
         s += K.w + 0.05 + bend;
       }
-      this.pavement(t, c, side, cross);
+      this.pavement(t, c, side, cross); this.w.x.crowd?.walk(c, side, 0.5, FRONT - 0.15, 0.15, { kerb: -1, busy: 19, road: true, pass: [[cross - 6, cross + 6]] });
       this.behind(t, c, side, cross);
     }
     this.overhead(t, c, cross);
@@ -73,7 +73,7 @@ export class Havana {
   landmark(t, c, side, s, what) {
     const r = t.rnd;
     if (what === 'park') {
-      const p = t.put('dominos', s, side, FRONT - 0.6, { dy: 0.04 }); t.board(p, this.signs[4], 0, 3.96, -0.83, 5.9, 1.1);
+      const p = t.put('dominos', s, side, FRONT - 0.6, { dy: 0.04 }); t.w.x.fairy.set(t.slot, 'west/dominos', p.x, p.y, p.z, p.ry); t.board(p, this.signs[4], 0, 3.96, -0.83, 5.9, 1.1);
       for (const [x, z] of [[-6, -4.4], [0, -4.6], [6, -4.3], [-3, -7.6], [3.2, -7.7]]) {
         t.by('domino_table', p, x, 0.16, z);
         for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + r() * 0.1; if (r() < 0.86) t.by(pick(SEATED, r()), p, x + Math.sin(a) * 0.95, 0.16, z + Math.cos(a) * 0.95, { turn: a + Math.PI, tint: pick(SHIRTS, r()) }); }
@@ -91,10 +91,20 @@ export class Havana {
 
   /** A car park between two shops: tarmac, old cars nose out, houses behind. */
   lot(t, c, side, s, w) {
-    const r = t.rnd; t.pad(s + w / 2, side, FRONT + 7, w, 14, 0.07, 0x5c5a5a, S.ASPHALT);
+    if (hash(Math.round(s), side + 2) < 0.6) return this.patio(t, side, s, w);
+    const r = t.rnd; t.pad(s + w / 2, side, FRONT + 7, w, 14, 0.07, 0x6b6863, S.ASPHALT);
     for (const k of [-1, 0, 1]) t.pad(s + w / 2 + k * w * 0.47, side, FRONT + 4.5, 0.12, 5, 0.085, 0xe4e0d6, S.PAINT);
     for (const k of [-1, 1]) if (r() < 0.85) t.put(pick(OLD, r()), s + w / 2 + k * w * 0.24, side, FRONT + 4 + r(), { dy: 0.08, turn: (r() - 0.5) * 0.1, tint: pick(PAINTS, r()) });
     t.put(pick(HOUSES, r()), s + w / 2, side, FRONT + 15, { tint: pick(WALLS, r()) });
+  }
+  /** Or a patio: tables on red tiles under strings of bulbs, a wall with flowers at the back. Measured from its middle: x along the street, z towards it. */
+  patio(t, side, s, w) {
+    const r = t.rnd, p = t.pad(s + w / 2, side, FRONT + 6.8, w, 13.6, 0.09, 0xb06a4c, S.STONE), { fairy } = t.w.x, by = (n, x, z, o) => t.by(n, p, x, 0, z, o), X = w / 2 - 0.55, Z = [6.1, 0, -6.1], cloth = pick(CLOTH, r());
+    const top = Z.map((z) => [-X, X].map((x) => { const q = t.on(p, x, 0, z); fairy.post(t.slot, q.x, q.y, q.z, 4.1, 0x4a3a2c, q.ry); q.y += 4.06; return q; })), tie = (a, b, sag, kind) => fairy.string(t.slot, a.x, a.y, a.z, b.x, b.y, b.z, sag, kind, p.y, { wide: 3, k: 0.8 });
+    top.forEach(([a, b], i) => tie(a, b, 0.5, i ? 'warm' : 'party')); tie(top[0][0], top[1][1], 0.55, 'warm'); tie(top[1][0], top[2][1], 0.55, 'warm'); tie(top[1][1], top[2][0], 0.55, 'warm');
+    for (const [x, z] of [[-2.4, 3.6], [2.3, 2.6], [-2.2, -1.2], [2.5, -2.6]]) { by('cafe_set', x, z, { turn: r() * 0.5, tint: 0xf0ece2 }); for (const k of [-1, 1]) if (r() < 0.6) by(pick(SEATED, r()), x + k * 0.64, z, { turn: -k * Math.PI / 2, tint: pick(SHIRTS, r()) }); }
+    this.person(t, p, 0.2, 0, 0.6, r() * 6); for (let x = -w / 2 + 1.3; x < w / 2 - 1; x += 2.5) by('garden_wall', x, -6.7, { tint: 0xe9a384 }); for (const k of [-1, 1]) { by('bougainvillea', k * 2.6, -6.3, { tint: pick([0xe0409a, 0xf0803a], r()) }); by('planter', k * (X - 0.5), 5.4, { tint: cloth }); by('banana', k * (X - 0.4), -5.2, { turn: r() * 6, k: 0.8 }); }
+    t.put(pick(HOUSES, r()), s + w / 2, side, FRONT + 24, { tint: pick(WALLS, r()) });
   }
   /** Odd ends: a planted corner. */
   yard(t, c, side, s, w) { const r = t.rnd; for (let q = s + 1.2; q < s + w - 0.8; q += 2.2) if (t.free(q, side, FRONT + 1.5, 1)) t.put(pick(['croton', 'hibiscus', 'bush_flower', 'agave', 'fern'], r()), q, side, FRONT + 0.8 + r() * 2, { k: 0.8 + r() * 0.4, turn: r() * 6, tint: pick([0xe8407a, 0xf0a03a, 0xffffff], r()) }); }
@@ -102,7 +112,7 @@ export class Havana {
   crossStreet(t, c, side, s) {
     if (!t.free(s, side, 14, 6)) return;
     const r = t.rnd, L = t.free(s, side, 150, 6) ? 170 : t.free(s, side, 80, 6) ? 90 : 34;
-    t.pad(s, side, L / 2 + 0.3, 8, L, 0.05, 0x5a595c, S.ASPHALT); for (let o = 8; o < L - 4; o += 9) t.pad(s, side, o, 0.14, 3, 0.07, 0xe0b040, S.PAINT);
+    t.pad(s, side, L / 2 + 0.3, 8, L, 0.05, 0x716e69, S.ASPHALT); for (let o = 8; o < L - 4; o += 9) t.pad(s, side, o, 0.14, 3, 0.07, 0xe0b040, S.PAINT);
     for (const k of [-1, 1]) { t.pad(s + k * 4.9, side, L / 2 + 2, 1.8, L - 4, 0.14, 0xbdb5a8, S.CONCRETE); if (L > 40) t.pad(s + k * 14, side, L / 2 + 14, 16, L - 36, 0.03, 0x6f8a44, S.GRASS); }
     for (let k = -3; k <= 3; k++) t.pad(s + k * 1.1, side, 2.4, 0.55, 2.6, 0.08, 0xe6e2da, S.PAINT);
     const o1 = t.put('sign_post', s - 5.2, side, 1.4, { dy: 0.1, turn: side > 0 ? 1.57 : -1.57 }); t.board(o1, CELLS.ocho, 0, 2.2, 0.05, 0.75, 0.75, { glow: 0.1 }); const o2 = t.put('sign_post', s + 5, side, 5.4, { turn: Math.PI }); t.board(o2, CELLS.stop, 0, 2.2, 0.05, 0.75, 0.75, { glow: 0.1 }); if (r() < 0.7) this.bird(t, s - 6.6, side, 2.6, 0.9 * side);
@@ -117,7 +127,7 @@ export class Havana {
     const r = t.rnd, ok = (s, o) => Math.abs(s - cross) > 7 && t.free(s, side, o, 0.6);
     for (let k = Math.ceil((c.s0 - 9) / 26); ; k++) { // palms half way between the lamp posts
       const s = k * 26 + 13; if (s >= c.s1) break; if (s < c.s0 || !ok(s, 1.7)) continue;
-      t.put(k % 3 ? 'royal' : 'sabal', s, side, 1.7, { dy: 0.1, turn: r() * 6.28, k: 0.72 + r() * 0.2 }); t.pad(s, side, 1.7, 1.4, 1.4, 0.17, 0x5a4636, S.SAND);
+      const name = k % 3 ? 'royal' : 'sabal', p = t.put(name, s, side, 1.7, { dy: 0.1, turn: r() * 6.28, k: 0.72 + r() * 0.2 }); if (k % 6 === 1) t.w.x.fairy.trunk(t.slot, { name, ...p, sx: p.k, sy: p.k, sz: p.k }); t.pad(s, side, 1.7, 1.4, 1.4, 0.17, 0x5a4636, S.SAND);
     }
     for (let s = c.s0 + 4; s < c.s1 - 3; s += 5 + r() * 6) {
       if (!ok(s, 2.4)) continue;
@@ -156,10 +166,13 @@ export class Havana {
       if (ok(e, 1)) for (const [x, y] of [[-1.1, 9.9], [1.1, 9.9], [0.45, 9.9], [-0.7, 8.8], [0, 7.2]]) t.wire(at(s, 1, 3.7 + x, y), at(e, 1, 3.7 + x, y), y < 8 ? 0.9 : 0.6);
       if (i % 2 && ok(s, -1)) t.wire(at(s, 1, 3.7, 8.8), at(s + 6, -1, FRONT + 1, 7), 0.5);
     }
-    for (const s of [c.s0 + 24, c.s0 + 56, c.s0 + 118, c.s0 + 148]) {
-      if (road.trapsIn(s - 16, s + 16).length || Math.abs(s - cross) < 4 || !ok(s, -1) || !ok(s, 1) || !t.free(s, -1, 9, 3) || !t.free(s, 1, 9, 3)) continue;
-      const a = at(s, -1, FRONT, 7.6), b = at(s, 1, FRONT, 7.6), L = Math.hypot(b.x - a.x, b.z - a.z), ry = Math.atan2(-(b.z - a.z), b.x - a.x), n = Math.max(2, Math.round(L / 6)), sag = 1.0, Y = (u) => a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u);
-      for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, tilt = Math.atan2(Y((i + 1) / n) - Y(i / n), L / n); t.place('bulbs', { x: a.x + (b.x - a.x) * u, y: (Y(i / n) + Y((i + 1) / n)) / 2, z: a.z + (b.z - a.z) * u, ry }, { roll: tilt, k: [L / n / 6 * 1.003, 1, 1] }); }
+    // strings of bulbs from pole to pole, there and back again: over some stretches of the street, not all of it
+    const lamp = (s) => { const d = (((s % 26) + 26) % 26); return Math.min(d, 26 - d) < 0.9; }, up = 7.9, fairy = t.w.x.fairy; let from = null;
+    if (c.i % 2) return;
+    for (let i = 0; i < 5; i++) {
+      const s = c.s0 + 6 + i * 16 + (c.i % 4 ? 64 : 0), side = i % 2 ? -1 : 1, good = ok(s, side) && t.free(s, side, 9, 3) && !lamp(s) && Math.abs(s - cross) > 4.5 && !road.trapsIn(s - 16, s + 16).length;
+      if (!good) { from = null; continue; } const p = at(s, side, 3.7, up); if (side < 0) t.put('pole', s, side, 3.7, { turn: Math.PI / 2, dy: 0.1, k: [1, 0.76, 1] });
+      if (from) fairy.string(t.slot, from.x, from.y, from.z, p.x, p.y, p.z, 1.1, 'party', Math.min(from.y, p.y) - up + 0.05, { wide: 4, gap: 0.5 }); from = p;
     }
   }
 }

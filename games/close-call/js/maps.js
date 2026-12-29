@@ -29,7 +29,7 @@ export const MAPS = {
     fog: [90, 930],
     hemi: [0xc1c7ff, 0x282245, 1.28],
     // lamps: tint = the colour of the heads and their pools of light, power = how hard they light the cars
-    lamps: { gap: 26, both: true, color: 0xff7ad0, tint: [1, 0.5, 0.82], power: 18 }, rail: 'guard', tube: 'rock',
+    lamps: { gap: 26, both: true, color: 0xff98d4, tint: [1, 0.5, 0.82], power: 18 }, rail: 'guard', tube: 'rock',
     paint: 'white', far: 'neon', work: 0.2, roadGlow: 1.0,
   },
 };

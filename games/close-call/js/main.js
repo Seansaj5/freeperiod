@@ -1,8 +1,11 @@
 // Close Call: game flow, input, camera, HUD and menus.
 import * as THREE from 'three';
 import { GRAPHICS, qualityId, renderScale } from './graphics.js';
-import { lead, lean, loaded, ready } from './assets.js';
+import { all, lead, lean, loaded, ready } from './assets.js';
 import { World } from './world.js';
+import './thrift.js';
+import { Pace } from './pace.js';
+import { Warm } from './warm.js';
 import { CarSim, brakeOf, singleSpeed, TEST_TRACK } from './physics.js';
 import { TUNE_PARTS, PART, MAX_STAGE, tuneOf, sportOf, setTune, stageCost, sportCost, tunedSpec, BOTCH, PERFECT_BACK } from './tuning.js';
 import { Qte } from './qte.js';
@@ -15,12 +18,13 @@ import { loadGarage, fleet } from './garage.js';
 import { setupShowroom, routePreview } from './showroom.js';
 import { CARS, DEFAULT_CAR, carById } from './cars.js';
 import { buildCar } from './models.js';
-import { studioBest, studioFetchBest, studioLoad, studioReady } from './studio.js';
+import { studioBest, studioFetchBest, studioLoad, studioReady, studioState } from './studio-cars.js';
 import { Fx } from './fx.js';
+import { Exhaust, temper } from './exhaust.js';
+import { Rush } from './rush.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { FilmPass } from './film.js';
+import { FilmPass, Glow } from './film.js';
 import { Lawn } from './lawn.js';
 import { Corners } from './rt/corners.js';
 import { RayLight } from './rt/light.js';
@@ -53,8 +57,8 @@ const save = Object.assign(DEFAULTS(), stored);
 const routeKey = (map, lanes) => `${map}-${lanes}`;
 const weak = (navigator.hardwareConcurrency || 4) <= 4 || /CrOS|Android|iPhone|iPad/.test(navigator.userAgent);
 // weather: 'map' (the map's own) or clear / rain / snow / fog; cam: 0 chase, 1 bonnet, 2 far chase, 3 cockpit;
-// boxes: draw hitboxes; manual: manual gearbox (Q up, E down)
-save.settings = Object.assign({ vol: 0.7, quality: weak ? 'low' : 'high', units: 'kmh', density: 1, weather: 'map', cam: 0, boxes: false, manual: false }, stored.settings || {});
+// boxes: draw hitboxes; manual: manual gearbox (Q up, E down); rush: what speed does to the picture (rush.js)
+save.settings = Object.assign({ vol: 0.7, quality: weak ? 'low' : 'high', units: 'kmh', density: 1, weather: 'map', cam: 0, boxes: false, manual: false, rush: true }, stored.settings || {});
 function fixSave() {
   save.settings.quality = qualityId(save.settings.quality, weak);
   save.settings.density = clamp(+save.settings.density || 1, 0.4, 2.4);
@@ -89,7 +93,7 @@ renderer.toneMapping = THREE.CustomToneMapping; // see shade.js
 renderer.setPixelRatio(initialScale());
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
-const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.1, 4200);
+const camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.1, 9000);
 lean(!graphics.reflections);
 const world = new World(renderer, save.settings.quality);
 const scene = world.scene;
@@ -107,65 +111,55 @@ const cockpit = new Cockpit(graphics);
 const cabPass = new RenderPass(cockpit.scene, cockpit.camera);
 cabPass.clear = false; cabPass.clearDepth = true; cabPass.enabled = false;
 // high quality: render into a multisampled HDR buffer, then bloom so lights glow
-let composer = null, rays = null; // rays: the ray tracer on the top setting, shadows in corners on the one below
+let composer = null, rays = null, ease = 1; // ease: below 1 when the machine cannot keep up, see adaptResolution.  rays: the ray tracer on the top setting, shadows in corners on the one below
 const lawn = graphics.lawn ? new Lawn(world, graphics.lawn) : null;
 if (graphics.bloom) {
-  // sharp screens get no MSAA (the pixels are already small and MSAA is the costliest part); others get 4x
-  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.getPixelRatio() >= 1.5 ? 0 : 4 }));
+  // 4x MSAA: without it the hairline gaps between a car's panels break up into dots, on sharp screens too
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, resolveDepthBuffer: false }));
+  composer.setPixelRatio(1); // it would take the canvas's; fitPicture gives it real pixels
   composer.addPass(new RenderPass(scene, camera));
   if ((graphics.rays || graphics.corners) && RayLight.runsOn(renderer)) {
     rays = graphics.rays ? new RayLight(renderer, world, graphics.rays) : new Corners(renderer, world);
     composer.addPass({ enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {}, render: (_r, _w, picture) => rays.remember(picture.texture) });
   }
   composer.addPass(cabPass);
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.25, 0.30, 1.05));
-  composer.addPass(new FilmPass(graphics.sharpen || 0));
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(innerWidth, innerHeight);
+  const glow = new Glow(Math.min(renderer.getPixelRatio(), 1.75), new THREE.Vector2(innerWidth, innerHeight), 0.25, 0.30, 1.05);
+  composer.addPass(glow); composer.addPass(new FilmPass(graphics.sharpen || 0, glow));
+  if (rays) rays.picture = composer.renderTarget1;
+  fitPicture();
 }
-const fx = new Fx(scene, camera, hi);
+const fx = new Fx(scene, hi), exhaust = new Exhaust(fx, sound), rush = new Rush();
 const weather = new Weather(scene, hi);
 weather.onThunder = (delay) => sound.play('boom', { gain: 0.32, rate: 0.42 + Math.random() * 0.1, delay });
 // fire and smoke for two lives mode, and the light the fireball throws (in the scene from the start, so lighting
 // never has to be rebuilt mid-game)
 const fire = new Puffs(scene, 170, true), smoke = new Puffs(scene, 260, false);
+fx.smoke = smoke;
 const boomLight = new THREE.PointLight(0xff8a3a, 0, 42, 1.5);
 scene.add(boomLight);
-// if a machine can't keep up, give up a little sharpness a step at a time
-let slowFor = 0, heavyFor = 0, playedFor = 0, eased = 0;
-function setSharpness(pr) {
-  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
-  if (composer) { composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); }
+// If a machine cannot keep up, the game asks a little less of it, in steps that are hard to see: [size of the picture, share of the rays, the
+// car's millions of triangles while driving]. pace.js says when, in both directions, and the last level that held is where the next visit starts.
+const LEVELS = graphics.rays ? [[1, 1, 1], [1, 0.8, 1], [0.93, 0.8, 1], [0.93, 0.62, 0], [0.86, 0.62, 0], [0.79, 0.5, 0], [0.7, 0.4, 0]] : graphics.bloom ? [[1, 1, 1], [0.93, 1, 1], [0.93, 1, 0], [0.86, 1, 0], [0.79, 1, 0], [0.7, 1, 0]] : [[1, 1, 1], [0.88, 1, 1], [0.76, 1, 1], [0.64, 1, 1]];
+const paceKey = () => [save.settings.quality, innerWidth, innerHeight, devicePixelRatio].join(' ');
+const pace = new Pace(LEVELS.length - 1, save.pace?.at === paceKey() ? save.pace.level : 0);
+function setSharpness(pr) { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight); fitPicture(); }
+const warm = new Warm(world, composer?.renderTarget1 ?? null);
+/** The 3D picture has fewer pixels than the canvas, see film.js. */
+function fitPicture() { if (!composer) return; const k = Math.min(renderer.getPixelRatio(), graphics.picture) * ease; composer.setSize(Math.round(innerWidth * k), Math.round(innerHeight * k)); }
+function setLevel(l) {
+  const [size, share, fine] = LEVELS[l]; fineDriving = !!fine; rays?.shoot?.(share);
+  if (size !== ease) { ease = size; if (composer) fitPicture(); else setSharpness(initialScale() * size); }
 }
+/** dt: the real time since the last picture. */
 function adaptResolution(dt) {
-  if ((playedFor += dt) < 6) return; // the city is still arriving
-  const pr = renderer.getPixelRatio();
-  // frames that come late now and then: turn by turn a few rays fewer and a slightly smaller picture, never a blurry one
-  heavyFor = fpsAvg < 56 || late > 0.08 ? heavyFor + dt : 0;
-  // first the car's millions of triangles, which nobody misses at speed. They come back after a while, for it may have been the city; the third time they stay away
-  if (!fineDriving && fineTries < 3 && (fineBack -= dt) <= 0) fineDriving = true;
-  if (heavyFor > 1.5 && fineTries < 3 && carMesh.userData.finest) {
-    if (fineDriving) { if (carMesh.userData.finest.on) { fineDriving = false; fineBack = 8 * ++fineTries; heavyFor = slowFor = late = 0; frameAvg = 1 / 60; return; } }
-    else { fineDriving = true; fineTries = 9; } // no better without them: it is not the car
-  }
-  if (heavyFor > 1.5) {
-    const smaller = () => pr > 1.5 && (setSharpness(Math.max(1.5, pr - 0.25)), true), fewer = () => !!rays?.ease?.();
-    if (eased++ & 1 ? smaller() || fewer() : fewer() || smaller()) { heavyFor = slowFor = late = 0; frameAvg = 1 / 60; return; }
-  }
-  // far too slow
-  slowFor = fpsAvg < 45 ? slowFor + dt : 0;
-  if (slowFor > 3 && pr > 0.75) { slowFor = 0; setSharpness(Math.max(0.75, pr - 0.25)); }
+  if (window.__cc.hold || !pace.frame(dt)) return; // hold: a test wants one sharpness
+  setLevel(pace.level); save.pace = { at: paceKey(), level: pace.level };
 }
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   cockpit.resize();
-  renderer.setPixelRatio(initialScale());
-  renderer.setSize(innerWidth, innerHeight);
-  if (composer) {
-    composer.setPixelRatio(renderer.getPixelRatio());
-    composer.setSize(innerWidth, innerHeight);
-  }
+  setSharpness(initialScale() * (composer ? 1 : ease));
 });
 
 // ---------------- the player's car ----------------
@@ -177,13 +171,14 @@ const headlight = hi ? new THREE.SpotLight(0xfff0d0, HEAD.hi, 130, 0.46, 0.6, 1.
 const hlTarget = new THREE.Object3D();
 
 const FINEST = !!(graphics.corners || graphics.rays);
-let fineTries = 0, fineBack = 0, fineDriving = true; // may the finest version be shown while driving? In the garage, and for everything else that stands still, it always is
+let fineDriving = true; // may the finest version be shown while driving? In the garage, and for everything else that stands still, it always is
 function setCarModel(s, paint) {
-  if (carMesh) { carMesh.removeFromParent(); carMesh.userData.dispose(); }
+  const old = carMesh; // goes when the new one has been drawn: until then its shaders are still in use, and need not be made again
+  if (old) { old.removeFromParent(); setTimeout(() => old.userData.dispose(), 1500); }
   headlight.intensity = hi ? HEAD.hi : HEAD.low;
   carMesh = buildCar(s, paint); carMesh.userData.fleet = 'own';
   shown = [s, paint];
-  if (s.body.studio && !studioReady(s.body.studio)) studioLoad(s.body.studio, hi).then((ok) => ok && studioArrived(s.body.studio));
+  if (s.body.studio && !studioReady(s.body.studio, hi)) studioLoad(s.body.studio, hi, !!graphics.rays).then((ok) => ok && studioArrived(s.body.studio));
   else if (FINEST && s.body.studio && !carMesh.userData.finest) fetchFinest(s.body.studio);
   if (graphics.shadowSize) carMesh.traverse(mesh => {
     if (mesh.isMesh && !mesh.material.transparent && !mesh.material.isMeshBasicMaterial) {
@@ -424,10 +419,12 @@ function paintSettings() {
   for (const b of document.querySelectorAll('[data-cam]')) b.classList.toggle('primary', +b.dataset.cam === save.settings.cam);
   for (const b of document.querySelectorAll('[data-hb]')) b.classList.toggle('primary', (b.dataset.hb === '1') === !!save.settings.boxes);
   for (const b of document.querySelectorAll('[data-gb]')) b.classList.toggle('primary', (b.dataset.gb === '1') === !!save.settings.manual);
+  for (const b of document.querySelectorAll('[data-sp]')) b.classList.toggle('primary', (b.dataset.sp === '1') === (save.settings.rush !== false));
 }
 for (const b of document.querySelectorAll('[data-gb]')) b.onclick = () => { setManual(b.dataset.gb === '1', false); paintSettings(); };
 for (const b of document.querySelectorAll('[data-w]')) b.onclick = () => { save.settings.weather = b.dataset.w; persist(); paintSettings(); applyWeather(); };
 for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => { save.settings.cam = +b.dataset.cam; camMode = save.settings.cam; persist(); paintSettings(); };
+for (const b of document.querySelectorAll('[data-sp]')) b.onclick = () => { save.settings.rush = b.dataset.sp === '1'; persist(); paintSettings(); };
 for (const b of document.querySelectorAll('[data-hb]')) b.onclick = () => { save.settings.boxes = b.dataset.hb === '1'; persist(); paintSettings(); };
 
 // ---------------- weather ----------------
@@ -706,18 +703,25 @@ function clearWreck() {
 }
 /** The first drive waits for the city's models, but never for long: a slow line gets the simple shapes first. */
 let waiting = false;
+let settling = 0, calm = 0; // the first pictures of a drive are the slow ones, with a whole district to build: the car sets off when they are through, or at this time at the latest
 async function driveSoon() {
   if (waiting) return;
-  lead(world.city.start(save.route.lanes).id);
-  if (loaded() < 1) {
-    waiting = true; $('loading').classList.remove('hidden');
-    const from = performance.now(), tell = setInterval(() => { const k = Math.max(loaded(), (performance.now() - from) / 9500); $('l-bar').style.width = Math.round(k * 100) + '%'; }, 80);
-    await ready(9000);
-    await new Promise((r) => setTimeout(r, 350)); // the scenery kits put the models in place
-    clearInterval(tell); $('loading').classList.add('hidden'); waiting = false;
-    if (net || mode === 'play') return; // meanwhile somebody joined a room
-  }
+  await getReady();
+  if (net || mode === 'play') return; // meanwhile somebody joined a room
   startSolo();
+}
+/** Behind the loading bar: the city's models, and everything drawn once so that nothing has to be prepared on the road (see warm.js). */
+async function getReady() {
+  if (waiting) return;
+  lead(world.city.start(save.route.lanes).id);
+  if (loaded() >= 1 && warm.done) return;
+  waiting = true; $('loading').classList.remove('hidden');
+  const from = performance.now(); let k = 0;
+  const tell = setInterval(() => { k = Math.max(k, 0.6 * Math.max(loaded(), (performance.now() - from) / 9500) + 0.4 * warm.part); $('l-bar').style.width = Math.round(k * 100) + '%'; }, 80);
+  await ready(9000);
+  await new Promise((r) => setTimeout(r, 350)); // the scenery kits put the models in place
+  for (const until = performance.now() + 7000; !warm.done && performance.now() < until && !document.hidden;) await new Promise((r) => setTimeout(r, 30));
+  clearInterval(tell); $('loading').classList.add('hidden'); waiting = false;
 }
 function startSolo() {
   world.setRoute({ map: save.route.map, lanes: save.route.lanes, seed: Math.floor(Math.random() * 1e9), density: save.settings.density });
@@ -728,6 +732,7 @@ function startSolo() {
   $('p-regroup').classList.add('hidden');
   $('p-room').textContent = `Solo run · ${world.map.name} · ${startName(world.lanes)} start`;
   beginPlay();
+  settling = performance.now() + 2500;
 }
 function pause(on) {
   if (on) { show('pause'); keys.clear(); } else show('play');
@@ -758,8 +763,10 @@ async function joinMp(how, code) {
   st.textContent = 'Connecting… if nobody has played for a while the server takes up to a minute to wake up.';
   for (const b of ['mp-quick', 'mp-create', 'mp-join']) $(b).disabled = true;
   leaveNet();
+  await getReady();
   const n = new Net(serverUrl);
   try {
+    if (mode !== 'mp') return;
     const w = await n.connect({ name, car: spec.id, color: paintOf(spec.id), mode: how, code, map: save.route.map, lanes: save.route.lanes, token: account.user ? accountToken() || undefined : undefined });
     if (mode !== 'mp') { n.close(); return; } // backed out while waiting
     net = n; net.city = null;
@@ -878,6 +885,7 @@ function updateRemotes(dt) {
   const ts = net.serverNow() - 180;
   for (const p of net.players.values()) {
     let r = remotes.get(p.id);
+    if (r?.mesh.userData.outdated()) { dropRemote(p.id); r = null; } // its model has arrived
     if (!r) {
       const m = buildCar(carById(p.car), p.color, true); m.userData.fleet = 'cars';
       m.rotation.order = 'YXZ';
@@ -955,7 +963,7 @@ function handleEvents(ev) {
           scoreNotice([e.name, gap, ...tags].join(' · '), '+' + fmt(gain), e.line ? '#67ffea' : TIER_COL[e.tier]);
         }
         sound.whoosh(e.side, e.tier, sim.v * 3.6); sound.near(e.tier);
-        if (e.tier === 0 && Math.random() < 0.35) sound.horn(e.side); // they didn't like that
+        if (e.tier === 0 && Math.random() < 0.35) sound.horn(e.side), world.scenery.crowd.honk(world.eye.x, world.eye.z); // they didn't like that
         break;
       case 'trap':
         if (e.pts > 0) { pop('SPEED TRAP', `${Math.round(save.settings.units === 'mph' ? e.kmh * 0.6214 : e.kmh)} ${save.settings.units === 'mph' ? 'mph' : 'km/h'} · +${fmt(e.pts)}`, '#ffd27a', true); sound.trap(); }
@@ -1110,12 +1118,11 @@ function updateCamera(dt) {
     camFix.k = Math.max(0, damp(camFix.k, 0, 3.4, dt) - dt * 0.05);
     camera.position.copy(C2.eye).addScaledVector(camFix.eye, camFix.k); camera.position.y += camLift;
     camera.lookAt(look.copy(C2.aim).addScaledVector(camFix.aim, camFix.k));
-    const target = 64 + clamp((kmh - 60) / 260, 0, 1) * 22 + (sim.boosting ? 7 : 0);
-    fov = damp(fov, target, 3, dt);
+    fov = damp(fov, 64 + rush.wide(kmh, sim.boosting) * 16, 3, dt);
   } else if (camMode === 3) {
     // from the driver's seat: the cockpit works out where the head is and which way it looks
     cockpit.place(camera, carMesh, dt, sim, aLong);
-    fov = damp(fov, 70 + clamp((kmh - 60) / 260, 0, 1) * 11 + (sim.boosting ? 5 : 0), 3, dt);
+    fov = damp(fov, 70 + rush.wide(kmh, sim.boosting) * 8, 3, dt);
   } else {
     const hd = P.h + sim.yaw;
     fwd.set(Math.sin(hd), 0, Math.cos(hd));
@@ -1124,12 +1131,14 @@ function updateCamera(dt) {
     camera.position.set(0,carMesh.userData.roofH-0.147,(spec.body.cab.f0-0.5)*spec.body.L+0.043);
     carMesh.localToWorld(camera.position);
     camera.lookAt(P.x + fwd.x * 30, road.center(sim.s + 30, P2).y + 0.9, P.z + fwd.z * 30);
-    fov = damp(fov, 72 + clamp((kmh - 60) / 260, 0, 1) * 14 + (sim.boosting ? 6 : 0), 3, dt);
+    fov = damp(fov, 72 + rush.wide(kmh, sim.boosting) * 10, 3, dt);
   }
-  // shake: crashes, plus a little at very high speed
-  const sk = shake * 0.35 + (mode === 'play' ? Math.max(0, kmh - 230) / 2400 : 0);
+  // shake: crashes only (speed: rush.js)
+  const sk = shake * 0.35;
   if (sk > 0.001) { camera.position.x += (Math.random() - 0.5) * sk; camera.position.y += (Math.random() - 0.5) * sk; }
   shake = damp(shake, 0, 5, dt);
+  rush.on = cockpit.hum = save.settings.rush !== false;
+  rush.update(mode === 'pause' ? 0 : dt, camera, CV, kmh, sim.boosting, (mode === 'play' || mode === 'pause') && !wreck, camMode !== 3);
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
 
@@ -1144,23 +1153,25 @@ function hearDrivers() {
     if (away > 90 || now < hornAt) continue;
     hornAt = now + 260; // a jam is a few horns, not a wall of noise
     right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    world.scenery.crowd.honk(c.x, c.z); // people look round
     sound.driver(e.type, 1 - away / 100, clamp((dx * right.x + dz * right.z) / (away + 4), -0.9, 0.9), e.why === 'blocked');
   }
 }
 
 // ---------------- main loop ----------------
 const clock = new THREE.Clock();
-let fpsAvg = 60, frameAvg = 1 / 60, quick = 1 / 60, late = 0; // quick: what a frame takes when all goes well. late: the share of frames that miss that
+let fpsAvg = 60, frameAvg = 1 / 60;
 let seatWas = false, seatCar = null, shellHidden = false;
-let inputNow = { gas: false }, lastGas = false, limiterOn = false, boostP = 0, flamePops = 0, flameAt = 0;
+let inputNow = { gas: false }, lastGas = false, limiterOn = false, boostP = 0;
 const CV = new THREE.Vector3(), FV = new THREE.Vector3(), FD = new THREE.Vector3(), BV = new THREE.Vector3(), FP = {};
 function frame() {
-  const dt = Math.min(0.05, clock.getDelta());
+  if (!pace.due()) return;
+  const real = clock.getDelta(), dt = Math.min(0.05, real);
   frameAvg += (dt - frameAvg) * 0.04; fpsAvg = 1 / Math.max(frameAvg, 1e-3); // the average time, not the average rate: quick frames must not hide slow ones
-  quick += (dt - quick) * (dt < quick ? 0.2 : 0.004); late += ((dt > quick * 1.45 ? 1 : 0) - late) * 0.02;
   const now = performance.now();
   const playing = mode === 'play' || mode === 'pause';
-  const frozen = mode === 'pause' && !net; // solo pauses the world; multiplayer keeps going
+  if (settling) { calm = real < 0.03 ? calm + 1 : 0; if (calm > 3 || now > settling || net) settling = calm = 0; }
+  const frozen = (mode === 'pause' || settling > 0) && !net; // solo pauses the world; multiplayer keeps going
 
   // after a solo wreck the traffic brakes to a stop (its positions are a function of the clock, so slow the clock)
   if (!frozen) wt = net ? (net.serverNow() - mpStart) / 1000 : wt + dt * (wreck ? Math.max(0, 1 - wreckT / 1.6) : 1);
@@ -1275,13 +1286,8 @@ function frame() {
       fx.burst(FV, FD, 2 + Math.floor(sim.v / 25), 6, BV);
     }
     const ev1 = singleSpeed(spec); // electric cars have no exhaust to pop and no gears to change
-    const ck = sound.crackle; // how lively the exhaust is (ECU tune, exhaust, sport mode)
-    const lifting = !ev1 && !inputNow.gas && lastGas && sim.rpm > 5200 - ck * 900;
-    if (lifting && Math.random() < 0.75) { fx.pop(); sound.pop(); }
-    // tuned cars burble: a run of crackles (and flames) when you lift, and odd pops while the revs fall
-    if (lifting && ck > 0.1 && Math.random() < Math.min(0.95, 0.3 + ck * 0.6)) { sound.burble(ck); flamePops = 2 + Math.floor(ck * 3 + Math.random() * 2); flameAt = now + 90; }
-    if (!ev1 && ck > 0.3 && !inputNow.gas && sim.rpm > 4300 && sim.v > 12 && Math.random() < dt * ck * 1.6) { fx.pop(); sound.pop(); }
-    if (flamePops > 0 && now > flameAt) { flamePops--; flameAt = now + 70 + Math.random() * 170; fx.pop(); }
+    const hot = temper(spec, sound.crackle); // how readily this car spits fire (engine, ECU tune, exhaust, sport mode)
+    exhaust.update(dt, { ev: ev1, gas: inputNow.gas || sim.boosting, rpm: sim.rpm, v: sim.v, hot, limiter: sim.limiter, boost: sim.boosting });
     // turbo: boost builds with the revs on the throttle and dumps through the blow-off valve when you lift
     {
       const want = !ev1 && (inputNow.gas || sim.boosting) && !sim.limiter ? clamp((sim.rpm - 2000) / 3000, 0, 1) : 0;
@@ -1293,7 +1299,7 @@ function frame() {
     lastGas = inputNow.gas;
     // gear changes dip the engine note (and sometimes crackle); nitro kicks in with a rush
     if (sim.gear !== lastGear) {
-      if (sim.v > 3 && !ev1) { sound.shift(); if ((sim.gear > lastGear ? Math.random() < 0.35 : sim.manual && Math.random() < 0.6)) { fx.pop(); sound.pop(); } }
+      if (sim.v > 3 && !ev1) { sound.shift(); exhaust.shift(sim.gear > lastGear, inputNow.gas, hot, sim.manual); }
       lastGear = sim.gear;
     }
     // manual: the engine stutters on the rev limiter until you shift
@@ -1306,8 +1312,9 @@ function frame() {
     sound.scrape(sim.scrape && sim.v > 5 ? Math.min(1, sim.v / 30) : 0);
   } else { sound.tires(0); sound.scrape(0); if (boostP) { boostP = 0; sound.turbo(0); } }
   $('h-slip').classList.toggle('on', playing && sim.draft && !wreck);
-  fx.update(dt, sim.v * 3.6, sim.boosting && !wreck, CV, playing && !wreck);
-  const pScale = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  fx.wet = world.wet || 0; // only rain makes the road mirror the fire
+  fx.update(frozen ? 0 : dt, sim.v * 3.6, sim.boosting && !wreck, CV, playing && !wreck);
+  const pScale = (world.pictureH = composer?.renderTarget1.height ?? renderer.domElement.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   const pDt = frozen ? 0 : wreck ? dt * wreckScale : dt;
   fire.update(pDt, pScale); smoke.update(pDt, pScale);
 
@@ -1323,7 +1330,7 @@ function frame() {
   sound.rain(weatherKind === 'rain' ? 1 : 0);
   drawHitboxes(playing && save.settings.boxes && !wreck);
   if (playing) updateHud(now);
-  if (mode === 'play') adaptResolution(dt);
+  if (mode === 'play' && !settling) adaptResolution(real);
   // in the garage, switching cars gives a quick rev so you hear each engine
   const rev = now < revUntil ? Math.sin(Math.PI * (1 - (revUntil - now) / 800)) : 0;
   sound.engine(playing ? sim.rpm : 1500 + rev * 5200, playing ? sim.load : rev > 0.05 ? 1 : 0, playing ? sim.v : 0, (mode === 'play' && !wreck) || rev > 0.05, sim.boosting);
@@ -1344,11 +1351,15 @@ function frame() {
   if (lawn) lawn.update(camera.position);
   world.light(camera);
   if (rays) rays.update(camera, carMesh);
+  world.ahead(true);
+  const early = waiting || !(playing || mode === 'over'); if (early) warm.before(waiting);
   if (composer) { composer.render(dt); if (rays) rays.off(); }
   else {
     renderer.render(scene, camera);
     if (seat) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cockpit.scene, cockpit.camera); renderer.autoClear = true; }
   }
+  world.ahead(false);
+  if (early) warm.after();
 }
 // ---------------- time attack ----------------
 /** The clock ran out: bank what's pending, then the results card. */
@@ -1583,7 +1594,8 @@ if (history.state?.returnToGraphics) {
   show('settings');
   paintSettings();
 }
-renderer.setAnimationLoop(frame);
+setLevel(pace.level); renderer.setAnimationLoop(frame);
+Promise.all([all(), world.horizon?.ready]).then(() => setTimeout(() => { warm.all = true; }, 300));
 
 // A friend's Join button on Free Period: ?join=CODE opens Multiplayer and joins that room (solo play is unchanged).
 // Only inside Free Period's play page, which first checks that a chat friend is in that room: a bare game link with
@@ -1596,9 +1608,10 @@ if (framed && /^[A-Z]{4}$/.test(joinCode)) {
 }
 
 // handy for testing in the console
-window.__cc = { cockpit, get car() { return carMesh; }, qte, setManual, shift, nextCam, openGarage, openTune, setCar: (id) => { spec = carById(id); sim.setSpec(driveSpec()); setCarModel(spec, paintOf(id)); }, get camMode() { return camMode; }, set camMode(v) { camMode = v; }, get spec() { return spec; }, sim, scorer, world, save, persist, sound, setRoute, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; }, weather, get fps() { return fpsAvg; }, get mode() { return mode; }, startSolo, quitToMenu, get net() { return net; }, account, get lives() { return lives; }, get wreck() { return wreck; }, blowUp, loseLife, driveAgain, fire, smoke,
+window.__cc = { studioState, cockpit, fx, exhaust, rush, get car() { return carMesh; }, qte, setManual, shift, nextCam, openGarage, openTune, setCar: (id) => { spec = carById(id); sim.setSpec(driveSpec()); setCarModel(spec, paintOf(id)); }, get camMode() { return camMode; }, set camMode(v) { camMode = v; }, get spec() { return spec; }, sim, scorer, world, save, persist, sound, setRoute, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; }, weather, get fps() { return fpsAvg; }, get mode() { return mode; }, startSolo, quitToMenu, get net() { return net; }, account, get lives() { return lives; }, get wreck() { return wreck; }, blowUp, loseLife, driveAgain, fire, smoke,
   /** For testing: put the car on any road, at a station and lane, at a speed (km/h). clock = seconds into the day. */
   at(id, s, lane = 0, kmh = 100, clock = null) { const r = world.city.byId[id]; world.road = r; sim.reset(s, r.laneCenter(lane), kmh / 3.6, r); sim.ghost = 1; camD = sim.d; prevS = s; camFix.k = 0; if (clock !== null) playTime = clock; return r.len; },
   /** Draw calls and triangles of one whole frame, every pass included. */
   async cost() { const i = renderer.info; i.autoReset = false; const next = () => new Promise((r) => requestAnimationFrame(r)); await next(); i.reset(); await next(); const c = { calls: i.render.calls, tris: i.render.triangles }; i.autoReset = true; return c; },
   info() { const i = renderer.info; return { road: sim.road.id, s: Math.round(sim.s), d: +sim.d.toFixed(2), kmh: Math.round(sim.v * 3.6), fps: Math.round(fpsAvg), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, chunks: world.chunks.size, tiles: world.terrain.tiles.size, cars: world.cars?.count || 0, zone: sim.road.districtAt(sim.s).name }; } };
+Object.assign(window.__cc, { frame, renderer, scene, camera, composer, rays, lawn, warm }); // what a speed test wants to hold

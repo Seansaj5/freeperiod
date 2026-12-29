@@ -24,7 +24,8 @@ export const POSE = {
 /** A sleeve: a tapered tube along +z with suit stripes. */
 function buildSleeve(mats, len, r0, r1, look, fore) {
   const G = new Geo(), { suit, accent } = look, n = 24;
-  const prof = [[0, -r0 * 0.7], [r0 * 0.8, -r0 * 0.35], [r0, 0]], cols = [suit, suit];
+  const prof = [], cols = []; // each end is a ball, so the joints stay round however far the arm bends
+  for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; prof.push([r0 * Math.sin(a), -r0 * (fore ? 1 : 0.9) * Math.cos(a)]); if (i) cols.push(suit); }
   const add = (t, hex) => { prof.push([r0 + (r1 - r0) * t, len * t]); cols.push(hex); };
   if (fore) {
     add(0.18,suit); add(0.27,suit); add(0.34,suit); add(0.4,suit);
@@ -36,10 +37,17 @@ function buildSleeve(mats, len, r0, r1, look, fore) {
     for (const [r,t,hex] of [[0.037,0.803,suit],[0.037,0.819,accent],[0.036,0.854,0x181a21],[0.033,0.884,0x333642],[0.030,0.917,0x242529],[0.023,0.956,0x171924],[0,0.965,0x171924]]) {
       prof.push([r,len*t]);cols.push(hex);
     }
-  } else { add(0.55,suit);add(0.85,suit);add(1,suit);prof.push([0,len+0.022]);cols.push(suit); }
+  } else {
+    for (let i = 1; i <= 26; i++) { // the shoulder's muscle, then cloth that bunches up towards the elbow
+      const t = i / 27, bunch = THREE.MathUtils.smoothstep(t, 0.45, 0.85);
+      prof.push([r0 + (r1 - r0) * t + 0.005 * Math.sin(Math.min(1, t * 2.6) * Math.PI) + bunch * 0.0024 * Math.sin(i * 2.3), len * t]);
+      cols.push(i === 9 || i === 11 ? shade(suit, -0.35) : i === 10 ? accent : suit);
+    }
+    for (let i = 0; i <= 5; i++) { const a = i / 5 * Math.PI / 2; prof.push([r1 * Math.cos(a), len + r1 * Math.sin(a)]); cols.push(suit); }
+  }
   const rings=prof.map(([r,z],i)=>Array.from({length:n},(_,j)=>{
     const a=j*2*Math.PI/n, t=z/len;
-    const fold=fore && t>0.28 && t<0.81 ? 0.002*Math.sin(a*3+i*1.7) : 0;
+    const fold=(fore ? t>0.28 && t<0.81 : t>0.4 && t<0.97) ? 0.002*Math.sin(a*3+i*1.7) : 0;
     return [Math.cos(a)*(r+fold),Math.sin(a)*(r+fold),z+fold*1.3];
   }));
   G.loft(rings,i=>cols[i],'soft',{ctr:i=>[0,0,(prof[i][1]+prof[i+1][1])*0.5]});

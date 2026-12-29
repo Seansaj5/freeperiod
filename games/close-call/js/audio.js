@@ -140,8 +140,6 @@ export class Sound {
   }
   /** Back on the throttle from nothing: the turbo winds up. */
   spoolUp() { if (this.turboVol > 0.2) this.play('spool_up', { gain: 0.2 + 0.35 * this.turboVol, rate: 0.95 + Math.random() * 0.12 }); }
-  /** A run of crackles from the exhaust on the overrun. k = how lively (0..1.6). */
-  burble(k = 1) { this.play(['burble_a', 'burble_b', 'burble_c'][Math.floor(Math.random() * 3)], { gain: Math.min(0.85, 0.3 + 0.36 * k), rate: (0.88 + Math.random() * 0.3) * Math.min(1.25, Math.max(0.8, this.pitch ** 0.35)) }); }
 
   /** Per frame. rpm, load 0..1, speed m/s, on = driving (false in menus: a quiet idle), boosting. */
   engine(rpm, load, speed, on, boosting) {
@@ -266,7 +264,12 @@ export class Sound {
     this.play(small ? 'clank' : 'crash_small', { gain: Math.min(0.9, 0.25 + k * 0.05), rate: (small ? 0.9 : 0.7) + Math.random() * 0.15 });
   }
   wall(impact) { this.play('clank', { gain: Math.min(0.8, 0.25 + impact / 14), rate: 0.75 + Math.random() * 0.2 }); }
-  pop() { this.play(['pop_a', 'pop_b', 'pop_c', 'pop_d'][Math.floor(Math.random() * 4)], { gain: 0.55 + Math.random() * 0.3, rate: 0.9 + Math.random() * 0.25 }); }
+  /** A backfire (see exhaust.js). k: 0 a crackle .. 1 a bang; side: 1 left pipe, -1 right. Bigger engines bang deeper. */
+  pop(k = 0.5, side = 0) {
+    const [name, n] = k > 0.72 ? ['bang', 4] : k > 0.34 ? ['snap', 6] : ['crack', 5];
+    let i = Math.floor(Math.random() * n); if (i === this.lastPop) i = (i + 1) % n; this.lastPop = i; // never the same one twice running
+    this.play(`${name}_${'abcdef'[i]}`, { gain: name === 'bang' ? 0.52 + 0.42 * k : name === 'snap' ? 0.30 + 0.50 * k : 0.16 + 0.75 * k, rate: (0.9 + Math.random() * 0.22) * ({ v8: 0.9, i4: 1.07 }[this.voiceId] ?? 1), pan: -0.3 * side });
+  }
   horn(side) { this.play(['horn_a', 'horn_b', 'horn_c'][Math.floor(Math.random() * 3)], { gain: 0.42, rate: 0.95 + Math.random() * 0.1, pan: side * 0.6, delay: 0.12 }); }
   nitro() { this.play('nitro', { gain: 0.5 }); }
   trap() { this.play('click', { gain: 0.8, rate: 0.6 }); this.play('coins', { gain: 0.5, delay: 0.08 }); }

@@ -21,7 +21,7 @@ export class West {
     this.x = ctx;
     this.uT = { value: 0 }; this.night = ctx.w.skyMat.uniforms.uNight;
     this.stock = new Stock(ctx); this.marsh = new Marsh(this); this.pictures = new Pictures(ctx, ctx.tex(typeof document === 'undefined' ? new THREE.Texture() : paintAtlas(ctx.hi ? 1 : 0.5)));
-    this.fieldMat = ctx.mat(fieldMaterial(this.uT)); this.dotMat = ctx.mat(dotMaterial(this.uT, this.night, ctx.w.scene.fog, ctx.hi)); this.lamps = new Points(ctx, this.dotMat);
+    this.fieldMat = ctx.mat(fieldMaterial(this.uT)); this.dotMat = ctx.mat(dotMaterial(this.uT, this.night, ctx.w.reach, ctx.hi)); this.lamps = new Points(ctx, this.dotMat);
     this.group = new THREE.Group(); ctx.group.add(this.group); // things that move
     this.live = new Set(); // fields, thinned out with distance
     this.parts = {};
@@ -41,7 +41,7 @@ export class West {
   tick(time, cam) {
     this.stock.eye = cam; this.marsh.tick(time);
     this.uT.value = time;
-    const { x, z } = cam.position, { hi, graphics } = this.x; this.dotMat.uniforms.uH.value = this.x.w.renderer.domElement.height * 0.5;
+    const { x, z } = cam.position, { hi, graphics } = this.x; this.dotMat.uniforms.uH.value = (this.x.w.pictureH ?? this.x.w.renderer.domElement.height) * 0.5;
     for (const e of this.live) {
       const d = Math.hypot(e.x - x, e.z - z) - 60;
       for (const f of e.fields) { const k = d / (f.userData.span * graphics.sceneryScale); f.visible = k < 1; f.geometry.instanceCount = Math.ceil(f.userData.count * (hi ? 1 : 0.4) * (k < 0.3 ? 1 : Math.max(0.12, 1 - (k - 0.3) * 1.3))); }
@@ -65,10 +65,10 @@ function dotGeometry(d) {
   return g;
 }
 /** Lamps, runway lights and fireflies: soft round points that never shrink below two pixels. aDot = size, blink, wander. */
-function dotMaterial(uT, uNight, fog, hi) {
+function dotMaterial(uT, uNight, far, hi) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uT, uNight, uH: { value: 400 }, uFar: { value: fog.far } },
+    uniforms: { uT, uNight, uH: { value: 400 }, uFar: { value: far } },
     vertexShader: `attribute vec3 aDot, color; uniform float uT, uNight, uH, uFar; varying vec3 vC;
       void main(){
         vec3 p = position; float id = position.x * 1.7 + position.z * 2.3;

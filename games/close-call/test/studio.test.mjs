@@ -9,6 +9,7 @@ import { registerHooks } from 'node:module';
 
 registerHooks({ resolve(spec, ctx, next) { return spec === 'three' ? { url: new URL('../../../lib/three.module.min.js', import.meta.url).href, shortCircuit: true } : next(spec, ctx); } });
 const { studioPut, studioModel, studioReady, studioLoad, studioFetchBest } = await import('../js/studio.js');
+const { isPacked } = await import('../js/studio-cars.js'); // the other cars from Blender: see cars.test.mjs
 const { contents, lumps, unpack } = await import('../js/unpack.js');
 const { carGeometry } = await import('../js/models.js');
 const { carById, CARS } = await import('../js/cars.js');
@@ -65,8 +66,8 @@ test('nothing hangs in the way of the road when you sit in it', () => {
   }
 });
 
-test('only the Solstice R and the R8 ask for a file', async () => {
-  for (const c of CARS) if (c.body.studio) assert.ok(c.id === c.body.studio && ['solstice', 'r8'].includes(c.id), c.id);
+test('of the cars here only the Solstice R and the R8 ask for a file', async () => {
+  for (const c of CARS) if (c.body.studio && !isPacked(c.id)) assert.ok(c.id === c.body.studio && ['solstice', 'r8'].includes(c.id), c.id);
   assert.equal(await studioLoad('marlin'), false); assert.equal(await studioFetchBest('solstice'), false);
 });
 

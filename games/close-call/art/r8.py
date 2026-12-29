@@ -20,7 +20,7 @@ CACHE = os.environ.get('R8_CACHE') or os.path.join(tempfile.gettempdir(), 'close
 BLENDER = os.environ.get('BLENDER', '/Applications/Blender.app/Contents/MacOS/Blender')
 STAND = os.environ.get('R8_STAND')  # a folder with stand-ins for pieces that do not exist yet
 THIN = float(os.environ.get('THIN', .38))  # how much of the body's surface the lightest version keeps
-MAKE, BAKE, FILE = 'm10', 'b19', 'f4'  # change one to have that kind of job done again
+MAKE, BAKE, FILE = 'm10', 'b20', 'f4'  # change one to have that kind of job done again
 OUTSIDE = ['body', 'front', 'rear', 'engine']
 PIECES = OUTSIDE + ['wheels', 'dash', 'trim']
 MAKES = ['out', 'wheels', 'dash', 'trim', 'pass']
@@ -394,12 +394,21 @@ GROUND = np.array([[(-20, 0, -20), (20, 0, 20), (20, 0, -20)], [(-20, 0, -20), (
 solid = lambda m: m['P'][~np.isin(m['slot'], SEE_THROUGH)]
 
 
+def tray(walls):
+    """What hides the underside in cull: the road under the car and a little way round it, with a rim 20 cm high. An endless road would also hide
+    whatever only shows from low beside the car, such as the roof of a wheel house over the tyre."""
+    x, z = (np.abs(walls[..., (0, 2)]).reshape(-1, 2).max(0) + .6).tolist(); h = .20; a, b, c, d = (-x, -z), (x, -z), (x, z), (-x, z); P = lambda p, y: (p[0], y, p[1])
+    T = [(P(a, 0), P(c, 0), P(b, 0)), (P(a, 0), P(d, 0), P(c, 0))]
+    for p, q in ((a, b), (b, c), (c, d), (d, a)): T += [(P(p, 0), P(q, 0), P(q, h)), (P(p, 0), P(q, h), P(p, h))]
+    return np.array(T, np.float32)
+
+
 def cull(m, walls, eyes=None, ground=False, say_so=True):
     """Keep what can be seen, from anywhere outside or from the places given, and make it face that way. The game draws only the
     front of a face: one that is seen from behind is turned round, one plainly seen from both sides is doubled."""
     P = m['P'].astype(np.float64); n = len(P)
     if not n: return m
-    hard = ~np.isin(m['slot'], SEE_THROUGH); outside = np.concatenate([walls, GROUND])
+    hard = ~np.isin(m['slot'], SEE_THROUGH); outside = np.concatenate([walls, tray(walls)])
     def look(P, rays=64):
         """How much each triangle sees at its corners and in its middle, on its front and on its back."""
         g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); g /= np.maximum(1e-12, np.linalg.norm(g, axis=1))[:, None]; mid = P.mean(1); i = np.arange(len(P))[:, None] * 4

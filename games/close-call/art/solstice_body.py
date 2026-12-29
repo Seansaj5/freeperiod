@@ -164,15 +164,17 @@ def body(P=0xffffff, level=3):
 
     # ---- wheel arches: opening, rolled lip, a raised flare, the dark liner behind
     for z in (AXF, AXR):
-        s.hole(arcs(ARCH, z), SV, .055, 'paint', P, roll=.007, inward=(-1, 0, 0), where=lambda q: q.x > .6)
+        a0, *_, a1 = ring = arcs(ARCH, z)  # open at the bottom: without the two feet a strip of the side would run across the wheel
+        s.hole([(a0[0], .03), *ring, (a1[0], .03)], SV, .055, 'paint', P, roll=.007, inward=(-1, 0, 0), where=lambda q: q.x > .6, name='arch')
         arch = [(z + (ARCH + .021) * math.cos(a), WR + (ARCH + .021) * math.sin(a)) for a in np.linspace(-.52, PI + .52, 60)]
         pts, nor = s.drape(arch, SV)
         ok = [i for i, p in enumerate(pts) if p[0] > .6]
         trail(pts[ok], nor[ok], .034, 'paint', P, lift=.0, h=.0065, smooth=60)
         a = np.linspace(-.75, PI + .75, 40)
         roof = lambda x, y, q: min(y, (s.hit((x, 4, q), (0, -1, 0)) or Vector((0, 9, 0))).y - .016)  # never through the fender
-        R = np.array([[(x, max(.095, roof(x, WR + r * math.sin(t), z + r * math.cos(t))), z + r * math.cos(t)) for t in a] for x, r in ((.905, ARCH + .001), (.80, ARCH + .001), (.70, ARCH + .001), (.60, ARCH + .001), (.59, .0))])
-        grid(R, 'trim', 0x0b0c0f, flip=True)
+        edge = lambda t: min(.955, (s.hit((4, max(.14, WR + ARCH * math.sin(t)), z + ARCH * math.cos(t)), (-1, 0, 0)) or Vector((1, 0, 0))).x - .040)  # it starts under the folded edge
+        R = np.array([[(x or edge(t), max(.095, roof(x or edge(t), WR + r * math.sin(t), z + r * math.cos(t))), z + r * math.cos(t)) for t in a] for x, r in ((None, ARCH + .004), (.85, ARCH + .003), (.80, ARCH + .001), (.70, ARCH + .001), (.60, ARCH + .001), (.59, .0))])
+        grid(R, 'trim', 0x0b0c0f, flip=True, name='liner')
 
     # ---- headlamp: a slim blade let into the leading edge, running back along the fender
     hv = View((-.42, -.42, -.80))

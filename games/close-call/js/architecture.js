@@ -71,7 +71,7 @@ export function facadeMaterial(sc) {
           vec3 glass = texture2D(map,vMapUv).rgb;
           vec3 v = normalize(vViewPosition);
           vec3 ray = inverseTransformDirection(reflect(-v,normal), viewMatrix);
-          float rim = pow(1.-abs(dot(normal,v)),3.);
+          float rim = pow(max(1.-abs(dot(normal,v)),0.),3.);
           float band = exp(-abs(ray.y-0.03)*6.);
           vec3 sky = mix(uMid, uGlow, band);
           float sun = uSun * pow(max(0., dot(ray, uSunDir)), 220.);

@@ -9,6 +9,7 @@ import { shade, tintOf } from './terrain.js';
 import { vergeAt } from './chunk.js';
 import { clamp, hash, lerp, rng, smooth } from './util.js';
 import { Signs } from './signs.js';
+import { light } from './shade.js';
 
 const PAD = 3, STEP = 4;
 export const LAMP_GAP = 26;
@@ -25,23 +26,23 @@ const PINK = [0.93, 0.72, 0.70], GREY = [0.80, 0.78, 0.77], CREAM = [0.95, 0.87,
 // walk: pavement colour. neon: how much of the street's neon the road mirrors after dark. gap: metres between crosswalks.
 const LOOK = {
   ocean: { lane: PALE, tone: [1, 0.96, 0.92], edge: BRICK, side: 'kerb', walk: PINK, neon: 1, gap: 220, brick: true, bays: true },
-  belle: { lane: BAY, tone: [0.96, 0.95, 1], edge: GUTTER, side: 'kerb', walk: CREAM, neon: 0.7, gap: 300 },
-  marina: { lane: BAY, tone: [0.94, 0.96, 1], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.45, gap: 380 },
+  belle: { lane: BAY, tone: [0.97, 0.96, 0.96], edge: GUTTER, side: 'kerb', walk: CREAM, neon: 0.7, gap: 300 },
+  marina: { lane: BAY, tone: [0.95, 0.96, 0.96], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.45, gap: 380 },
   resort: { lane: PALE, tone: [0.90, 0.90, 0.92], edge: GUTTER, side: 'kerb', walk: CREAM, neon: 0.65, gap: 320 },
-  downtown: { lane: CITY, tone: [1, 1, 1.03], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.8, gap: 240, bus: true },
+  downtown: { lane: CITY, tone: [0.98, 0.98, 0.98], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.8, gap: 240, bus: true },
   arts: { lane: CITY, tone: [1, 0.98, 0.98], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.8, gap: 280 },
-  wynwood: { lane: CITY, tone: [0.96, 0.95, 0.97], edge: GUTTER, side: 'kerb', walk: PINK, neon: 1, gap: 240, brick: true },
+  wynwood: { lane: CITY, tone: [0.93, 0.92, 0.92], edge: GUTTER, side: 'kerb', walk: PINK, neon: 1, gap: 240, brick: true },
   express: { lane: SLAB, tone: [1, 1, 1], edge: RUMBLE_PALE, side: 'jersey', rail: 'jersey', neon: 0.22 },
-  brickell: { lane: CITY, tone: [1.03, 1.03, 1.06], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.75, gap: 260, bus: true },
+  brickell: { lane: CITY, tone: [1.03, 1.02, 1.01], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.75, gap: 260, bus: true },
   havana: { lane: CITY, tone: [1.05, 1, 0.95], edge: GUTTER, side: 'kerb', walk: CREAM, neon: 0.8, gap: 260, brick: true },
-  airport: { lane: SLAB, tone: [0.93, 0.94, 0.97], edge: RUMBLE_PALE, side: 'beam', neon: 0.12 },
+  airport: { lane: SLAB, tone: [0.94, 0.94, 0.94], edge: RUMBLE_PALE, side: 'beam', neon: 0.12 },
   suburb: { lane: BAY, tone: [1, 0.99, 0.96], edge: GUTTER, side: 'kerb', walk: GREY, neon: 0.1, gap: 420 },
   glades: { lane: OLD, tone: [0.98, 0.96, 0.91], edge: RAGGED, side: 'cable', rail: 'open', neon: 0, worn: 0.45 },
   farms: { lane: OLD, tone: [1.04, 0.99, 0.90], edge: RAGGED, side: 'cable', rail: 'open', neon: 0, worn: 0.35 },
   keywest: { lane: BAY, tone: [1.04, 1.01, 0.97], edge: GUTTER, side: 'kerb', walk: PINK, neon: 0.7, gap: 280, brick: true },
   keys: { lane: BAY, tone: [1.03, 1.01, 0.97], edge: RUMBLE, side: 'beam', rail: 'open', neon: 0.05 },
   overseas: { lane: SLAB, tone: [1, 0.98, 0.94], edge: RUMBLE_PALE, side: 'beam', rail: 'open', neon: 0 },
-  causeway: { lane: BAY, tone: [0.97, 0.98, 1.02], edge: RUMBLE, side: 'beam', rail: 'rails', neon: 0.12, led: true },
+  causeway: { lane: BAY, tone: [1, 0.99, 0.98], edge: RUMBLE, side: 'beam', rail: 'rails', neon: 0.12, led: true },
   islands: { lane: PALE, tone: [0.93, 0.91, 0.90], edge: RUMBLE_PALE, side: 'beam', rail: 'deco', neon: 0.25 },
   port: { lane: SLAB, tone: [0.88, 0.87, 0.88], edge: RUMBLE_PALE, side: 'jersey', rail: 'jersey', neon: 0.1 },
   interchange: { lane: SLAB, tone: [0.98, 0.98, 1], edge: RUMBLE_PALE, side: 'beam', rail: 'jersey', neon: 0.12, led: true },
@@ -169,7 +170,7 @@ export function bar(G, p, q, t, col, shine = 0.4) {
 export class Roadway {
   constructor(world) {
     this.w = world;
-    const { skyMat, hi } = world, u = (this.uniforms = { uTex: { value: surfaces(hi ? 512 : 256, world.aniso) }, uWet: { value: 0 }, uNight: skyMat.uniforms.uNight, uSunDir: skyMat.uniforms.uSunDir });
+    const { skyMat, hi } = world, u = (this.uniforms = { uTex: { value: surfaces(hi ? 512 : 256, world.aniso) }, uGrain: { value: world.grain }, uWet: light.uWet, uNight: skyMat.uniforms.uNight, uSunDir: skyMat.uniforms.uSunDir });
     // one material for everything solid: the texture array holds every kind of asphalt and concrete
     this.mat = patchRoad(hi ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true }), u, hi);
     this.matPaint = patchPaint(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), u);
@@ -436,7 +437,7 @@ export class Roadway {
       const b = this.bays[i], { side } = run, r = Math.min(this.reach(b.p.s, side), this.reach(b.q.s, side)), w = Math.min(2.7, r - 0.1);
       if (w < 0.7) continue;
       const y = (f, o) => this.bank(f, side, o) - f.y + 0.012, { G } = this, C = [];
-      for (const [f, k] of [[b.p, 0], [b.q, 1]]) for (const o of [0.34, w]) { const d = side * (this.wall(b, k, side) + o); C.push(G.v(f.x + f.rx * d, f.y + y(f, o), f.z + f.rz * d, 0, 1, 0, run.T.walk, 0.5, o / 7.5, f.s / 15, WALK)); }
+      for (const [f, k] of [[b.p, 0], [b.q, 1]]) for (const o of [0.34, w]) { const d = side * (this.wall(b, k, side) + o); C.push(G.v(f.x + f.rx * d, f.y + y(f, o), f.z + f.rz * d, 0, 1, 0, run.T.walk, 0.5, o / 7.5, f.s / 15, WALK, d - b.mid[k], f.neon, f.h)); }
       if (side < 0) G.quad(C[0], C[2], C[3], C[1]); else G.quad(C[0], C[1], C[3], C[2]);
     }
   }
@@ -678,21 +679,45 @@ function word(text, w, h) {
 
 // ---------------------------------------------------------------- materials
 
-/** How damp a spot of road is on a warm night, 0..0.86. Needs big (soft blotches) and uHour; the ray tracer reads the same. */
-export const DEW = 'uHour.z * step(0.55, vColor.a) * (0.52 + 0.38 * smoothstep(0.38, 0.58, big))';
-const VARY = 'varying vec3 vTex; varying vec3 vRoad; varying vec3 vW;';
+/** Rain on a spot of road, and how glossy that leaves it. t: place in the surface picture, big: soft blotches, own: the vertex's shine, up: 1 where it faces the sky. The ray tracer reads the same. */
+export const SHEEN = `
+  vec2 soaked(vec3 t, float big, float own, float up) { // x: a film of water, y: a puddle. It collects in the two wheel tracks first
+    float film = uWet * smoothstep(0.55, 0.92, up), lane = abs(fract(t.x * 2.0) - 0.5) * 3.75, track = (1.0 - smoothstep(0.10, 0.60, abs(lane - 0.85))) * step(t.z, 4.5);
+    return vec2(film, smoothstep(0.52, 0.68, big + 0.07 * track) * film * step(0.55, own)); }
+  float sheen(float polish, float own, vec2 wet) { return clamp(polish * own + 0.56 * wet.x + wet.y, 0.0, 1.0); }`;
+const VARY = 'varying vec3 vTex; varying vec3 vRoad; varying vec3 vW; varying float vUp;';
 /** The surface picture at t. Asphalt swaps now and then to its mirror image further along, or every 15 metres would look the same. */
 export const ROAD_TX = `vec4 roadTx(vec3 t, float big) { float l = floor(t.z + 0.5); vec4 a = texture(uTex, vec3(t.xy, l)), b = texture(uTex, vec3(1.0 - t.x, t.y + 0.37, l)); return mix(a, b, l == ${CITY}.0 || l == ${OLD}.0 ? smoothstep(0.46, 0.54, big) : 0.0); }`;
-/** Teach a lit material to read the surface layers, get wet, and mirror the street's neon after dark. */
+/** Teach a lit material to read the surface layers, wear and weather, take the glow of the street's neon after dark, and get wet. */
 function patchRoad(mat, uniforms, hi) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 tex; attribute vec3 road; ${VARY}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTex = tex; vRoad = road; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTex = tex; vRoad = road; vUp = normal.y; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform highp sampler2DArray uTex; uniform float uWet, uNight; uniform vec3 uSunDir; uniform vec4 uHour; ${VARY}
-      ${ROAD_TX}
+      uniform highp sampler2DArray uTex, uGrain; uniform float uWet; uniform vec3 uSunDir; ${VARY}
+      ${ROAD_TX} ${SHEEN}
       float hash1(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      /** Repairs, slabs and tar, laid out by place, so no two stretches look alike. x: how bright, y: fresh tar. */
+      vec2 wearAt(vec3 t, float l, vec2 w) { // w: metres a pixel covers, across and along
+        float lane = floor(t.x * 2.0), x = fract(t.x * 2.0) * 3.75, z = t.y * 15.0, k = 1.0, tar = 0.0;
+        if (l < 0.5 || l == 2.0) { float n = hash1(floor(z / 5.0) * 7.31 + lane * 113.7 + 0.5); return vec2(0.93 + 0.13 * n + 0.13 * step(0.94, n), 0.0); } // concrete: every slab was poured on another day
+        k *= 1.0 - 0.17 * step(hash1(floor(z / 143.0) * 5.7 + lane * 31.3 + 2.0), 0.26); // a lane laid anew
+        { float c = floor(z / 26.0), n = hash1(c * 3.17 + lane * 57.3 + 0.7); if (n < 0.34) { // a trench cut and filled again, sealed round its edge
+          vec2 h = vec2(mix(0.45, 1.55, hash1(n * 91.0)), mix(1.1, 7.0, hash1(n * 57.0 + 1.0))), at = vec2(mix(h.x + 0.12, 3.63 - h.x, hash1(n * 33.0 + 5.0)), mix(h.y + 0.5, 25.5 - h.y, hash1(n * 77.0 + 9.0))), d = abs(vec2(x, z - c * 26.0) - at) - h;
+          vec2 in_ = 1.0 - smoothstep(-w, w, d), line = clamp((0.035 - abs(d)) / w + 0.5, 0.0, 1.0) * min(vec2(1.0), 0.09 / w); k *= mix(1.0, n < 0.22 ? 0.74 : 1.14, in_.x * in_.y); tar = max(line.x * in_.y, line.y * in_.x); } }
+        { float c = floor(z / 17.0), n = hash1(c * 9.1 + 4.0), X = t.x * 7.5; if (n < 0.42 && hash1(n * 41.0 + lane) < 0.75) { // a crack across, poured shut
+          float d = z - (c + 0.5) * 17.0 - 0.42 * sin(X * 1.9 + n * 40.0) - 0.17 * sin(X * 5.3 + n * 90.0) - 0.06 * sin(X * 14.7 + n * 170.0); tar = max(tar, clamp((0.03 - abs(d)) / w.y + 0.5, 0.0, 1.0) * min(1.0, 0.075 / w.y)); } }
+        return vec2(k, tar);
+      }
+      /** The signs along the street throw soft pools of their colour on whatever lies in front of them. */
+      vec3 signOf(float c, float side) { return mix(vec3(1.0, 0.16, 0.52), vec3(0.10, 0.72, 1.0), step(0.5, mix(hash1(c * 1.7 + 3.0), side < 0.0 ? 0.8 : 0.2, 0.45))) * (0.12 + step(0.34, hash1(c + side * 57.0))); }
+      vec3 neonPool() {
+        float a = vTex.y * 15.0 / 17.0, c = floor(a), f = smoothstep(0.12, 0.88, a - c); vec3 sum = vec3(0.0);
+        for (float side = -1.0; side < 2.0; side += 2.0) { float off = max(14.0 - side * vRoad.x, 5.0); sum += mix(signOf(c, side), signOf(c + 1.0, side), f) * 52.0 / (52.0 + off * off); }
+        return sum;
+      }
+      vec2 water = vec2(0.0), lean = vec2(0.0); float level = 0.0, bumpy = 0.0;
       // Neon on the fronts along the street, as a wet road shows it: follow the mirrored ray to a wall 17 m off on each side.
       vec3 neonAt(vec3 ray, float grain){
         vec2 f = vec2(sin(vRoad.z), cos(vRoad.z)), r = vec2(-f.y, f.x);
@@ -704,25 +729,33 @@ function patchRoad(mat, uniforms, hi) {
         return tint * bar * smoothstep(0.4, 3.2, h) * exp(-max(h - 5.0, 0.0) / 11.0) * smoothstep(0.0, 0.05, abs(across)) * (0.55 + 0.9 * grain);
       }`)
       .replace('#include <map_fragment>', `
-      float big = texture(uTex, vec3(vW.xz * 0.013, ${PLAIN}.0)).a, wet = uWet * step(0.55, vColor.a);
-      vec4 tx = roadTx(vTex, big);
-      float pool = smoothstep(0.50, 0.68, big) * wet;
-      diffuseColor.rgb *= tx.rgb * (0.80 + 0.40 * big) * (1.0 - 0.42 * wet - 0.2 * pool);
-      float shine = clamp(tx.a * vColor.a + 0.35 * wet + pool, 0.0, 1.0);
-      if (uLK.y > 0.5) { float dew = ${DEW}; shine = max(shine, dew); diffuseColor.rgb *= 1.0 - 0.26 * dew; } // with rays to mirror the street, the asphalt is damp after dark`)
+      float big = texture(uTex, vec3(vW.xz * 0.013, ${PLAIN}.0)).a, layer = floor(vTex.z + 0.5), tarred = layer == 1.0 || layer == 3.0 || layer == 4.0 || layer == 6.0 ? 1.0 : 0.4;
+      vec4 tx = roadTx(vTex, big), gr = texture(uGrain, vec3(vW.xz * 0.6, 12.0)); level = smoothstep(0.80, 0.95, vUp); // gr: the same stones as on every car park
+      water = soaked(vTex, big, vColor.a, vUp); lean = gr.rg * 2.0 - 1.0;
+      vec2 fine = max(vec2(fwidth(vTex.x) * 7.5, fwidth(vTex.y) * 15.0), 0.004), wear = vec2(1.0, 0.0); if (layer < 4.5 && level > 0.0) wear = wearAt(vTex, layer, fine);
+      diffuseColor.rgb *= tx.rgb * (0.80 + 0.40 * big) * mix(1.0, gr.b * 2.0, level * tarred) * wear.x * (1.0 - 0.62 * wear.y) * (1.0 - 0.48 * water.x - 0.10 * water.y);
+      float shine = sheen(tx.a, vColor.a, water); bumpy = level * tarred * (1.0 - water.y);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.94, 0.10, shine);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.06 * vColor.a + 0.12 * wet;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.06 * vColor.a * step(9.5, layer);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(normal + (viewMatrix * vec4(lean.x, 0.0, lean.y, 0.0)).xyz * bumpy * 0.5);`)
       .replace('#include <emissivemap_fragment>', `
       if (vRoad.y > 0.0) {
         float eve = (1.0 - smoothstep(-0.02, 0.24, uSunDir.y)) * vRoad.y;
         if (eve > 0.01) {
-          vec3 e = normalize(vW - cameraPosition); float up = max(-e.y, 0.0), fr = 0.035 + 0.9 * pow(1.0 - up, 6.0);
+          totalEmissiveRadiance += diffuseColor.rgb * neonPool() * eve * (uLK.x > 1.5 ? 0.12 : 0.32); // rays bring the light of the real signs
+          if (water.x > 0.0) {
+          vec3 e = normalize(vW - cameraPosition); float up = max(-e.y, 0.0), fr = 0.035 + 0.9 * pow(max(1.0 - up, 0.0), 6.0);
           vec3 ray = normalize(vec3(e.x + (tx.g - 0.4) * 0.03, up + 0.006, e.z));
-          totalEmissiveRadiance += neonAt(ray, big) * eve * fr * (0.30 + 0.55 * smoothstep(0.30, 0.62, big) + 0.9 * wet) * mix(0.35, 1.0, smoothstep(0.1, 0.5, tx.a)) * (uLK.y > 0.5 ? 0.6 : 1.0); // the rays mirror what stands there; this is the glow of the whole street
+          totalEmissiveRadiance += neonAt(ray, big) * eve * fr * water.x * (0.28 + 0.62 * water.y) * (uLK.y > 0.5 ? 0.5 : 1.0); // the rays mirror what stands there; this is the glow of the whole street
+          }
         }
       }`)
       // the sky picture has the city's pink windows in it: out in the wild a puddle shows only how bright they are
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      // a damp street mirrors the flames themselves (flames.js); the lamp that stands for them must not add a white-hot spot
+      { vec3 sp = reflectedLight.directSpecular; float top = mix(40.0, uLK.y > 0.5 ? 0.10 : 0.30, 1.0 - smoothstep(-0.02, 0.24, uSunDir.y)); reflectedLight.directSpecular = sp * top / (top + max(sp.r, max(sp.g, sp.b))); }
+      iblIrradiance = vec3(0.0); // the sky light is the soft light, as for everything else
       #if defined(USE_ENVMAP) && defined(STANDARD)
         if (uLK.y < 0.5) radiance = mix(vec3(0.75, 0.9, 1.15) * dot(radiance, vec3(0.3, 0.55, 0.15)) * 0.7, radiance, clamp(vRoad.y * 1.4, 0.0, 1.0));
       #endif`);
@@ -734,7 +767,12 @@ function patchRoad(mat, uniforms, hi) {
 function patchPaint(mat, uniforms) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform vec3 uSunDir;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = normal.y; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uGrain; uniform float uWet; uniform vec3 uSunDir; varying vec3 vW; varying float vUp;')
+      // tyres rub it off the tops of the stones and leave their dirt on the rest
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 fine = texture(uGrain, vec3(vW.xz * 0.6, 12.0)).rgb, broad = texture(uGrain, vec3(vW.zx * 0.045, 1.0)).rgb; float flat_ = smoothstep(0.8, 0.95, vUp), rub = smoothstep(0.80, 1.30, broad.b * 2.0);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.90, 0.89, 0.87) * mix(1.0, fine.b * 2.0, 0.30 + 0.60 * rub) * (1.0 - 0.22 * rub) * (1.0 - 0.28 * uWet), flat_); }`)
       .replace('#include <emissivemap_fragment>', `
       float back = vColor.a > 0.52 ? 0.0 : vColor.a * 2.0, own = max(vColor.a - 0.5, 0.0) * 2.0, away = length(vViewPosition), eve = 1.0 - smoothstep(-0.02, 0.24, uSunDir.y);
       totalEmissiveRadiance += vColor.rgb * (0.16 * (1.0 - eve) * step(0.02, vColor.a) + eve * (back * (0.10 + 0.26 * exp(-away / 50.0)) + step(0.98, back) * 1.5 * exp(-away / 130.0)) + own * (0.04 + 1.25 * eve));`);
@@ -756,47 +794,47 @@ function surfaces(size, aniso = 4) {
   for (let i = 0; i < grain.length; i++) grain[i] = r() + r() - 1;
   const wrap = (fn) => { for (const a of [-N, 0, N]) for (const b of [-N, 0, N]) { x.save(); x.translate(a, b); fn(); x.restore(); } };
   const line = (pts, w, col) => wrap(() => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); });
-  const crack = (px, py, a, n, w, col, wob = 0.7) => { const p = [[px, py]]; for (let i = 0; i < n; i++) { a += (r() - 0.5) * wob; px += Math.sin(a) * (7 + r() * 9); py += Math.cos(a) * (7 + r() * 9) * 0.6; p.push([px, py]); } line(p, w, col); };
+  const crack = (px, py, a, n, w, col, wob = 0.7) => { const p = [[px, py]]; for (let i = 0; i < n * 3; i++) { a += (r() - 0.5) * wob * 0.6; const j = a + (r() - 0.5) * 1.5, l = 2 + r() * 4; px += Math.sin(j) * l; py += Math.cos(j) * l * 0.6; p.push([px, py]); } line(p, w, col); if (n > 6) line(p.slice(n, n + 5).map(([u, v], i) => [u + i * i * 0.7, v + i * 1.5]), w * 0.7, col); };
   const tracks = (dark, light) => { for (let l = 0; l < 2; l++) { const m = (l + 0.5) * N / 2; for (const [at, w, col] of [[0, 0.55, dark], [-0.85, 0.42, light], [0.85, 0.42, light]]) { const c = m + at * M, g = x.createLinearGradient(c - w * M, 0, c + w * M, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(c - w * M, 0, 2 * w * M, N); } } };
   const joints = (n, col, w = 1.6) => { x.fillStyle = col; for (let i = 0; i < n; i++) x.fillRect(0, (i * N) / n, N, w); for (const a of [0, N / 2]) x.fillRect(a - w / 2, 0, w, N); x.fillRect(N - w / 2, 0, w, N); };
   const patch = (a, b, w, h, col, seal) => wrap(() => { x.fillStyle = col; x.fillRect(a, b, w, h); if (seal) { x.strokeStyle = seal; x.lineWidth = 2.2; x.strokeRect(a, b, w, h); } });
   const blob = (a, b, w, h, col) => { const p = Array.from({ length: 14 }, (_, i) => { const t = (i / 14) * 6.283, q = 0.75 + r() * 0.4, c = Math.cos(t), d = Math.sin(t); return [a + w * q * Math.sign(c) * Math.sqrt(Math.abs(c)), b + h * q * Math.sign(d) * Math.sqrt(Math.abs(d))]; }); wrap(() => { x.fillStyle = col; x.beginPath(); p.forEach(([u, v], i) => (i ? x.lineTo(u, v) : x.moveTo(u, v))); x.closePath(); x.fill(); }); };
   // [colour, grain, blotch, polish, drawing]
   const spec = [];
-  spec[PALE] = ['#c9beae', 0.09, 0.18, 0.34, () => { tracks('rgba(80,70,64,0.10)', 'rgba(70,60,56,0.13)'); joints(3, 'rgba(60,52,48,0.55)'); for (let i = 0; i < 5; i++) crack(r() * N, r() * N, r() * 6, 7, 0.8, 'rgba(70,60,56,0.5)'); }];
-  spec[CITY] = ['#4f4e4f', 0.20, 0.26, 0.42, () => {
+  spec[PALE] = ['#aca397', 0.10, 0.20, 0.09, () => { tracks('rgba(80,70,64,0.10)', 'rgba(70,60,56,0.13)'); joints(3, 'rgba(60,52,48,0.55)'); for (let i = 0; i < 5; i++) crack(r() * N, r() * N, r() * 6, 7, 0.8, 'rgba(70,60,56,0.5)'); }];
+  spec[CITY] = ['#7a7771', 0.24, 0.22, 0.08, () => {
     tracks('rgba(16,16,18,0.30)', 'rgba(120,122,128,0.10)');
     patch(44, 60, 120, 104, 'rgba(38,39,43,0.38)', 'rgba(20,20,22,0.5)'); patch(318, 330, 60, 170, 'rgba(40,41,45,0.35)', 'rgba(20,20,22,0.45)'); patch(420, 20, 40, 210, 'rgba(96,96,98,0.16)');
-    line([[N / 2, 0], [N / 2, N]], 1.6, 'rgba(20,20,22,0.6)'); for (let i = 0; i < 9; i++) crack(r() * N, r() * N, r() * 6, 9, 1.1, 'rgba(22,22,25,0.65)');
+    line([[N / 2, 0], [N / 2, N]], 1.6, 'rgba(20,20,22,0.6)'); for (let i = 0; i < 8; i++) crack(r() * N, r() * N, r() * 6, 9, 0.85, 'rgba(26,26,28,0.55)');
     for (const [a, b] of [[128, 250], [384, 90]]) { x.save(); x.translate(a, b); x.scale(1, 0.5); x.fillStyle = '#33343a'; x.beginPath(); x.arc(0, 0, 25, 0, 7); x.fill(); x.strokeStyle = '#6c6d70'; x.lineWidth = 3; x.stroke(); x.strokeStyle = 'rgba(120,120,124,0.4)'; x.lineWidth = 2; for (let i = -18; i <= 18; i += 9) { x.beginPath(); x.moveTo(-18, i); x.lineTo(18, i); x.stroke(); } x.restore(); }
   }];
-  spec[SLAB] = ['#9b9892', 0.11, 0.18, 0.30, () => {
+  spec[SLAB] = ['#9f9b93', 0.12, 0.20, 0.09, () => {
     tracks('rgba(50,48,46,0.10)', 'rgba(38,36,36,0.24)'); x.fillStyle = 'rgba(60,58,56,0.10)'; for (let i = 0; i < N; i += 6) x.fillRect(i, 0, 1.5, N); // tined lengthwise
     joints(3, 'rgba(36,34,34,0.85)', 2); x.fillStyle = 'rgba(190,188,182,0.16)'; for (let i = 0; i < 3; i++) x.fillRect(0, (i * N) / 3 + 2, N, 3); patch(0, N / 3, N / 2, N / 3, 'rgba(170,168,160,0.16)'); crack(330, 60, 0.2, 11, 1, 'rgba(48,46,46,0.6)');
   }];
-  spec[BAY] = ['#6b6966', 0.17, 0.22, 0.38, () => { tracks('rgba(22,22,26,0.24)', 'rgba(140,142,150,0.10)'); line([[N / 2, 0], [N / 2, N]], 1.4, 'rgba(30,30,34,0.5)'); for (let i = 0; i < 4; i++) crack(r() * N, r() * N, r() * 0.6, 12, 1.2, 'rgba(30,30,34,0.5)', 0.4); }];
-  spec[OLD] = ['#7b766c', 0.26, 0.34, 0.12, () => {
+  spec[BAY] = ['#7d7a74', 0.22, 0.22, 0.08, () => { tracks('rgba(22,22,26,0.24)', 'rgba(140,142,150,0.10)'); line([[N / 2, 0], [N / 2, N]], 1.4, 'rgba(30,30,34,0.5)'); for (let i = 0; i < 4; i++) crack(r() * N, r() * N, r() * 0.6, 12, 1.2, 'rgba(30,30,34,0.5)', 0.4); }];
+  spec[OLD] = ['#857f73', 0.26, 0.34, 0.05, () => {
     tracks('rgba(40,36,32,0.14)', 'rgba(170,164,150,0.12)');
     blob(110, 380, 84, 44, 'rgba(58,56,54,0.24)'); blob(380, 120, 60, 30, 'rgba(66,64,62,0.22)'); blob(290, 440, 40, 44, 'rgba(120,114,102,0.35)');
     for (let i = 0; i < 26; i++) crack(r() * N, r() * N, r() * 6, 8, 1, 'rgba(38,35,32,0.62)', 1.1);
     for (let i = 0; i < 4; i++) crack(r() * N, r() * N, i % 2 ? 1.57 : 0.1, 22, 2.0, 'rgba(30,29,30,0.55)', 0.8); // tar snakes
   }];
-  spec[BRICK] = ['#bd7f69', 0.14, 0.22, 0.26, () => { // herringbone would shimmer at speed; plain courses hold up
+  spec[BRICK] = ['#b27a66', 0.14, 0.22, 0.08, () => { // herringbone would shimmer at speed; plain courses hold up
     const nx = 32, ny = 64, w = N / nx, l = N / ny;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const t = r(); x.fillStyle = t < 0.33 ? 'rgba(210,150,128,0.35)' : t < 0.6 ? 'rgba(96,48,44,0.30)' : 'rgba(180,110,96,0.15)'; x.fillRect(i * w + (j % 2 ? w / 2 : 0), j * l, w - 1.4, l - 1.2); }
     x.fillStyle = 'rgba(70,48,44,0.35)'; for (let j = 0; j < ny; j++) x.fillRect(0, j * l - 0.6, N, 1.2);
   }];
-  spec[EDGE] = ['#62605e', 0.16, 0.20, 0.30, () => {
+  spec[EDGE] = ['#7a7771', 0.20, 0.20, 0.08, () => {
     const c = N / 4, p = (v) => v * M;
     x.fillStyle = '#97948d'; x.fillRect(c, 0, c, N); // pale shoulder
     for (const o of [0, c]) for (let z = 0; z < N; z += Z * 0.3) { x.fillStyle = o ? 'rgba(40,38,36,0.34)' : 'rgba(18,18,20,0.5)'; x.fillRect(o + p(0.38), z, p(0.42), Z * 0.16); x.fillStyle = 'rgba(200,200,200,0.12)'; x.fillRect(o + p(0.38), z + Z * 0.16, p(0.42), Z * 0.05); }
-    x.fillStyle = '#5a5958'; x.fillRect(2 * c, 0, c, N); x.fillStyle = '#9c988f'; x.fillRect(2 * c + p(0.52), 0, c, N); x.fillStyle = 'rgba(40,38,36,0.5)'; x.fillRect(2 * c + p(0.5), 0, 2, N); for (let i = 0; i < 5; i++) x.fillRect(2 * c + p(0.52), (i * N) / 5, c, 1.6); // gutter pan
+    x.fillStyle = '#75726c'; x.fillRect(2 * c, 0, c, N); x.fillStyle = '#9c988f'; x.fillRect(2 * c + p(0.52), 0, c, N); x.fillStyle = 'rgba(40,38,36,0.5)'; x.fillRect(2 * c + p(0.5), 0, 2, N); for (let i = 0; i < 5; i++) x.fillRect(2 * c + p(0.52), (i * N) / 5, c, 1.6); // gutter pan
     for (const z of [90, 346]) { x.fillStyle = '#26272b'; x.fillRect(2 * c + p(0.68), z, p(0.44), 26); x.fillStyle = '#77787b'; for (let i = 0; i < 6; i++) x.fillRect(2 * c + p(0.7) + i * p(0.07), z + 2, 2, 22); } // storm drain
     x.fillStyle = '#7b766c'; x.fillRect(3 * c, 0, c, N); for (let z = 0; z < N; z += 3) { const w = p(0.55 + 0.35 * field[((z * k) | 0) * size + 9] + r() * 0.12); x.fillStyle = r() < 0.5 ? '#8a7a5c' : '#7d6d50'; x.fillRect(3 * c + w, z, c, 3); } // broken edge and sand
   }];
-  spec[WALK] = ['#c9c4bd', 0.09, 0.16, 0.24, () => { x.strokeStyle = 'rgba(90,82,78,0.55)'; x.lineWidth = 1.6; const w = N / 5; for (let i = 0; i <= 5; i++) { x.beginPath(); x.moveTo(i * w, 0); x.lineTo(i * w, N); x.stroke(); } for (let j = 0; j <= 10; j++) { x.beginPath(); x.moveTo(0, (j * N) / 10); x.lineTo(N, (j * N) / 10); x.stroke(); } for (let i = 0; i < 26; i++) { x.fillStyle = r() < 0.5 ? 'rgba(255,250,244,0.12)' : 'rgba(80,72,70,0.08)'; x.fillRect(Math.floor(r() * 5) * w, (Math.floor(r() * 10) * N) / 10, w, N / 10); } }];
-  spec[CAST] = ['#b9b5ae', 0.08, 0.30, 0.2, () => { x.fillStyle = 'rgba(60,58,56,0.55)'; for (let i = 0; i < 4; i++) x.fillRect(0, (i * N) / 4, N, 1.8); for (let i = 0; i < 60; i++) { const g = r() * N, h = r() * N; x.fillStyle = 'rgba(66,62,60,0.09)'; x.fillRect(g, h, 20 + r() * 90, 3 + r() * 5); } }];
-  spec[PANEL] = ['#bfae9f', 0.10, 0.22, 0.12, () => { x.fillStyle = 'rgba(70,58,52,0.35)'; for (let i = 0; i < N; i += 17) x.fillRect(i, 0, 3, N); x.fillStyle = 'rgba(255,240,226,0.22)'; for (let i = 5; i < N; i += 17) x.fillRect(i, 0, 3, N); x.fillStyle = 'rgba(60,50,46,0.7)'; for (let i = 0; i < 3; i++) x.fillRect(0, (i * N) / 3, N, 2.4); }];
+  spec[WALK] = ['#c2bcb3', 0.10, 0.18, 0.08, () => { x.strokeStyle = 'rgba(90,82,78,0.55)'; x.lineWidth = 1.6; const w = N / 5; for (let i = 0; i <= 5; i++) { x.beginPath(); x.moveTo(i * w, 0); x.lineTo(i * w, N); x.stroke(); } for (let j = 0; j <= 10; j++) { x.beginPath(); x.moveTo(0, (j * N) / 10); x.lineTo(N, (j * N) / 10); x.stroke(); } for (let i = 0; i < 26; i++) { x.fillStyle = r() < 0.5 ? 'rgba(255,250,244,0.12)' : 'rgba(80,72,70,0.08)'; x.fillRect(Math.floor(r() * 5) * w, (Math.floor(r() * 10) * N) / 10, w, N / 10); } }];
+  spec[CAST] = ['#b9b5ae', 0.08, 0.30, 0.08, () => { x.fillStyle = 'rgba(60,58,56,0.55)'; for (let i = 0; i < 4; i++) x.fillRect(0, (i * N) / 4, N, 1.8); for (let i = 0; i < 60; i++) { const g = r() * N, h = r() * N; x.fillStyle = 'rgba(66,62,60,0.09)'; x.fillRect(g, h, 20 + r() * 90, 3 + r() * 5); } }];
+  spec[PANEL] = ['#bfae9f', 0.10, 0.22, 0.06, () => { x.fillStyle = 'rgba(70,58,52,0.35)'; for (let i = 0; i < N; i += 17) x.fillRect(i, 0, 3, N); x.fillStyle = 'rgba(255,240,226,0.22)'; for (let i = 5; i < N; i += 17) x.fillRect(i, 0, 3, N); x.fillStyle = 'rgba(60,50,46,0.7)'; for (let i = 0; i < 3; i++) x.fillRect(0, (i * N) / 3, N, 2.4); }];
   spec[PLAIN] = ['#e6e6e6', 0.05, 0, 0.8, () => {}];
   for (let l = 0; l < layers; l++) {
     const [base, g, b, polish, draw] = spec[l], o = l * size * size * 4;

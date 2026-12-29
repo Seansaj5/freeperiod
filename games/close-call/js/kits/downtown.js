@@ -70,6 +70,7 @@ export class Downtown {
   // ---------------------------------------------------------------- buildings
 
   put(name, x, y, z, ry, sx, sy, sz, color, how = {}) {
+    this.x.fairy.set('downtown', 'downtown/' + name, x, y, z, ry, sz, sx, sy); // on roofs and in beer gardens, for good
     const F = this.field; F.add(name, x, y, z, ry, sx, sy, sz, color); const m = F.models.get(name); if (!m) return;
     if (name === 'market') for (const e of [-20, 20]) this.hold(x + e * Math.cos(ry), z - e * Math.sin(ry), 22);
     if (SIZE[name]) { const [w, d, , f = d] = SIZE[name], o = (f - d) / 2; this.hold(x + o * Math.sin(ry), z + o * Math.cos(ry), 0, ry, w * sx, ((f + d) / 2) * sz); } else if (HOMES.includes(name)) this.hold(x, z, 0, ry, 34, 34); else this.hold(x, z, BULK[name] || 0);
@@ -161,10 +162,17 @@ export class Downtown {
   /** One street scene at a world position. */
   scene(c, name, x, y, z, ry, color = 0xffffff, k = 1) {
     const def = SCENES[name]; this.scenes[name].add(c.slot, x, y, z, ry, k, k, k, 0, color); const C = Math.cos(ry), D = Math.sin(ry), id = hash(733, x | 0, z | 0);
+    if (this.x.crowd) { if (def.base) this.x.crowd.takes(c.slot, def.base, x, y, z, ry, 0, k); for (const [n, a, d, turn, scale, tint, h] of def.parts || []) this.x.crowd.takes(c.slot, n, x + k * (a * C + d * D), y + h * k, z + k * (d * C - a * D), ry + turn, tint, k * scale); }
     for (const [kind, a, d, scale] of def.trees || []) this.tree(c, kind, x + a * C + d * D, y, z + d * C - a * D, scale * k, (id * 7 + a * 0.13 + 9) % 1);
+    this.x.fairy.set(c.slot, 'downtown/' + def.base, x, y, z, ry, k);
     this.hang(def.base, Math.floor(id * 997), (a, b, d, turn, w, h, pic, reach) => (reach > 800 ? this.large : this.small).add(c.slot, x + k * (a * C + d * D), y + k * b, z + k * (d * C - a * D), ry + turn, k * w, k * h, 1, 0, pic));
   }
 
+  /** Where people walk (js/crowd.js): both pavements. The quays have those who stand there. */
+  ways(c, kitAt) {
+    const { crowd } = this.x, busy = { downtown: 8, arts: 8, wynwood: 19, brickell: 9 }[c.zone.kit] || 5; if (!crowd || c.road.id !== 'downtown') return;
+    for (const side of [-1, 1]) crowd.walk(c, side, 0.5, 4.7, 0.02, { kerb: -1, busy, where: (s) => !!PAVEMENT[kitAt(s)] });
+  }
   /** Stone, bands and kerbed tree beds from where the road's own pavement ends to the front doors. lots: stretches where a lot begins at 5 m. */
   pave(c, lots, beds) {
     const { road, s0, length } = c, q = {}, F = new Faces(), n = Math.max(1, Math.round(length / 8)), d = length / n, p = (s, side, o) => { const y = c.ground(s, side, o) + 0.045, q = road.toWorld(s, side * (road.wallAt(s, side) + o), {}); return [q.x - c.base.x, y, q.z - c.base.z]; };
@@ -209,6 +217,7 @@ export class Downtown {
     for (let i = 0, n = Math.max(1, Math.round(length / (low ? 27 : 20))), d = length / n; i < n; i++) for (const side of [-1, 1]) {
       const s = s0 + (i + 0.5) * d, kit = kitAt(s), t = c.rnd(); if (!PAVEMENT[kit] || road.isDeck(s) || !c.free(s, side, 2, 1, 4) || (kit === 'wynwood' && i % 2)) continue;
       const k = 0.86 + t * 0.34, at = s + (t - 0.5) * 2; c.spot(at, side, 1.65, p); x.palms.add(c.slot, p.x, p.y - 0.15, p.z, t * 6.28, k, k, k); beds.push([at, side]);
+      if ((kit === 'brickell' || kit === 'arts') && (c.i * 3 + i + (side > 0 ? 2 : 0)) % 4 === 0) x.fairy.trunk(c.slot, x.palms.last);
     }
     for (let i = 0, n = Math.max(1, Math.round(length / (low ? 40 : 20))), d = length / n; i < n; i++) for (const side of [-1, 1]) {
       const s = s0 + (i + 0.5) * d, kit = kitAt(s), list = PAVEMENT[kit]; if (!list || road.isDeck(s)) continue;
@@ -216,7 +225,7 @@ export class Downtown {
       if (!fits(0) || !fits(-7.4) || !fits(7.4)) continue;
       c.spot(s, side, 5.7, p); this.scene(c, list[(c.i * 5 + i + (side > 0 ? 3 : 0)) % list.length], p.x, p.y + 0.05, p.z, face(side));
     }
-    this.pave(c, lotAt, beds);
+    this.pave(c, lotAt, beds); this.ways(c, kitAt);
     // the promenade along the bay
     if (road.id === 'downtown') for (let s = s0 + 10; s < c.s1; s += 20.4) { const kit = kitAt(s); if (!DEPTH[kit] || road.isDeck(s)) continue; for (let out = 34; out < 150; out += 2) { road.toWorld(s, road.wallAt(s, 1) + out, p); const e = coastAt(p.x, p.z); if (e > 16) continue; if (e > 9 && !this.taken(p.x, p.z, 2.5) && c.free(s, 1, out, 4, 8)) { const gx = coastAt(p.x + 3, p.z) - coastAt(p.x - 3, p.z), gz = coastAt(p.x, p.z + 3) - coastAt(p.x, p.z - 3); this.scene(c, 'quay', p.x, 3.05, p.z, Math.atan2(gx, gz)); } break; } }
     // beside the expressway: what reaches up to the deck

@@ -6,7 +6,7 @@ import { CELLS, signsOf } from './west-atlas.js';
 import { CARS, OLD, PAINTS, PEOPLE, SHIRTS } from './west-havana.js';
 import { S, pick } from './west-site.js';
 
-const STRIP = signsOf('strip'), WILD = signsOf('wild'), TAR = 0x4a4a4c, DRIVES = [0xbdb4a6, 0xc8bda8, 0xa89a8c, 0xb0735c];
+const STRIP = signsOf('strip'), WILD = signsOf('wild'), TAR = 0x6e6b66, DRIVES = [0xbdb4a6, 0xc8bda8, 0xa89a8c, 0xb0735c];
 const WALLS = [0xf4ead6, 0xf0d8b8, 0xe8c8a8, 0xf2e2c0, 0xdce4d8, 0xf0cfc0, 0xd4e0e6, 0xf6f0e4, 0xe6d6e0, 0xf4dca0, 0xc8dccc], BLOOM = [0xe85a9a, 0xf0a83a, 0xf4f0e6, 0xd8403a, 0xb05ac0], LAWNS = [0x59723c, 0x5f7a40, 0x546c3a, 0x667c44, 0x5a7644];
 // one-off places: [station, side, what, metres from the kerb, half width along the road]
 const PLACES = [[5400, 1, 'gas', 17, 21], [5560, -1, 'mall', 34, 36], [5668, 1, 'church', 20, 18], [5790, 1, 'mall', 34, 36], [5990, -1, 'school', 30, 32], [6190, 1, 'tank', 46, 14], [6330, -1, 'gas', 17, 21], [6500, 1, 'drivein', 62, 44], [6660, -1, 'mall', 34, 36], [6830, 1, 'trailers', 30, 74], [6930, -1, 'trailers', 30, 60]];
@@ -22,7 +22,7 @@ export class Suburb {
     const { road } = c, r = t.rnd, a = c.s0, b = c.s1, cross = a + 70 + Math.floor(r() * 24); t.floor = road.toWorld((a + b) / 2, 0, {}).y - 0.035;
     for (const side of [-1, 1]) {
       const busy = PLACES.filter((p) => p[1] === side), taken = (s, w = 0) => busy.some((p) => Math.abs(p[0] - s) < p[4] + w), open = (s, o, q) => t.free(s, side, o, q);
-      t.strip(a, b, side, 0.36, 2.1, 0.14, 0xc9c0b0, S.CONCRETE, { step: 8 }); t.kerb(a, b, side, 0.36, 0, 0.14, 0xb8b0a2);
+      t.strip(a, b, side, 0.36, 2.1, 0.14, 0xc9c0b0, S.CONCRETE, { step: 8 }); t.kerb(a, b, side, 0.36, 0, 0.14, 0xb8b0a2); this.w.x.crowd?.walk(c, side, 0.45, 2.05, 0.14, { kind: 'calm', kerb: -1, busy: 3, road: true, pass: [[cross - 6, cross + 6]] });
       const side2 = !taken(cross, 5) && open(cross, 14, 6); if (side2) this.street(t, c, side, cross);
       for (const p of busy) if (a <= p[0] && p[0] < b) this.place(t, c, side, p);
       // lots, one after the other, each as wide as its house needs; never the same house twice running

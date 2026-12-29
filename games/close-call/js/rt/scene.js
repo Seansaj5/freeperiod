@@ -54,8 +54,8 @@ export class RayScene {
     if (m.isMeshBasicMaterial) { const c = m.color, k = Math.max(c.r, c.g, c.b, 1); return { kind: GLOW, glow: k, both: true, tone: [c.r / k, c.g / k, c.b / k] }; }
     const c = m.color; return { kind: m.isMeshStandardMaterial && m.roughness < 0.4 ? SHINY : MATT, both: m.side === THREE.DoubleSide, tone: [c.r, c.g, c.b] };
   }
-  chunkParts(c) {
-    const parts = [], sc = this.w.scenery;
+  chunkParts(c, pools = [...this.w.scenery.pools, this.w.poles, this.w.heads]) {
+    const parts = [];
     for (const m of c.meshes) {
       const q = RayScene.look(m.material); if (!q || m.userData.noRays || !m.geometry.attributes.position) continue;
       const g = m.geometry, a = g.attributes, surface = !!a.aux && a.color?.itemSize === 4;
@@ -63,7 +63,7 @@ export class RayScene {
       parts.push({ pos: a.position.array, count: a.position.count, idx: g.index ? g.index.array : Uint32Array.from({ length: a.position.count }, (_, i) => i), col: a.color?.array, size: a.color?.itemSize, aux: surface ? a.aux.array : null, uv: surface ? a.uv.array : null, ...q, tints: a.color ? null : new Float32Array(q.tone) });
     }
     const base = [c.base.x, 0, c.base.z];
-    for (const p of [...sc.pools, this.w.poles, this.w.heads]) {
+    for (const p of pools) {
       if (p.noRays) continue;
       if (p.source) { // Pool
         const n = p.used[c.slot]; if (!n || (p.maxSq ?? 9e9) < 90000) continue; // things too small to be seen across the street are left out
@@ -108,14 +108,16 @@ export class RayScene {
     if (this.dressed !== w.scenery) { this.dressed = w.scenery; this.again(); }
     for (const [k, c] of w.chunks) want.set('c' + k, [c, 0, c.middle]);
     for (const [k, t] of w.terrain.tiles) if (t.mesh) want.set('t' + k, [t, 1, t.mesh.position]);
+    const near = w.horizon?.near; if (near) for (const [k, c] of near.live) if (Math.hypot(c.middle.x - eye.x, c.middle.z - eye.z) < 340) want.set('n' + k, [c, 2, c.middle]);
+    const read = (o, kind) => (kind === 1 ? this.ground(o) : kind ? this.chunkParts(o, near.pools) : this.chunkParts(o));
     for (const [k, b] of this.blocks) if (!want.has(k)) { this.drop(b); this.blocks.delete(k); this.dirty = true; }
     if (this.waiting < 3) {
       let best = null, bd = 1e9; const near = w.graphics.rays?.reach ?? 700;
       for (const [k, [o, kind, p]] of want) { const b = this.blocks.get(k); if (b && b.rev === this.rev) continue; const d = Math.hypot(p.x - eye.x, p.z - eye.z) + (b ? 1000 : 0); if (d < bd && d < near + (b ? 1000 : 0)) { bd = d; best = [k, o, kind, b]; } }
       if (best) {
         const [k, o, kind, old] = best;
-        if (old) { this.waiting++; old.rev = this.rev; const { parts, base } = kind ? this.ground(o) : this.chunkParts(o); this.worker.postMessage({ id: k, rev: this.rev, parts, base, limit: 60000 }); }
-        else this.ask(k, () => (kind ? this.ground(o) : this.chunkParts(o)));
+        if (old) { this.waiting++; old.rev = this.rev; const { parts, base } = read(o, kind); this.worker.postMessage({ id: k, rev: this.rev, parts, base, limit: 60000 }); }
+        else this.ask(k, () => read(o, kind));
       } else this.ready = true;
     }
     if (this.dirty) { this.dirty = false; this.roof(); }
@@ -137,6 +139,11 @@ export class RayScene {
     if (!b) { this.cars.set(key, (b = { key, rev: 0, at: null })); this.waiting++; this.worker.postMessage({ id: key, rev: 0, parts: make(), base: [0, 0, 0], limit: 130000 }); }
     return b.at ? b : null;
   }
+  /** The player's cars seen lately: of these too only a few stay, or the texture would fill up while somebody looks through the garage. */
+  keep(key) {
+    const mine = (this.mine ||= []), i = mine.indexOf(key); if (i === mine.length - 1 && i >= 0) return; if (i >= 0) mine.splice(i, 1); mine.push(key);
+    while (mine.length > 3) { const old = mine.shift(), b = this.cars.get(old); if (b) { this.drop(b); this.cars.delete(old); } }
+  }
   /** The player's own car, every solid piece of it. */
   model(car) {
     const list = []; let paint = null; car.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(car.matrixWorld).invert();
@@ -146,7 +153,7 @@ export class RayScene {
   partOf(g, q) { const a = g.attributes, surface = !!a.aux; return { pos: a.position.array, count: a.position.count, idx: g.index ? g.index.array : Uint32Array.from({ length: a.position.count }, (_, i) => i), col: a.color?.array, size: a.color?.itemSize, aux: surface ? a.aux.array : null, uv: surface ? a.uv.array : null, ...q }; }
   traffic(player, eye) {
     const { w } = this, list = (this._list ||= []); list.length = 0;
-    if (player?.visible) { const r = player.userData.rays ||= this.model(player), b = this.carTree(r.key, r.parts); if (b) list.push([b, player.matrixWorld.elements, r.paint(), 1]); }
+    if (player?.visible) { const r = player.userData.rays ||= this.model(player), b = this.carTree(r.key, r.parts); this.keep(r.key); if (b) list.push([b, player.matrixWorld.elements, r.paint(), 1]); }
     const G = w.tGroup.position, seen = this._seen ||= []; let n = 0;
     for (const all of w.tMeshes) for (const v of all) for (const m of [v, v.mid]) for (let i = 0; i < m.used; i++) {
       const a = m.matrix.array, o = i * 16, x = a[o + 12] + G.x, z = a[o + 14] + G.z, s = (seen[n] ||= { m: new Float32Array(16) }); s.v = v; s.d = (x - eye.x) ** 2 + (z - eye.z) ** 2; for (let k = 0; k < 16; k++) s.m[k] = a[o + k]; s.m[12] = x; s.m[13] += G.y; s.m[14] = z; const c = m.paint.instanceColor.array; s.c = [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]]; n++;

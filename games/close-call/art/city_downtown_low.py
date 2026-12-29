@@ -305,8 +305,7 @@ def depot(lv, R):
         P = [(sx * 5.2 - 6, sz * 2.7 + z - 6.6) for sx in (-1, 1) for sz in (-1, 1)]; [rod((p[0], y, p[1]), (p[0], y + 3, p[1]), .1, WOODD, 6) for p in P]; loft(rect(12.4, 7.4, -6, z - 6.6), y + 2.9, rect(3, .4, -6, z - 6.6), y + 4.6, M('bark', 0xa98a58))
         for i in range(4):
             tx, tz = -16 + i * 5.6, f - 3.6; lathe_(tx, tz, [(.05, y), (.05, y + 1.05)], DARK, 5); lathe_(tx, tz, [(.45, y + 1.05), (.45, y + 1.1), (0, y + 1.1)], WOODD, 10); [cb(tx + math.cos(a) * .85, y + .7, tz + math.sin(a) * .85, .36, .06, .36, WOODD) or rod((tx + math.cos(a) * .85, y, tz + math.sin(a) * .85), (tx + math.cos(a) * .85, y + .7, tz + math.sin(a) * .85), .03, DARK, 4) for a in (0, 2.1, 4.2)]
-        for xx in (x0 + .3, (x0 + x1) / 2, x1 - .3): rod((xx, y, f - .9), (xx, y + 3.9, f - .9), .05, DARK, 5); rod((xx, y, z - 3), (xx, y + 3.9, z - 3), .05, DARK, 5); lights((xx, y + 3.9, f - .9), (xx, y + 3.9, z - 3), .7, lv)
-        for a, c in ((x0 + .3, (x0 + x1) / 2), ((x0 + x1) / 2, x1 - .3)): lights((a, y + 3.9, f - .9), (c, y + 3.9, f - .9), .8, lv, 12); lights((a, y + 3.9, f - .9), (c, y + 3.9, z - 3), .9, lv, 12)
+        for xx in (x0 + .3, (x0 + x1) / 2, x1 - .3): rod((xx, y, f - .9), (xx, y + 3.9, f - .9), .05, DARK, 5); rod((xx, y, z - 3), (xx, y + 3.9, z - 3), .05, DARK, 5)  # strings of bulbs hang between these: js/fairy.js, SETS
         for xx in (-18.5, 3): cb(xx, y, f - 1.6, 1.2, .7, 1.2, WPAINT); palm(xx, y + .6, f - 1.6, 2.6, lv, R, 1.7)
     tank(13, h, z - 4, lv, 1.35); rooftop(16, d, h, lv, R, 13, z + 2, 3, False)
 
@@ -329,7 +328,7 @@ def brewery(lv, R):
         rooftop(20, 14, 9.2, lv, R, -7, z - 2, 3, False); canopy_ = f + .3
         with at(-7, 0, f): canopy(-10, 10, 3.6, 3.2, lv, DARK, posts=True)
         for i in range(4): x = -15 + i * 5.2; cb(x, .72, f + 6, 2.6, .08, .85, M('wood', 0xb98a55)); [cb(x, .42, f + 6 + s * .8, 2.6, .06, .32, M('wood', 0xb98a55)) for s in (-1, 1)]; [bx(x + u - .05, x + u + .05, 0, .72, f + 5.3, f + 6.7, DARK, 'd') for u in (-1, 1)]
-        [rod((x, 0, f + 9), (x, 4, f + 9), .06, DARK, 5) for x in (-18, -7, 4)]; lights((-18, 4, f + 9), (-7, 4, f + 9), .6, lv, 14); lights((-7, 4, f + 9), (4, 4, f + 9), .6, lv, 14); lights((-18, 4, f + 9), (-17, 6, f), .5, lv); lights((4, 4, f + 9), (3, 6, f), .5, lv)
+        [rod((x, 0, f + 9), (x, 4, f + 9), .06, DARK, 5) for x in (-18, -7, 4)]
 
 
 # ---------------------------------------------------------------- whole blocks, 62 m square

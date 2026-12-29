@@ -12,6 +12,7 @@ export const light = {
   uAir: { value: new THREE.Vector4(0.00042, 0.012, 1, 1) }, // haze per metre, how fast it thins with height, brightness of the far haze, 1 = on
   uSide: v3(), // extra sky light from the side the sun is on
   uHour: { value: new THREE.Vector4(1, 0, 0, 0) }, // day, dusk, how far the street lights are on, seconds
+  uWet: { value: 0 }, // rain on everything that lies open to the sky, 0..1
   uFilm: { value: new THREE.Vector4(1, 1, 0, 0) }, // exposure, saturation, warmth, how deep the blacks go
   // shadows: four square maps in one picture
   // without shadows (Low) there must still be a depth picture to read: some browsers draw nothing when it is missing
@@ -103,6 +104,7 @@ C.fog_pars_fragment = `#ifdef USE_FOG
   /** Read this frame's traced light from the half-size pictures, taking only samples that lie on the same surface. */
   void readLight(vec3 n, float depth) {
     if (uLK.x < 0.5) return;
+    depth = max(depth, 0.05); // at the edge of a triangle MSAA reads it from just outside, where it can fall behind the eye
     vec2 size = vec2(textureSize(uLG, 0)), at = gl_FragCoord.xy * uLK.zw * size - 0.5, b = floor(at), f = at - b;
     float sum = 0.0, best = -1.0; ivec2 pick = ivec2(b);
     for (int i = 0; i < 4; i++) {
@@ -123,6 +125,7 @@ C.tonemapping_fragment = `
   #ifdef USE_FOG
     gl_FragColor.rgb = mix(gl_FragColor.rgb, airColour(vAir), hazeOver(vAir, cameraPosition.y, fogFar) * uAir.w);
   #endif
+  gl_FragColor = clamp(gl_FragColor, 0.0, 6e4); // one pixel that is not a number would grow into a black square in the glow (film.js: BROKEN is the net below)
   #if defined( TONE_MAPPING )
     gl_FragColor.rgb = toneMapping(gl_FragColor.rgb);
   #endif`;
@@ -164,6 +167,8 @@ swap('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return
   #endif
   #if defined( RE_IndirectSpecular )`);
 }
+// shine can overshoot by thousands on the rim of a small thing, where it is worked out just outside its triangle
+swap('opaque_fragment', 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'gl_FragColor = vec4( min( outgoingLight, vec3( 48.0 ) ), diffuseColor.a );');
 // traced reflections take the place of the sky picture on smooth surfaces
 swap('lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', `radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
 		#if defined( USE_FOG ) && defined( OPAQUE )

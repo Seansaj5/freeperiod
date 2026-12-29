@@ -1,4 +1,6 @@
 // Render settings are per device. Distances here affect meshes only, never traffic simulation.
+// sceneryScale: how far away and how densely things stand; models: how far their finer versions are used, where that is not the same.
+// maxScale: pixels of the canvas per CSS pixel, at most. picture: the same for the 3D picture, which film.js then enlarges to the canvas.
 export const GRAPHICS = {
   low: {
     hint: 'Simple materials and nearby detail for smoother driving.',
@@ -15,19 +17,19 @@ export const GRAPHICS = {
   high: {
     hint: 'Soft neon glow, dynamic streetlights and a sharper mirror.',
     reflections: true, bloom: true, shadows: { maps: [[32, 1], [170, 2]], size: 2048 }, lamps: 3,
-    maxScale: 1.5, filtering: 8, trafficDistance: 115, grain: 512, sceneryScale: 1,
+    maxScale: 2, picture: 1.35, filtering: 8, trafficDistance: 115, grain: 512, sceneryScale: 1,
     mirrorHeight: 120, mirrorInterval: 80,
   },
   extreme: {
     hint: 'Soft shadows in every corner, blades of grass, and more detail in the distance.',
     reflections: true, bloom: true, shadows: { maps: [[24, 1], [90, 2], [420, 4]], size: 2048 }, fineSky: true, corners: true, lawn: 34, sharpen: 0.35, lamps: 4,
-    maxScale: 1.75, filtering: 12, trafficDistance: 165, grain: 512, sceneryScale: 1.35,
+    maxScale: 2, picture: 1.4, filtering: 12, trafficDistance: 165, grain: 512, sceneryScale: 1.35, models: 1.15,
     mirrorHeight: 160, mirrorInterval: 60,
   },
   blackwell: {
     hint: 'Ray tracing: real reflections, light that bounces off every wall, and soft shadows. For strong graphics cards.',
     reflections: true, bloom: true, shadows: { maps: [[18, 1], [62, 1], [210, 3], [760, 8]], size: 3072 }, fineSky: true, rays: { share: 0.5, most: 8.5e5, reach: 700 }, lawn: 52, sharpen: 0.35, lamps: 5,
-    maxScale: 2, filtering: 16, trafficDistance: 225, grain: 1024, sceneryScale: 1.75,
+    maxScale: 2, picture: 1.4, filtering: 16, trafficDistance: 225, grain: 1024, sceneryScale: 1.75, models: 1.3,
     mirrorHeight: 240, mirrorInterval: 33,
   },
 };

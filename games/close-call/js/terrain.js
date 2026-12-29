@@ -13,7 +13,7 @@ const TINT = {
   dry: [[0.215, 0.205, 0.085], [0.130, 0.165, 0.060]], keys: [[0.115, 0.175, 0.060], [0.68, 0.59, 0.44]], beach: [[0.235, 0.23, 0.225], [0.085, 0.155, 0.045]],
 };
 const SHORE = { city: 6, green: 9, dry: 8, keys: 42, beach: 80 }; // metres of sand inland from the water
-const KIT_TINT = { downtown: 'city', arts: 'city', wynwood: 'city', express: 'city', brickell: 'city', havana: 'city', port: 'city', interchange: 'green', ocean: 'beach', belle: 'beach', marina: 'green',
+const KIT_TINT = { downtown: 'city', arts: 'city', wynwood: 'city', express: 'city', brickell: 'city', havana: 'green', port: 'city', interchange: 'green', ocean: 'beach', belle: 'beach', marina: 'green',
   resort: 'green', islands: 'green', causeway: 'keys', airport: 'green', suburb: 'green', glades: 'dry', farms: 'green', keys: 'keys', keywest: 'keys', overseas: 'keys' };
 
 export class Terrain {
@@ -22,13 +22,15 @@ export class Terrain {
     this.group = new THREE.Group();
     world.scene.add(this.group);
     this.tiles = new Map();
+    const none = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return { value: t }; };
+    world.ground = { uCity: none(), uShine: none(), uCityAt: { value: new THREE.Vector4(0, 0, 1, 1) }, uCityK: { value: 0 }, uNear: { value: new THREE.Vector4(0, 0, 1e6, 0) } }; // filled in by horizon/far.js
     this.mat = groundMaterial(world);
     this.buildSea();
   }
 
   /** Keep the tiles around the camera. all: finish now instead of one tile a frame. */
   update(x, z, h, all = false) {
-    const far = this.w.scene.fog.far + 40, sx = Math.sin(h), sz = Math.cos(h), R = Math.ceil(far / TILE), i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE), want = this._want ||= [];
+    const far = this.w.reach + 40, sx = Math.sin(h), sz = Math.cos(h), R = Math.ceil(far / TILE), i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE), want = this._want ||= [];
     want.length = 0;
     for (let i = i0 - R; i <= i0 + R; i++) for (let j = j0 - R; j <= j0 + R; j++) {
       const dx = (i + 0.5) * TILE - x, dz = (j + 0.5) * TILE - z, d = Math.hypot(dx, dz) - TILE * 0.71;
@@ -106,7 +108,7 @@ export class Terrain {
 
   buildSea() {
     this.seaMat = seaMaterial(this.w);
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), this.seaMat);
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(15000, 15000).rotateX(-Math.PI / 2), this.seaMat);
     this.sea.userData.water = true;
     this.group.add(this.sea);
   }

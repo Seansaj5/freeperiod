@@ -1,4 +1,4 @@
-// Reads the packed cars of art/r8.py: the other half of pack() there, number for number. No three.js in here: besides being
+// Reads the packed cars of art/r8.py and art/car.py: the other half of pack() there, number for number. No three.js in here: besides being
 // imported, this file is started as a worker (see studio.js), so that unpacking millions of triangles never holds up the game.
 
 /** The list at the front of the file. Every piece: level, group, slot, how much of everything, and where it starts (at). */
@@ -91,8 +91,8 @@ export function unpack(bytes, m) {
 
 /** What the game asks for, from what the file holds: [group, side of the car]. Behind null comes the cabin's shell, left out when you sit inside. */
 const JOIN = { car: [['half', 1], ['half', -1], ['mid', 1], null, ['halfshell', 1], ['halfshell', -1], ['midshell', 1]] };
-const GROUPS = ['car', ...['f', 'r'].flatMap((e) => ['turn', 'turnnear', 'turnfar', 'still', 'near', 'far'].map((g) => e + g)), 'cabin', 'wheel', 'down', 'up'];
-const CABIN = { cabin: 1, wheel: 1, down: 1, up: 1 }, AS = { soft: 'trim', leather: 'trim', glow: 'head' }; // outside, fewer materials do
+const GROUPS = ['car', ...['f', 'r'].flatMap((e) => ['turn', 'turnnear', 'turnfar', 'still', 'near', 'far'].map((g) => e + g)), 'cabin', 'wheel', 'down', 'up', 'lever'];
+const CABIN = { cabin: 1, wheel: 1, down: 1, up: 1, lever: 1 }, AS = { soft: 'trim', leather: 'trim', glow: 'head' }; // outside, fewer materials do
 const slotOf = (m) => (CABIN[m.group] ? m.slot : AS[m.slot] ?? m.slot);
 const TILES = { carbon: 87, soft: 8, leather: 8 }; // texture tiles per metre, as in cabin-kit.js
 const uvOf = (g, step, s, uv, o) => { for (let i = 0; i < g.n; i++) { const a = g.axis[i], x = g.pos[i * 3], y = g.pos[i * 3 + 1], z = g.pos[i * 3 + 2]; uv[(o + i) * 2] = (a === 0 ? z : x) * step * s; uv[(o + i) * 2 + 1] = (a === 1 ? z : y) * step * s; } };

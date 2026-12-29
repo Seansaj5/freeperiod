@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import { light } from './shade.js';
 
-/** With rays to mirror the street, everything flat you can walk or drive on is a little damp after dark. By kind, 0 to 1. */
-export const DAMP = (kind) => `(${kind} == ${S.ASPHALT} ? 0.86 : ${kind} == ${S.CONCRETE} || ${kind} == ${S.STONE} || ${kind} == ${S.TILES} ? 0.60 : 0.0)`;
+/** How glossy rain leaves what you can walk or drive on, by kind, 0 to 1. Dry ground does not shine at all: not even stone, which people walk dull. The ray tracer reads the same. */
+export const DAMP = (kind) => `(${kind} == ${S.ASPHALT} || ${kind} == ${S.STONE} ? 0.60 : ${kind} == ${S.CONCRETE} || ${kind} == ${S.TILES} || ${kind} == ${S.BRICK} || ${kind} == ${S.DECK} ? 0.52 : 0.0)`;
 export const S = { PLASTER: 0, PAINT: 1, CONCRETE: 2, STONE: 3, BRICK: 4, WOOD: 5, METAL: 6, CHROME: 7, ROOM: 8, GLASS: 9, FABRIC: 10, LEAF: 11, BARK: 12, TILES: 13, NEON: 14, LAMP: 15, SIGN: 16, SKIN: 17, RUBBER: 18, GRASS: 19, SAND: 20, ASPHALT: 21, POOL: 22, DECK: 23 };
 //            rough metal layer  tiles/m  bump  light through
 const TABLE = [
@@ -37,7 +37,7 @@ const GRAIN = `precision highp float; in vec2 vUv; out vec4 o; uniform float uL;
     if (l == 4) { float r = abs(vn(p, vec2(14.0, 5.0)) - 0.5) * 2.0, r2 = abs(vn(p + 0.4, vec2(30.0, 11.0)) - 0.5) * 2.0; return vec3(r * 0.9 + r2 * 0.4 + f * 0.1, 0.55 + 0.50 * r + 0.25 * r2, 0.0); }
     if (l == 5) { vec2 q = p * 32.0; float a = sin(q.x * 6.2832) * 0.5 + 0.5, c = sin(q.y * 6.2832) * 0.5 + 0.5, k = step(0.5, fract((floor(q.x * 2.0) + floor(q.y * 2.0)) * 0.5)); return vec3(mix(a, c, k) * 0.35 + b * 0.5, 0.92 + 0.10 * mix(a, c, k) + 0.08 * (b - 0.5), 0.0); }
     if (l == 6) { float v = abs(fract(p.x * 6.0) - 0.5) * 2.0; return vec3(smoothstep(0.0, 0.25, v) * 0.3 + fbm(p, 8.0) * 0.4, 0.78 + 0.34 * b + 0.10 * smoothstep(0.0, 0.2, v), 0.0); }
-    if (l == 7) { float y = p.y * 4.0, row = floor(y), x = fract(p.x * 4.0 + 0.5 * mod(row, 1.0)), d = x < 0.62 ? sqrt(max(0.0, 1.0 - pow((x - 0.31) / 0.31, 2.0))) : -0.45 * sqrt(max(0.0, 1.0 - pow((x - 0.81) / 0.19, 2.0))); float lap = fract(y); float id = h1(vec2(floor(p.x * 4.0), row)); return vec3(d * 1.7 + (1.0 - lap) * 0.8, (0.72 + 0.42 * id) * (0.55 + 0.45 * smoothstep(-0.4, 0.5, d)) * (0.70 + 0.30 * smoothstep(0.0, 0.16, lap)), 0.0); }
+    if (l == 7) { float y = p.y * 4.0, row = floor(y), x = fract(p.x * 4.0 + 0.5 * mod(row, 1.0)), d = x < 0.62 ? sqrt(max(0.0, 1.0 - pow(abs(x - 0.31) / 0.31, 2.0))) : -0.45 * sqrt(max(0.0, 1.0 - pow(abs(x - 0.81) / 0.19, 2.0))); float lap = fract(y); float id = h1(vec2(floor(p.x * 4.0), row)); return vec3(d * 1.7 + (1.0 - lap) * 0.8, (0.72 + 0.42 * id) * (0.55 + 0.45 * smoothstep(-0.4, 0.5, d)) * (0.70 + 0.30 * smoothstep(0.0, 0.16, lap)), 0.0); }
     if (l == 8) { float w = max(max(vn(p, vec2(110.0, 34.0)), vn(p + 0.37, vec2(38.0, 104.0))), max(vn(vec2(p.x + p.y, p.y - p.x), vec2(76.0, 24.0)), vn(vec2(p.x - p.y, p.x + p.y) + 0.21, vec2(70.0, 26.0)))); w = smoothstep(0.42, 1.0, w) * (0.75 + 0.5 * vn(p, 11.0)); return vec3(w * 0.9 + b * 0.4, 0.44 + 0.66 * w * w + 0.34 * (b - 0.4), 0.0); }
     if (l == 9) { float r = sin((p.y * 9.0 + 0.8 * sin(p.x * 6.2832) + 1.6 * vn(p, 5.0)) * 6.2832) * 0.5 + 0.5; return vec3(r * 0.55 + f * 0.16 + fbm(p, 10.0) * 0.4, 0.86 + 0.10 * r + 0.10 * f + 0.10 * (b - 0.5), 0.0); }
     if (l == 10) { vec2 q = abs(fract(p * 2.0) - 0.5); float j = smoothstep(0.492, 0.497, max(q.x, q.y)), c = wo(p, 48.0), id = h1(floor(p * 48.0)); return vec3(-j * 0.5, (0.94 + 0.12 * step(c, 0.28) * (id - 0.5) * 2.0 + 0.06 * b) * (1.0 - 0.35 * j), j * 0.5 + (b - 0.5) * 0.25); }
@@ -99,7 +99,7 @@ export function surfaceMaterial(ctx, { side = THREE.FrontSide } = {}) {
         vAt *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
       #endif`).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWAY);
     if (!/attribute vec4 color/.test(sh.vertexShader)) sh.vertexShader = 'attribute vec4 color;\n' + sh.vertexShader;
-    sh.fragmentShader = `varying vec4 vPaint; varying vec4 vAux; varying vec3 vAt; varying vec3 vFace; varying vec2 vRun; uniform vec4 uHour;
+    sh.fragmentShader = `varying vec4 vPaint; varying vec4 vAux; varying vec3 vAt; varying vec3 vFace; varying vec2 vRun; uniform vec4 uHour; uniform float uWet;
       const vec3 SA[${TABLE.length}] = vec3[](${rows(0)}); const vec3 SB[${TABLE.length}] = vec3[](${rows(3)});
       ` + sh.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
       ${GRAIN_AT}
@@ -111,11 +111,12 @@ export function surfaceMaterial(ctx, { side = THREE.FrontSide } = {}) {
         float hush = vAux.x; // how open to the sky
         vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), flatN = normalize(cross(dpx, dpy));
         vec2 run = vRun; { vec2 w = fwidth(vRun); if (w.x + w.y < 1e-7) { vec3 a = abs(vFace); run = a.y > max(a.x, a.z) ? vAt.xz : a.x > a.z ? vAt.zy : vAt.xy; } }
-        vec4 gr = texture(uGrain, vec3(run * sb.x, sa.z)); vec2 lean = gr.rg * 2.0 - 1.0;
+        vec2 runX = dFdx(run), runY = dFdy(run); vec4 gr = texture(uGrain, vec3(run * sb.x, sa.z)); vec2 lean = gr.rg * 2.0 - 1.0;
         if (kind != ${S.ROOM} && kind != ${S.SIGN}) diffuseColor.rgb *= mix(1.0, gr.b * 2.0, kind == ${S.NEON} || kind == ${S.LAMP} ? 0.0 : 1.0);
+        if (kind == ${S.ASPHALT}) diffuseColor.rgb *= 0.30 + 0.72 * textureGrad(uGrain, vec3(run.yx * 0.041, 1.0), runX.yx * 0.041, runY.yx * 0.041).b * 2.0; // worn and stained in broad patches, as the roads are
         vec3 aU = alongOf(run.x, dpx, dpy, flatN), aV = alongOf(run.y, dpx, dpy, flatN);`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(sa.x + (gr.a - 0.5) * 0.6, 0.03, 1.0);
-        if (uLK.y > 0.5 && vFace.y > 0.9) { float damp = uHour.z * ${DAMP('kind')} * smoothstep(0.25, 0.8, hush); roughnessFactor = min(roughnessFactor, mix(0.94, 0.10, damp)); diffuseColor.rgb *= 1.0 - 0.40 * damp; }`)
+        if (vFace.y > 0.9) { if (kind == ${S.STONE}) roughnessFactor = max(roughnessFactor, 0.80); float damp = uWet * ${DAMP('kind')} * smoothstep(0.25, 0.8, hush); roughnessFactor = min(roughnessFactor, mix(0.94, 0.10, damp)); diffuseColor.rgb *= 1.0 - 0.75 * damp; }`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sa.y;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (sb.y > 0.0) normal = normalize(normal + (normalize(aU + 1e-9) * lean.x + normalize(aV + 1e-9) * lean.y) * sb.y * (gl_FrontFacing ? 1.0 : -1.0));
@@ -132,6 +133,7 @@ export function surfaceMaterial(ctx, { side = THREE.FrontSide } = {}) {
         else if (kind == ${S.GLASS}) { isGlass = 1.0; diffuseColor.rgb *= 0.35; }
         else if (kind == ${S.ROOM}) { isGlass = 1.0; ${hi ? 'glowOwn = room(vRun, aU, aV, flatN, vAux.w, eve, hush); diffuseColor.rgb = vec3(0.004);' : 'float on = step(0.45, hs(floor(vRun) + vAux.w * 91.0)); glowOwn = mix(vec3(0.05, 0.07, 0.09), vec3(1.0, 0.66, 0.34) * 0.8 * on, eve); diffuseColor.rgb = vec3(0.02);'} }
         else if (kind <= ${S.METAL} && eve > 0.0) glowOwn = diffuseColor.rgb * vec3(1.0, 0.76, 0.74) * 0.085 * eve * (1.0 - smoothstep(4.0, 30.0, cameraPosition.y + vAir.y)) * (1.0 - 0.75 * max(vFace.y, 0.0)); // what the street throws back up at the walls
+        ${hi ? '' : `if (kind == ${S.LEAF} || kind == ${S.GRASS}) glowOwn = diffuseColor.rgb * vec3(0.60, 0.70, 0.88) * (0.17 * eve + 0.10 * uHour.y); // without soft light from the sky, green would go black after sunset`}
         totalEmissiveRadiance += glowOwn;`)
       .replace('#include <lights_fragment_begin>', `${hi ? 'if (isGlass > 0.0) material.specularColor = mix(material.specularColor, vec3(0.10, 0.11, 0.115), isGlass);' : ''}
         #include <lights_fragment_begin>
@@ -146,7 +148,7 @@ export function surfaceMaterial(ctx, { side = THREE.FrontSide } = {}) {
         reflectedLight.directDiffuse *= mix(0.55, 1.0, smoothstep(0.0, 0.45, hush));
         ${hi ? 'reflectedLight.indirectSpecular *= mix(open * open, 1.0, 0.15);' : ''}`)
       .replace('#include <envmap_fragment>', hi ? '#include <envmap_fragment>' : `
-        if (isGlass > 0.0) { vec3 v = normalize(vViewPosition), ray = inverseTransformDirection(reflect(-v, normal), viewMatrix); float rim = pow(1.0 - abs(dot(normal, v)), 4.0);
+        if (isGlass > 0.0) { vec3 v = normalize(vViewPosition), ray = inverseTransformDirection(reflect(-v, normal), viewMatrix); float rim = pow(max(1.0 - abs(dot(normal, v)), 0.0), 4.0);
           outgoingLight = mix(outgoingLight, skyAt(ray, 2.0) * (ray.y > 0.0 ? 1.0 : 0.4), (0.16 + 0.7 * rim) * isGlass); }`);
     if (hi) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n iblIrradiance = vec3(0.0);'); // the sky light above already is the soft light
   };

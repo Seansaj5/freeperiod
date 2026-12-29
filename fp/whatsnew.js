@@ -7,6 +7,15 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
+  { id: 'cc-streets-alive', date: '2026-12-29', game: 'close-call', title: 'Close Call: the streets come alive',
+    text: 'People jog, skate and dance along the streets, fairy lights are back, and top graphics run far smoother.',
+    href: 'play.html?g=close-call' },
+  { id: 'cc-horizon', date: '2026-12-29', game: 'close-call', title: 'Close Call: a city to the horizon',
+    text: 'Miami fills in: 13,000 new buildings between the roads, and you can now see the whole city for miles, day and night.',
+    href: 'play.html?g=close-call' },
+  { id: 'cc-all-cars', date: '2026-12-29', game: 'close-call', title: 'Close Call: ten cars, rebuilt',
+    text: 'Every other car is remade inside and out, each with its own cabin. Lift off the gas to hear the new pops and flames.',
+    href: 'play.html?g=close-call' },
   { id: 'cc-r8', date: '2026-12-28', game: 'close-call', title: 'Close Call: the R8, rebuilt',
     text: 'New from nose to tail: a V10 under glass, honeycomb with real depth, and a stitched leather cabin with live dials.',
     href: 'play.html?g=close-call' },

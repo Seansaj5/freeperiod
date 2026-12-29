@@ -8,7 +8,7 @@ import { S, pick } from './west-site.js';
 
 const RUNWAY = 3740; // station where the runway meets the road
 const GATES = [2560, 3360]; // the terminal, along the left side
-const AIR = signsOf('air'), RAMP = 0x858684, TAR = 0x4c4d50, WHITE = 0xf0f0ec, YELLOW = 0xe6b02c;
+const AIR = signsOf('air'), RAMP = 0x858684, TAR = 0x6b6863, WHITE = 0xf0f0ec, YELLOW = 0xe6b02c;
 const FLEET = [['jet_a', 0xc4246a], ['jet_b', 0xd8642a], ['jet_a', 0x2f7f8a], ['jet_b', 0x2f4a92]], HEAVY = [['jumbo', 0x1f7f86], ['jumbo', 0x2f4a92]], TRIMS = [0xc8443a, 0x2f6fa8, 0x3f8f96, 0xe0963a, 0x4a7a4a, 0x6a4a8a], BOXES = [0xa8443a, 0x2f5a7a, 0x3f7a6a, 0xc88a3a, 0x8a8f94, 0xd8d4c8, 0x5a4a6a];
 
 export class Airport {
@@ -97,7 +97,7 @@ export class Airport {
 
   /** The way from the runway to the gates: asphalt with a yellow line, blue lamps, signs, and somebody waiting on it. */
   taxiway(t, c, r, line) {
-    const a = c.s0, b = c.s1; t.strip(a, b, -1, 11, 33, 0.0, 0x74757a, S.ASPHALT, { step: 20 }); t.strip(a, b, -1, 13.5, 30.5, 0.025, 0x4a4b50, S.ASPHALT, { step: 20 }); line(21.8, 22.2, YELLOW); for (const o of [13.9, 14.4, 29.6, 30.1]) t.strip(a, b, -1, o, o + 0.16, 0.05, YELLOW, S.PAINT, { step: 20 });
+    const a = c.s0, b = c.s1; t.strip(a, b, -1, 11, 33, 0.0, 0x7c7973, S.ASPHALT, { step: 20 }); t.strip(a, b, -1, 13.5, 30.5, 0.025, 0x605e5a, S.ASPHALT, { step: 20 }); line(21.8, 22.2, YELLOW); for (const o of [13.9, 14.4, 29.6, 30.1]) t.strip(a, b, -1, o, o + 0.16, 0.05, YELLOW, S.PAINT, { step: 20 });
     for (let s = a + 5; s < b; s += 16) for (const o of [12.4, 31.6]) if (t.free(s, -1, o, 1)) { t.put('field_light', s, -1, o, { tint: 0x3a68ff }); t.dot(s, -1, o, 0.45, 0x2f5aff, 0.9); }
     for (const [x, o] of [[30, 10], [110, 34.5]]) if (t.free(a + x, -1, o, 2)) t.put('field_sign', a + x, -1, o);
     const s = Math.max(GATES[1] + 90, a + 60 + r() * 40), [n, tint] = pick(FLEET, r()); // clear of the two that go round 
@@ -108,7 +108,7 @@ export class Airport {
   runway(t, c, r) {
     const s = RUNWAY; if (!(c.s0 <= s && s < c.s1)) return;
     const W = 46, L = 960, o = (x) => 16 + x, y = 0.09, paint = (x, d, w, l, col = WHITE, e = y) => t.pad(s + x, -1, d, w, l, e, col, S.PAINT);
-    t.pad(s, -1, o(L / 2), W + 14, L, 0.045, 0x68696b, S.ASPHALT); t.pad(s, -1, o(L / 2), W, L, 0.065, 0x3c3d41, S.ASPHALT); for (const k of [-1, 1]) paint(k * (W / 2 - 1.2), o(L / 2), 0.8, L - 20); t.pad(s, -1, o(330), 7, 150, 0.075, 0x2a2b2e, S.RUBBER); // where the tyres touch down
+    t.pad(s, -1, o(L / 2), W + 14, L, 0.045, 0x73716c, S.ASPHALT); t.pad(s, -1, o(L / 2), W, L, 0.065, 0x5a5854, S.ASPHALT); for (const k of [-1, 1]) paint(k * (W / 2 - 1.2), o(L / 2), 0.8, L - 20); t.pad(s, -1, o(330), 7, 150, 0.075, 0x2a2b2e, S.RUBBER); // where the tyres touch down
     for (let i = 0; i < 12; i++) paint((i - 5.5) * 3.4, o(26), 1.7, 30); for (let x = 84; x < L; x += 50) paint(0, o(x), 0.9, 28); for (const x of [130, 200, 270]) for (const k of [-1, 1]) for (let i = 0; i < (x < 150 ? 3 : 2); i++) paint(k * (7 + i * 2.4), o(x), 1.6, 22);
     for (let i = 0; i < 7; i++) paint(0, o(-1 - i * 1.6), W, 0.7, i % 2 ? YELLOW : 0x3a3c42, y - 0.02); // the hatched overrun
     for (const [x, z, w, l] of [[-4.6, 5, 5, 1.2], [-2.7, 2.6, 1.2, 5], [-4.6, 0, 5, 1.2], [-6.5, -2.6, 1.2, 5], [-4.6, -5, 5, 1.2], [4.2, 5, 5, 1.2], [6, 0, 1.2, 10]]) paint(-x, o(56 - z), w, l); // "27" for whoever is landing
@@ -122,7 +122,7 @@ export class Airport {
   /** Hotels, car hire, freight and long-stay parking; also the strip before the terminal. */
   landing(t, c, r, side) {
     const a = c.s0, b = c.s1, near = (s) => Math.abs(s - RUNWAY) < 34, who = (s, o) => t.put(pick(PEOPLE, r()), s, side, o, { turn: r() * 6, tint: pick(SHIRTS, r()), k: 0.96 + r() * 0.08 });
-    t.strip(a, b, side, 0.36, 2.2, 0.13, 0xcfc4b2, S.CONCRETE); t.kerb(a, b, side, 0.36, 0, 0.13, 0xbdb4a4);
+    t.strip(a, b, side, 0.36, 2.2, 0.13, 0xcfc4b2, S.CONCRETE); t.kerb(a, b, side, 0.36, 0, 0.13, 0xbdb4a4); this.w.x.crowd?.walk(c, side, 0.45, 2.15, 0.13, { kind: 'calm', kerb: -1, busy: 3, road: true });
     for (let k = Math.ceil(a / 13); k * 13 < b; k++) { const s = k * 13; if (!t.free(s, side, 3, 1) || near(s)) continue; t.put(k % 2 ? 'royal' : 'coconut', s, side, 3.5, { k: 0.8 + r() * 0.25, turn: r() * 6 }); for (let q = 1.5; q < 12; q += 2) if (t.free(s + q, side, 4.6, 1)) t.put('hedge', s + q, side, 4.7, { k: [1, 0.75, 0.8] }); for (const q of [3, 7, 11]) t.put(r() < 0.5 ? 'croton' : 'bush_flower', s + q, side, 3.2 + r() * 0.4, { k: 0.6 + r() * 0.3, turn: r() * 6, tint: pick([0xe85a9a, 0xf0a83a, 0xf4f0e6], r()) }); }
     if (t.free(a + 70, side, 1.3, 1)) { t.put('bus_stop', a + 70, side, 1.6); who(a + 69, 2.3); who(a + 71.4, 2.5); } t.put('bin', a + 74, side, 1.6);
     const one = side > 0 ? { 2640: ['hotel_tall', 34, 24], 4010: ['motel', 26, 26], 4900: ['motel', 26, 26] } : { 2450: ['entry_sign', 7, 13] };

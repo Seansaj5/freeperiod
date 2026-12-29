@@ -74,7 +74,7 @@ export function block(parts, base, limit = 60000) {
         if (surface) {
           const a = i0 * 4, w = aux[a + 1] / 255; what = col[a + 3]; ao = (aux[a] + aux[i1 * 4] + aux[i2 * 4]) / 3; let s = aux[a + 3] / 255 + seat; seed = Math.floor((s - Math.floor(s)) * 255);
           const tint = (v, x) => (w ? byte((v / 255) ** 2.2 * (1 + (x - 1) * w)) : v); R = tint(col[a], r); G = tint(col[a + 1], g); Q = tint(col[a + 2], b);
-        } else if (col) { const a = i0 * size, d = i1 * size, e = i2 * size, z = p.scale || 1; R = byte(((col[a] + col[d] + col[e]) / 3) * r * z); G = byte(((col[a + 1] + col[d + 1] + col[e + 1]) / 3) * g * z); Q = byte(((col[a + 2] + col[d + 2] + col[e + 2]) / 3) * b * z); }
+        } else if (col) { const a = i0 * size, d = i1 * size, e = i2 * size, z = (p.scale || 1) / (col.BYTES_PER_ELEMENT === 1 ? 255 : 1); /* the road keeps its colours as bytes */ R = byte(((col[a] + col[d] + col[e]) / 3) * r * z); G = byte(((col[a + 1] + col[d + 1] + col[e + 1]) / 3) * g * z); Q = byte(((col[a + 2] + col[d + 2] + col[e + 2]) / 3) * b * z); }
         else { R = byte(r); G = byte(g); Q = byte(b); }
         T[o + 3] = (R | (G << 8) | (Q << 16) | (what << 24)) >>> 0;
         if (uv) { const u0 = uv[i0 * 2], v0 = uv[i0 * 2 + 1]; f[o + 7] = u0; f[o + 11] = v0; T[o + 12] = (half(uv[i1 * 2] - u0) | (half(uv[i1 * 2 + 1] - v0) << 16)) >>> 0; T[o + 14] = (half(uv[i2 * 2] - u0) | (half(uv[i2 * 2 + 1] - v0) << 16)) >>> 0; }

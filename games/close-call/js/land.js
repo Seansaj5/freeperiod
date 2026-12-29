@@ -3,8 +3,8 @@
 import { GROUND, mapPlan } from './city.js';
 import { hash, lerp, smooth } from './util.js';
 
-// Coast of the mainland, east and north in metres. The far west and north edges are out of sight.
-const MAINLAND = [[950, -1330], [985, -900], [990, -450], [935, 250], [965, 900], [1000, 1450], [980, 2300], [760, 3300], [-6600, 3300], [-6600, -1900], [-5400, -2150], [-4500, -2050],
+// Coast of the mainland, east and north in metres. It runs on past the end of the map in the north and the west, as the city does.
+const MAINLAND = [[950, -1330], [985, -900], [990, -450], [935, 250], [965, 900], [1000, 1450], [980, 2300], [760, 3300], [900, 4300], [800, 5400], [900, 7600], [-15000, 7600], [-15000, -2200], [-6600, -1900], [-5400, -2150], [-4500, -2050],
   [-3600, -1720], [-2900, -1850], [-2300, -1560], [-1500, -1500], [-1150, -1640], [-560, -1680], [100, -1620], [560, -1640], [820, -1560]];
 // Land that follows a road, from one point on it to another: half width in metres on each side.
 const ISLES = [
@@ -21,13 +21,15 @@ const ISLES = [
   { road: 'cardsound', from: [-3060, -1370], to: [-2250, -2800], w: 150 },
   { road: 'krome', from: [-2250, -4900], to: [-4180, -1500], w: 170 },
 ];
+// The barrier island goes on north of Miami Beach.
+const SANDS = [[3400, 1860], [3420, 2600], [3380, 3600], [3440, 5000], [3400, 7600], [3700, 7600], [3690, 5000], [3720, 3600], [3690, 2400], [3670, 1860]];
 // Loose islands: east, north, radius.
 const BLOBS = [[2330, -2230, 190], [2560, -2080, 130], [1080, -2240, 90], [-150, -2300, 150], [-60, -2150, 100], [2060, 760, 80], [1700, -560, 120], [1900, -640, 110], [3080, -2250, 90],
   [-1650, -4080, 120], [-1960, -4420, 170], [-450, -4400, 200], [250, -4750, 260], [560, -4600, 180], [900, -5350, 150], [-200, -5750, 140], [1500, -4200, 170], [2850, -4300, 130], [2760, -5300, 170], [650, -7000, 160], [-1500, -6500, 150]];
 /** The Everglades: ponds and sawgrass away from the road. */
-const MARSH = [[-4300, 1500], [-3700, 700], [-3700, -900], [-3300, -1650], [-1900, -2900], [-1900, -5200], [-5000, -5200], [-6600, -2000], [-6600, 1900], [-5000, 1900]];
+const MARSH = [[-4300, 1500], [-3700, 700], [-3700, -900], [-3300, -1650], [-1900, -2900], [-1900, -5200], [-5000, -5200], [-15000, -3000], [-15000, 1900], [-5000, 1900]];
 
-const X0 = -4500, Z0 = -7400, CELL = 25, NX = 446, NZ = 430; // x is -east
+const X0 = -4500, Z0 = -7400, CELL = 25, NX = 446, NZ = 564; // x is -east
 let field = null;
 
 function inside(poly, x, z) {
@@ -52,7 +54,7 @@ function survey() {
       return inside(poly, x, z) ? d : -d;
     });
   };
-  polygon(MAINLAND.map(([e, n]) => [-e, n]));
+  for (const shape of [MAINLAND, SANDS]) polygon(shape.map(([e, n]) => [-e, n]));
   { // Miami Beach: everything inside its loop, plus a strip outside: wide sand where the road runs south along the ocean, parks on the bay
     const r = roads.find((q) => q.id === 'beach'), poly = [];
     for (let i = 0; i < r.len; i += 48) { const h = Math.atan2(r.xs[i + 1] - r.xs[i], r.zs[i + 1] - r.zs[i]), out = lerp(52, 104, smooth(0.3, 0.8, -Math.cos(h))) + 9 * Math.sin(i * 0.009); poly.push([r.xs[i] + Math.cos(h) * out, r.zs[i] - Math.sin(h) * out]); }

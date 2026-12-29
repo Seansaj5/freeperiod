@@ -511,14 +511,6 @@ def classic(open_top):
         [bx(x - .008, x + .008, .6, .82, 2.64, 2.685, 'chrome', 0xd8dadb) for x in np.arange(-.4, .41, .1)]; cb(0, .55, -2.86, .34, .16, .02, 'paint', 0xf0e8d0); ball(0, 1.05, 2.2, .04, 'chrome', 0xe0e2e2, 6, 4, (.7, 1, 2.6))
 
 
-@model('bulbs')
-def bulbs():
-    """Six metres of coloured bulbs on a wire, sagging a little, hung end to end across the street: along x."""
-    n = 11 if lv() == 2 else 6; C = [0xff4a5a, 0xffd23a, 0x3fe0f0, 0x6aff8a, 0xff8a2a, 0xff5ab8]
-    for i in range(n): x = -3 + 6 * (i + .5) / n; (rod((x, 0, 0), (x, -.07, 0), .02, 'rubber', DARK, 4), ball(x, -.14, 0, .06, 'neon', C[i % 6], 6, 4, (1, 1.35, 1))) if lv() else ball(x, -.12, 0, .09, 'neon', C[i % 6], 4, 3)
-    bx(-3, 3, -.012, .012, -.01, .01, 'rubber', DARK, 'lr')
-
-
 @model('blade_box')
 def blade_box():
     """The case of an upright neon sign standing out from a wall; its pictures hang on both sides."""

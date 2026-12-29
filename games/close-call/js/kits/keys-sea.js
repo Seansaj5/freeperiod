@@ -8,7 +8,7 @@ export function streakMaterial(ctx) {
   const sky = ctx.w.skyMat.uniforms;
   return ctx.mat(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -20,
-    uniforms: { uT: sky.uT, uNight: sky.uNight, uSun: sky.uSun, uFar: { value: ctx.w.scene.fog.far }, uK: { value: ctx.graphics.bloom ? 0.85 : 0.36 } }, // the simple renderer clips where many lamps overlap
+    uniforms: { uT: sky.uT, uNight: sky.uNight, uSun: sky.uSun, uFar: { value: ctx.w.reach }, uK: { value: ctx.graphics.bloom ? 0.85 : 0.36 } }, // the simple renderer clips where many lamps overlap
     vertexShader: `uniform float uT; varying vec2 vU; varying vec3 vC; varying float vD, vS; attribute vec3 iV;
       void main() { // the copy sits at the foot of its lamp; its height is the lamp's, its width the streak's
         vec3 foot = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; float high = length(instanceMatrix[1].xyz), wide = length(instanceMatrix[0].xyz);
@@ -38,7 +38,7 @@ export function beamMaterial(ctx) {
       void main() { float a = uT * .55 + iV.y * 3.14159, c = cos(a), s = sin(a); vL = clamp(abs(position.z) / 150., 0., 1.); vec3 p = vec3(c * position.x + s * position.z, position.y, c * position.z - s * position.x), n = vec3(c * normal.x + s * normal.z, normal.y, c * normal.z - s * normal.x);
         vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.); vE = abs(dot(normalize(n), normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `uniform float uNight, uSun; varying float vL, vE;
-      void main() { float on = clamp(1. - uSun + uNight, 0., 1.); if (on < .02) discard; gl_FragColor = vec4(vec3(1., .88, .62) * on * .3 * vE * vE * pow(1. - vL, 1.6) * smoothstep(0., .05, vL), 1.); }`,
+      void main() { float on = clamp(1. - uSun + uNight, 0., 1.); if (on < .02) discard; gl_FragColor = vec4(vec3(1., .88, .62) * on * .3 * vE * vE * pow(max(1. - vL, 0.), 1.6) * smoothstep(0., .05, vL), 1.); }`,
   }));
 }
 export const beam = () => new THREE.CylinderGeometry(0.5, 7, 150, 10, 1, true).translate(0, -75, 0).rotateX(-Math.PI / 2);

@@ -16,6 +16,7 @@ import { VARIANTS, paintTable, distantGeometry, midGeometry, trafficGeometry, fa
 import { hash, lerp, rng, smooth } from './util.js';
 import { mapById, solarAngle, sunlight } from './maps.js';
 import { Scenery } from './scenery.js';
+import { Horizon } from './horizon/index.js';
 import { CHUNK, SLOTS, Pool, mergeGeos, radialTexture } from './gfx.js';
 
 const { POLICE, KINDS } = TRAFFIC;
@@ -214,6 +215,7 @@ export class World {
     this.roadway ||= new Roadway(this);
     this.terrain ||= new Terrain(this);
     this.scenery = new Scenery(this);
+    this.horizon?.dispose(); this.horizon = typeof document === 'undefined' ? null : new Horizon(this);
   }
 
   // ---------- chunks ----------
@@ -230,7 +232,7 @@ export class World {
    * to be missed. all: build everything in view now (at the start, or after a jump).
    */
   updateChunks(x, z, h, all = false) {
-    const P = (this._plan ||= this.plan()), far = this.scene.fog.far, sx = Math.sin(h), sz = Math.cos(h), eye = this.eye;
+    const P = (this._plan ||= this.plan()), far = this.reach, sx = Math.sin(h), sz = Math.cos(h), eye = this.eye;
     if (Math.hypot(x - eye.x, z - eye.z) > 600) all = true;
     eye.x = x; eye.z = z; eye.h = h;
     let changed = false, best = null;
@@ -439,8 +441,8 @@ export class World {
     this.roadway?.setWet(k, this.envCache[this.mapId]);
   }
 
-  /** Thicker fog (fog weather, snow). mult < 1 pulls the fog in. */
-  setFog(mult) { const f = this.map.fog; this.scene.fog.near = f[0] * mult; this.scene.fog.far = f[1] * mult; this.haze = 1 / (mult * mult); }
+  /** Thicker fog (fog weather, snow). mult < 1 pulls the fog in. reach: how far the roads themselves are built; you see past that. */
+  setFog(mult) { const f = this.map.fog; this.fogMult = mult; this.reach = f[1] * mult; this.scene.fog.near = f[0] * mult; this.scene.fog.far = this.horizon?.sight(this.reach, mult) ?? this.reach; this.haze = 1 / (mult * mult); }
 
   // ---------- traffic ----------
 
@@ -572,7 +574,7 @@ export class World {
     light.uHour.value.set(day, dusk, 1 - smooth(-0.02, 0.22, elevation), u.uT.value % 3600);
     light.uFilm.value.set(lerp(lerp(1.22, 1.06, dusk), 0.94, day), 1.05, dusk * 0.10, 0.012);
     this.scene.fog.color.setRGB(...['x', 'y', 'z'].map((k) => u.uMid.value[k] * 0.35 + u.uGlow.value[k] * 0.65));
-    this.lampStrength = lerp(1, 0.12, day);
+    this.lampStrength = light.uHour.value.z; // they come on at dusk and are off by day, like everything else that glows
     this.pools.m.material.opacity = this.lampStrength;
     this.halos.m.material.opacity = this.lampStrength;
   }
@@ -602,17 +604,23 @@ export class World {
     (this._lit ||= new THREE.Vector3()).copy(a);
     this.clouds.wind.value = 400 + now * 9;
     this.clouds.update(jump);
-    if (this.street && (jump || now - (this._env ?? -9) > 4 || now < this._env)) { this._env = now; this.street.update(u); }
+    if (this.street && (jump || now - (this._env ?? -9) > 4 || now < this._env)) { this._env = now; this.street.update(u, jump); }
+    else this.street?.step();
     sortScene(this.scene);
-    if (this.sunlight) this.sunlight.update(cam.position, cam.getWorldDirection(this._ahead ||= new THREE.Vector3()), this.lightDirection, this.dirLight.intensity > 0.02 ? 1 : 0);
+    cam.getWorldDirection(this._ahead ||= new THREE.Vector3()); for (const p of this.lampPools) p.update(cam.position, this._ahead); this.scenery.follow(cam, this._ahead); // costs nothing unless the camera has moved since follow()
+    if (this.sunlight) this.sunlight.update(cam.position, this._ahead, this.lightDirection, this.dirLight.intensity > 0.02 ? 1 : 0);
   }
+
+  /** For the picture itself: of every big stock only what stands ahead (on), or all of it again, for the mirror. See `parts` in gfx.js. */
+  ahead(on) { for (const list of [this.lampPools, this.scenery.pools]) for (const p of list) if (p.source) for (const m of [p.m, p.near, p.far]) if (m?.userData?.parts) m.count = m.userData.parts[on ? 2 : 3]; }
 
   /** Keep sky and far scenery centred on the camera. */
   follow(cam) {
     this.sky.position.copy(cam.position);
     const forward = cam.getWorldDirection(this._forward ??= new THREE.Vector3());
-    for (const pool of [this.poles,this.heads,this.halos,this.pools,this.posts]) pool.update(cam.position,forward);
+    for (const pool of this.lampPools ||= [this.poles,this.heads,this.halos,this.pools,this.posts]) pool.update(cam.position,forward);
     this.scenery.follow(cam,forward);
+    this.horizon?.follow(cam);
     this.scenery.tick(this.sceneTime ?? this.skyMat.uniforms.uT.value,cam);
     this.terrain.tick(this.skyMat.uniforms.uT.value,cam);
   }
@@ -636,6 +644,7 @@ function trapTexture() {
   return t;
 }
 
+const G = (1 + Math.sqrt(5)) / 2, AXES = [[-G, 1 / G, 0], [G, 1 / G, 0], [-1 / G, 0, G], [1 / G, 0, G], [0, G, -1 / G], [0, G, 1 / G], [-1, 1, -1], [1, 1, -1], [-1, 1, 1], [1, 1, 1]].map((v) => new THREE.Vector3(...v)); // the directions three.js blurs along
 /** What paint and glass mirror on settings that do not trace rays: the real sky, over a street of dark fronts and neon. */
 class StreetEnv {
   constructor(renderer, m) {
@@ -662,22 +671,31 @@ class StreetEnv {
       if (r() < 0.6) glow(new THREE.BoxGeometry(0.2, 0.5, 5), cols[(r() * 4) | 0], w.position.x - side * 0.7, h - 2, w.position.z);
     }
   }
-  /** Draw it again for this hour. The texture stays the same object, so materials never notice. */
-  update(u) {
+  /** Draw it again for this hour, at once or a little each frame: in one go it held everything up for 7 ms every few seconds.
+   *  The texture stays the same object, so materials never notice. */
+  update(u, now = true) {
     const night = u.uNight.value, day = Math.max(0, Math.min(1, u.uSunDir.value.y * 2.6)), dark = Math.max(night, 1 - day);
     this.ground.value.copy(u.uMid.value).multiplyScalar(0.30).addScalar(0.02);
     for (const [mat, c] of this.neon) mat.color.setRGB(...c).multiplyScalar(0.05 + 0.95 * dark);
     for (const [mat, k] of this.walls) mat.color.setRGB(u.uMid.value.x + 0.10, u.uMid.value.y + 0.06, u.uMid.value.z).multiplyScalar(k * (0.35 + 0.6 * day));
-    const tone = this.r.toneMapping; this.r.toneMapping = THREE.NoToneMapping;
-    const next = this.pm.fromScene(this.scene, 0.012);
-    if (!this.rt) this.rt = next;
+    if (!this.rt) { // three.js makes the first one, and with it everything the steps below need
+      const tone = this.r.toneMapping; this.r.toneMapping = THREE.NoToneMapping; this.rt = this.pm.fromScene(this.scene, 0.012); this.work = this.pm._allocateTargets(); this.work.depthBuffer = true; this.r.toneMapping = tone; this.at = -1;
+    } else { this.at = 0; if (now) while (this.at >= 0) this.step(); }
+    return this.rt.texture;
+  }
+  /** One piece of what PMREMGenerator.fromScene does: a side of the cube, one blur, or the copy to the texture in use. */
+  step() {
+    if (!(this.at >= 0)) return;
+    const { r, pm, work, at } = this, { _lodPlanes: L, _sigmas: g, _cubeSize: n } = pm, was = r.getRenderTarget(), tone = r.toneMapping, auto = r.autoClear, blur = at - 6; r.toneMapping = THREE.NoToneMapping; r.autoClear = false; this.at++;
+    if (at < 6) { // up and look for each side as three.js lays them out
+      const c = this.eye ||= new THREE.PerspectiveCamera(90, 1, 0.1, 100), k = at % 3, back = at > 2 ? -1 : 1; c.up.set(0, k === 1 ? 0 : 1, k === 1 ? -back : 0); c.lookAt(k === 0 ? back : 0, k === 1 ? back : 0, k === 2 ? back : 0);
+      work.viewport.set(k * n, at > 2 ? n : 0, n, n); work.scissor.copy(work.viewport); work.scissorTest = true; r.setRenderTarget(work); r.clear(true, true, false); r.render(this.scene, c); work.scissorTest = false;
+    } else if (blur === 0) pm._blur(work, 0, 0, 0.012);
+    else if (blur < L.length) pm._blur(work, blur - 1, blur, Math.sqrt(g[blur] * g[blur] - g[blur - 1] * g[blur - 1]), AXES[(L.length - blur - 1) % AXES.length]);
     else {
       this.copy ||= new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor = textureLod(t, v, 0.0); }' }));
-      this.copy.material.uniforms.t.value = next.texture;
-      const was = this.r.getRenderTarget(); this.rt.viewport.set(0, 0, this.rt.width, this.rt.height); this.rt.scissorTest = false;
-      this.r.setRenderTarget(this.rt); this.copy.render(this.r); this.r.setRenderTarget(was); next.dispose();
+      this.copy.material.uniforms.t.value = work.texture; this.rt.viewport.set(0, 0, this.rt.width, this.rt.height); this.rt.scissorTest = false; r.setRenderTarget(this.rt); this.copy.render(r); this.at = -1;
     }
-    this.r.toneMapping = tone;
-    return this.rt.texture;
+    r.setRenderTarget(was); r.toneMapping = tone; r.autoClear = auto;
   }
 }

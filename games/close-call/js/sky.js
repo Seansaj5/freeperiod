@@ -40,7 +40,7 @@ const PAINT = `precision highp float; precision highp sampler3D; in vec2 vUv; ou
     vec3 c = mix(uMid, uTop, 1.0 - exp(-y * 3.4));
     float low = exp(-y * mix(8.5, 5.5, uDusk)); // the bright band along the horizon, warm and wide on the side the sun sets
     c = mix(c, uGlow * mix(0.72, 1.18, side), low * 0.86);
-    c += uDusk * (vec3(1.0, 0.30, 0.055) * exp(-y * 13.0) * pow(side, 3.0) * 0.85 + vec3(0.62, 0.10, 0.30) * exp(-pow(y - 0.16, 2.0) * 42.0) * pow(side, 2.0) * 0.36);
+    c += uDusk * (vec3(1.0, 0.30, 0.055) * exp(-y * 13.0) * pow(side, 3.0) * 0.85 + vec3(0.62, 0.10, 0.30) * exp(-pow(abs(y - 0.16), 2.0) * 42.0) * pow(side, 2.0) * 0.36);
     c += uSunCol * uSun * (pow(s, 5.0) * 0.075 + pow(s, 48.0) * 0.17 + pow(s, 420.0) * 0.55);
     return c;
   }
@@ -94,19 +94,23 @@ export class Sky {
   }
   /** Run a few draws without leaving a trace in the renderer's settings. */
   keep(fn) { const r = this.r, t = r.getRenderTarget(), a = r.autoClear, m = r.toneMapping; r.autoClear = false; r.toneMapping = THREE.NoToneMapping; fn(); r.autoClear = a; r.toneMapping = m; r.setRenderTarget(t); }
-  freeze() { for (const k in this.now) { const from = this.live[k] || { uWind: this.wind, uCover: this.cover, uDusk: this.dusk }[k], to = this.now[k]; if (to.value.isVector3) to.value.copy(from.value); else to.value = from.value; } }
+  /** Take over the colours of the hour. Returns how much they changed since the last time. */
+  freeze() { let d = 0; for (const k in this.now) { const from = this.live[k] || { uWind: this.wind, uCover: this.cover, uDusk: this.dusk }[k], to = this.now[k]; if (to.value.isVector3) { if (k !== 'uSunDir') d = Math.max(d, Math.abs(to.value.x - from.value.x), Math.abs(to.value.y - from.value.y), Math.abs(to.value.z - from.value.z)); to.value.copy(from.value); } else { if (k !== 'uWind') d = Math.max(d, Math.abs(to.value - from.value)); to.value = from.value; } } return d; }
   strip(rt, y0, y1) { rt.scissorTest = true; rt.scissor.set(0, y0, this.w, y1 - y0); this.r.setRenderTarget(rt); this.r.render(this.paint.scene, CAM); }
   /** Call once a frame. The first call, and jump = true, paint the whole sky at once. */
   update(jump = false) {
-    const { sets, h, parts } = this;
+    const { sets, h } = this;
+    const show = !this.ready || jump || (this.turn = ((this.turn || 0) + 1) % 3) === 0; // the fade takes a second and a half: a third of its steps are plenty
     this.keep(() => {
       if (!this.ready || jump) { this.ready = true; this.freeze(); for (const s of sets.slice(0, 2)) this.strip(s, 0, h); this.row = 0; }
       else {
-        if (this.row === 0) { this.freeze(); this.paint.u.uTurn.value = (this.paint.u.uTurn.value + 0.5) % 1; }
-        this.strip(sets[2], Math.round((this.row / parts) * h), Math.round(((this.row + 1) / parts) * h));
-        if (++this.row === parts) { this.row = 0; sets.push(sets.shift()); }
+        // at noon and at night it can take its time
+        if (this.row === 0) { this.parts = (this.fine ? 96 : 48) * (this.freeze() < 0.012 ? 2 : 1); this.paint.u.uTurn.value = (this.paint.u.uTurn.value + 0.5) % 1; }
+        this.strip(sets[2], Math.round((this.row / this.parts) * h), Math.round(((this.row + 1) / this.parts) * h));
+        if (++this.row === this.parts) { this.row = 0; sets.push(sets.shift()); }
       }
-      const u = this.blend.u; u.uA.value = sets[0].texture; u.uB.value = sets[1].texture; u.uK.value = this.row / parts;
+      if (!show) return;
+      const u = this.blend.u; u.uA.value = sets[0].texture; u.uB.value = sets[1].texture; u.uK.value = this.row / this.parts;
       this.r.setRenderTarget(this.out); this.r.render(this.blend.scene, CAM);
     });
   }

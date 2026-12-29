@@ -90,7 +90,7 @@ body.launcher {
 @media (prefers-reduced-motion: no-preference) {
   :root[data-fx=on] .poster-shot { animation: poster-drift 4.8s ease-in-out infinite alternate -1.4s; }
   :root[data-fx=on] .spotlight[data-game=close-call] .poster-shot {
-    transform-origin: 72% 58%; animation-duration: 3.8s;
+    transform-origin: 74% 62%; animation-duration: 3.8s;
   }
   /* Match object-fit: cover on the two 1920 × 820 posters, including mobile crops. */
   @supports (width: 1cqh) {
@@ -103,17 +103,17 @@ body.launcher {
   }
   .poster-fx::before, .poster-fx::after { content: ''; position: absolute; }
   .race-lights::before, .race-lights::after {
-    width: 15%; height: 11%; left: 63%; top: 59%; rotate: 13deg; transform-origin: 25% 50%;
-    background: radial-gradient(ellipse at 25% 50%, #fff 3%, #a9ffffb8 11%, #00dfff42 39%, transparent 68%);
-    animation: exhaust-glow 1.25s ease-in-out infinite alternate;
+    width: 17%; height: 15%; left: 73.3%; top: 62.8%; rotate: 5deg; transform-origin: 14% 42%; mix-blend-mode: screen;
+    background: radial-gradient(ellipse at 34% 50%, #ffe9b0a8 4%, #ffa02e66 24%, #ff5a0a2e 46%, transparent 68%);
+    animation: exhaust-glow .46s ease-in-out infinite alternate;
   }
-  .race-lights::after { left: 77.5%; top: 58.5%; rotate: 8deg; animation-delay: -.32s; }
+  .race-lights::after { left: 88.2%; top: 62.4%; animation-duration: .39s; animation-delay: -.21s; }
   .road-streak {
-    position: absolute; left: 81%; top: 50%; width: 20%; height: .5%; rotate: 4deg;
-    background: linear-gradient(90deg, transparent, #76f4ff, transparent);
+    position: absolute; left: 47%; top: 62%; width: 12%; height: .5%; rotate: 33deg; transform-origin: 0 50%;
+    background: linear-gradient(90deg, transparent, #ff8ee6, transparent);
     animation: road-light 2.6s ease-in infinite -.2s;
   }
-  .road-streak + .road-streak { top: 42%; rotate: -4deg; filter: hue-rotate(100deg); animation-delay: -1.7s; }
+  .road-streak + .road-streak { left: 42.2%; top: 60%; rotate: 60deg; filter: hue-rotate(-120deg); animation-delay: -1.7s; }
   .castle-storm::before, .castle-storm::after {
     left: 51.6%; top: 60.4%; width: 23%; aspect-ratio: 1; translate: -50% -50%;
     background: radial-gradient(#fff 10%, #ffbaff70 23%, #fc36fa40 41%, transparent 70%);
@@ -162,6 +162,7 @@ body.launcher {
   [data-game=dust-run] .feature-copy { grid-template-columns: max-content 1fr; }
 }
 @media (max-width: 900px) {
+  .spotlight[data-game=close-call] .scene { --crop-x: 66%; }
   .spotlight[data-game=dust-run] .scene { --crop-x: 47%; }
 }
 @media (min-width: 621px) and (max-width: 900px) {
@@ -170,6 +171,7 @@ body.launcher {
   [data-game=dust-run] .poster-frame { mask-image: linear-gradient(transparent, #000 13%), linear-gradient(90deg, transparent, #000 68%); mask-composite: intersect; }
 }
 @media (max-width: 620px) {
+  .spotlight[data-game=close-call] .scene { --crop-x: 95%; }
   .spotlight[data-game=dust-run] .scene { --crop-x: 71%; }
   [data-game=dust-run] .game-title { width: min(52vw, 225px); }
   [data-game=dust-run] .game-facts { margin-top: 9px; }

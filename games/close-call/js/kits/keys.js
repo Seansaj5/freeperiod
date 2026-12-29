@@ -11,7 +11,7 @@ import { Stock, disc, keysMaterial, slab, stillWater, wake, wakeMaterial } from 
 import { beam, beamMaterial, streak, streakMaterial } from './keys-sea.js';
 
 const HOUSE = [0xf7dfa8, 0xf4c6bc, 0xbfe0d2, 0xf6f1e4, 0xc4d9ec, 0xf3cfa6, 0xdccdea, 0xcfe3b4, 0xf5b9a4], FLOWER = [0xe0408a, 0xf4ece4, 0xf08a4a, 0xf2c23a, 0xa85ac8, 0xd83a4a], SAILS = [0xf4f0e4, 0xe86a4a, 0xf0c23a, 0x3a9aa8, 0xf4f0e4, 0x3a5a9a], VILLA = [0xf4d8d0, 0xf4e8c8, 0xd4e6dc, 0xf6f4ee, 0xf2d8bc, 0xdcd8ec];
-const CARS = [0xc8483a, 0x4fa09a, 0xf0ece2, 0xe0b04a, 0x2f4668, 0x23262a, 0xa8b4b0], SHIRT = [0xf0ece0, 0xe06a7a, 0x3f8a84, 0xf0b040, 0x5a78b0], PALE = 0xd9d2c2, SHELL = 0xd8cdb4, TAR = 0x5a5a5e, WATER = 0x2a6f78;
+const CARS = [0xc8483a, 0x4fa09a, 0xf0ece2, 0xe0b04a, 0x2f4668, 0x23262a, 0xa8b4b0], SHIRT = [0xf0ece0, 0xe06a7a, 0x3f8a84, 0xf0b040, 0x5a78b0], PALE = 0xd9d2c2, SHELL = 0xd8cdb4, TAR = 0x716e68, WATER = 0x2a6f78;
 /**
  * name: [model, footprint radius, how far it is drawn, most copies in view, metres up to which the finest version is used, and the
  * middle one, options]. moves: it follows a course in the shader. size: a plain block of that size until the model is here.
@@ -23,7 +23,7 @@ const STOCK = {
   stilts0: ['keys/stilts0', 6.6, 900, 110, 52, 170, { size: [9, 6, 8] }], stilts1: ['keys/stilts1', 6.4, 900, 110, 52, 170, { size: [8, 8, 9] }], stilts2: ['keys/stilts2', 6.4, 900, 110, 52, 170, { size: [9, 6, 9] }], silver: ['keys/silver', 5, 420, 30, 40, 140], mobile: ['keys/mobile', 6.4, 500, 40, 42, 150, { size: [12, 3, 4] }], fuel: ['keys/fuel', 10.5, 800, 6, 64, 240], pie: ['keys/pie', 3.8, 420, 14, 44, 150], office: ['keys/office', 5.6, 700, 10, 46, 170],
   ad0: ['keys/ad0', 5.6, 700, 8, 60, 260], ad1: ['keys/ad1', 5.6, 700, 8, 60, 260], ad2: ['keys/ad2', 5.6, 700, 8, 60, 260], ad3: ['keys/ad3', 5.6, 700, 8, 60, 260], line: ['keys/line', 0.4, 900, 50, 44, 190], pole: ['street/pole', 0.4, 700, 12, 30, 140],
   lobster: ['keys/lobster', 7, 900, 1, 90, 300], conch: ['keys/conch', 6, 900, 1, 90, 300], buoyMark: ['keys/buoy_mark', 4, 600, 2, 70, 240], mileZero: ['keys/milezero', 1.4, 300, 2, 50, 160], light: ['keys/lighthouse', 4.4, 1900, 6, 110, 520], kiosk: ['keys/kiosk', 2, 420, 14, 44, 150], stage: ['keys/stage', 3.4, 300, 3, 60, 160],
-  fence: ['keys/fence', 1.6, 210, 220, 26, 80, { small: true }], festoon: ['keys/festoon', 0.4, 420, 50, 60, 170, { small: true }], traps: ['keys/traps', 1.9, 220, 24, 26, 90], kayaks: ['keys/kayaks', 2.2, 240, 14, 34, 110], deer: ['keys/deer', 1.3, 210, 12, 40, 110], rooster: ['keys/rooster', 0.8, 110, 24, 24, 70, { small: true }], coral: ['keys/coral', 1.5, 200, 120, 30, 90], cart: ['keys/cart', 1.5, 240, 30, 30, 100], anglers: ['keys/anglers', 1.6, 260, 60, 36, 130], gull: ['keys/gull', 0.8, 110, 30, 26, 70, { small: true }],
+  fence: ['keys/fence', 1.6, 210, 220, 26, 80, { small: true }], traps: ['keys/traps', 1.9, 220, 24, 26, 90], kayaks: ['keys/kayaks', 2.2, 240, 14, 34, 110], deer: ['keys/deer', 1.3, 210, 12, 40, 110], rooster: ['keys/rooster', 0.8, 110, 24, 24, 70, { small: true }], coral: ['keys/coral', 1.5, 200, 120, 30, 90], cart: ['keys/cart', 1.5, 240, 30, 30, 100], anglers: ['keys/anglers', 1.6, 260, 60, 36, 130], gull: ['keys/gull', 0.8, 110, 30, 26, 70, { small: true }],
   mile0: ['keys/mile0', 0.4, 170, 6, 40, 100, { small: true }], mile1: ['keys/mile1', 0.4, 170, 6, 40, 100, { small: true }], mile2: ['keys/mile2', 0.4, 170, 6, 40, 100, { small: true }], mile3: ['keys/mile3', 0.4, 170, 6, 40, 100, { small: true }],
   marina: ['keys/marina', 30, 700, 6, 60, 260], dock: ['keys/dock', 1.5, 700, 60, 50, 200], refuge: ['keys/refuge', 8, 1300, 14, 60, 260],
   arches: ['keys/arches', 20, 1500, 60, 90, 420], truss: ['keys/truss', 20, 1500, 30, 90, 420], broken: ['keys/broken', 20, 1500, 16, 90, 420], stump: ['keys/stump', 20, 1500, 16, 90, 420],
@@ -215,7 +215,7 @@ export class Keys {
         const u = big ? (i - 4.5) * (l / 5) : (-26 + (i >> 1) * 13) * f + (i % 2 ? 3.4 : -3.4) * f, v = big ? D - 20 - (i % 3) * 17 : D - 14 * f - (i % 3) * 2, [x, z] = spot(u, v), kind = big ? ['moored', 'charter', 'shrimper', 'schooner', 'console', 'shrimper', 'moored', 'cruiser', 'moored', 'console'][i] : ['cruiser', 'console', 'moored', 'skiff', 'console'][i % 5];
         put(kind, slot, x, 3.24, z, ry + (big ? Math.PI / 2 + (i % 2) * Math.PI + 0.1 * i : i % 2 ? 0 : Math.PI), { tint: SAILS[(i + (s | 0)) % 6], bob: 0.5, k: kind === 'schooner' ? 0.9 : kind === 'cruiser' ? 0.86 : 1 });
       }
-      if (big) for (let i = -3; i <= 3; i++) { const [x, z] = spot(i * 20, D + 0.8); put('festoon', slot, x, 3.5, z, ry); if (i % 2) { const [x1, z1] = spot(i * 21, D + 1.3); put('bench', slot, x1, 3.56, z1, ry + Math.PI); } }
+      if (big) for (let i = -3; i <= 3; i++) { const [x, z] = spot(i * 20, D + 0.8); this.x.fairy.street(slot, x, 3.52, z, ry, 20, 'sea'); if (i % 2) { const [x1, z1] = spot(i * 21, D + 1.3); put('bench', slot, x1, 3.56, z1, ry + Math.PI); } }
       else for (const i of [-1, 1]) { const [x, z] = spot(i * l * 0.8, D + 1.3); put('bench', slot, x, 3.56, z, ry + Math.PI); }
     }
     slot++;
@@ -318,7 +318,7 @@ export class Keys {
       for (let k = 0; k < 6; k++) for (const e of [-1, 1]) { const out = 33 + k * 15, h = c.rnd(); this.stand(c, 'conchs', lane + e * 13.4, side, out, { turn: e * side * 1.5708, tint: this.pick(c, HOUSE) }); if (h > 0.4) this.stand(c, h > 0.85 ? 'cart' : 'car', lane + e * 1.5, side, out - 7, { turn: h > 0.7 ? 0 : Math.PI, tint: this.pick(c, CARS), tall: 3 }); if (k < 5) this.grow(c, h < 0.4 ? 'poinciana' : 'coconut', lane + e * 6, side, out + 7, 0.9); }
       this.stand(c, 'scooter', lane + 6.4, side, 4, { tall: 2, tint: this.pick(c, CARS) });
     }
-    const busy = c.i > 1 && c.i < 7, big = busy ? ['gallery', 'heron', 'cigar', 'hank', 'inn', 'gallery', 'captain', 'bahama', 'temple'] : ['gallery', 'heron', 'captain', 'cottage', 'eyebrow', 'shotgun', 'turret', 'temple', 'bahama', 'shotgun'];
+    const paved = [], busy = c.i > 1 && c.i < 7, big = busy ? ['gallery', 'heron', 'cigar', 'hank', 'inn', 'gallery', 'captain', 'bahama', 'temple'] : ['gallery', 'heron', 'captain', 'cottage', 'eyebrow', 'shotgun', 'turret', 'temple', 'bahama', 'shotgun'];
     for (let s = c.s0 + 1, last = ''; s < c.s1 - 7;) {
       let k = this.pick(c, big); if (k === last) k = big[(big.indexOf(k) + 3) % big.length];
       if (s + front[k][0] > c.s1) k = s + 11.9 > c.s1 ? 'shotgun' : 'cottage';
@@ -327,7 +327,7 @@ export class Keys {
       const shop = out < 12, ok = this.stand(c, k, m, side, out, { tint: this.pick(c, HOUSE) });
       if (ok) {
         last = k;
-        if (shop) { this.ground(c, m, side, 4.4, w / 2 + 0.3, 2.5, 'pave', PALE); this.stand(c, 'people', m - w * 0.36, side, 2.5, { tall: 2, tint: this.pick(c, SHIRT), turn: 1.57 }); if (h < 0.5) this.stand(c, h < 0.25 ? 'scooter' : 'bike', m + 1, side, 2.4, { tall: 2, turn: 0.3, tint: this.pick(c, CARS) }); this.stand(c, 'people', m + w * 0.3, side, 2.7, { tall: 2, tint: this.pick(c, SHIRT), turn: h * 20 }); }
+        if (shop) { if (this.ground(c, m, side, 4.4, w / 2 + 0.3, 2.5, 'pave', PALE)) paved.push(m - w / 2 - 1, m + w / 2 + 1); this.stand(c, 'people', m - w * 0.36, side, 2.5, { tall: 2, tint: this.pick(c, SHIRT), turn: 1.57 }); if (h < 0.5) this.stand(c, h < 0.25 ? 'scooter' : 'bike', m + 1, side, 2.4, { tall: 2, turn: 0.3, tint: this.pick(c, CARS) }); this.stand(c, 'people', m + w * 0.3, side, 2.7, { tall: 2, tint: this.pick(c, SHIRT), turn: h * 20 }); }
         else { // a picket fence with a gap for the path, something in flower on both sides
           for (let u = -w / 2 + 1.6; u < w / 2 - 1.2; u += 3) if (Math.abs(u) > 1.4 && c.free(m + u, side, 5.4, 1, 1.5)) { c.spot(m + u, side, 5.4, P); this.fence.put(c.slot, P.x, P.y, P.z, P.h + (side * Math.PI) / 2, 1, h < 0.75 ? 0xf6f4ee : HOUSE[(c.i + 2) % 9]); }
           for (const u of [-w / 2 + 1.4, w / 2 - 1.4]) this.grow(c, h < 0.5 ? 'bloom' : 'hibiscus', m + u, side, 7, 0.9, 3); this.grow(c, 'bloom', m + 2.6, side, 6.8, 0.7, 2); this.grow(c, h < 0.5 ? 'coconut' : 'sabal', m - w / 2, side, 8.4, 0.8);
@@ -335,7 +335,8 @@ export class Keys {
       } else if (this.grow(c, 'poinciana', s + 4, side, 9, 1.1)) this.grow(c, 'bloom', s + 9, side, 6.4, 0.9, 3);
       s += (ok ? w : 9) + c.rnd() * 1.4;
     }
-    if (busy) for (let s = c.s0 + 12; s < c.s1 - 8; s += 21) if (c.free(s, side, 3.5, 0.3, 6)) { c.spot(s, side, 3.5, P); this.festoon.put(c.slot, P.x, P.y, P.z, P.h + Math.PI / 2, 1); }
+    this.x.crowd?.walk(c, side, 2.05, 6.85, (s) => { for (let k = 0; k < paved.length; k += 2) if (s > paved[k] && s < paved[k + 1]) return 0.115; return 0.02; }, { kerb: -1, busy: busy ? 21 : 6, cap: 3.12, pass: [[lane - 4, lane + 4]] });
+    if (busy && (c.i + (side > 0 ? 1 : 0)) % 2) for (let s = c.s0 + 12; s < c.s1 - 8; s += 21) if (c.free(s, side, 3.5, 0.3, 6)) { c.spot(s, side, 3.5, P); this.x.fairy.street(c.slot, P.x, P.y, P.z, P.h + Math.PI / 2, 21); }
     for (let s = c.s0 + 12; s < c.s1 - 6; s += 14.6) { const h = c.rnd(); if (h < 0.62) this.stand(c, 'conchs', s, side, 35 + h * 4, { tint: this.pick(c, HOUSE), turn: h > 0.4 ? 3.14 : 0 }); else this.grow(c, h < 0.76 ? 'poinciana' : h < 0.84 ? 'banyan' : 'almond', s, side, 34 + h * 4, 1.1); }
     this.verge(c, side, 'keywest'); this.back(c, side, 50, { wild: 0.6, homes: 'conchs' });
   }

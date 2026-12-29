@@ -350,8 +350,6 @@ def tiki(lv):
     P = [(-11.6, -.4), (11.6, -.4), (11.6, -14.6), (-11.6, -14.6)]
     for i in range(4 if lv else 0):
         a, b = np.array(P[i]), np.array(P[(i + 1) % 4]); rod((a[0], .3, a[1]), (a[0], 4.2, a[1]), .07, 'wood', 0x6b4a30)
-        for t in np.linspace(0, 1, sides(15, 7, 0)): p = a + (b - a) * t; ball(p[0], 4.1 - .7 * math.sin(PI * t), p[1], .07, 'lamp', 0xffd08a, n=5, m=3)
-        q = [a + (b - a) * t for t in np.linspace(0, 1, 7)]; [rod((q[j][0], 4.14 - .7 * math.sin(PI * j / 6), q[j][1]), (q[j + 1][0], 4.14 - .7 * math.sin(PI * (j + 1) / 6), q[j + 1][1]), .012, 'rubber', 0x222222, n=3) for j in range(6)]
     if lv: bx(-2.6, 2.6, 3.9, 4.8, c + 6.3, c + 6.42, 'wood', 0x3f2a1c, ''); letters('TIKI BAR', .6, frame3((0, 4.05, c + 6.44)), 0xf2d9a0, MINT)
 
 
