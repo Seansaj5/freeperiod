@@ -7,7 +7,7 @@
 import * as store from './store.js';
 
 export const WHATS_NEW = Object.freeze([
-  { id: 'cc-new-cars', date: '2026-12-29', game: 'close-call', title: 'Close Call: three new cars',
+  { id: 'cc-new-cars', date: '2026-12-31', game: 'close-call', title: 'Close Call: three new cars',
     text: 'The GT2 RS is the fastest car, the GT3 RS grips best, and nitro makes the steel Tempo 88 fly over traffic.',
     href: 'play.html?g=close-call' },
   { id: 'cc-interiors', date: '2026-12-29', game: 'close-call', title: 'Close Call: new interiors',
